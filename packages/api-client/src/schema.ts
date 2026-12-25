@@ -475,6 +475,132 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/errands/quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Prix des courses au marché (budget + course) */
+    get: operations['errandQuote'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/errands': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes courses au marché */
+    get: operations['myErrands'];
+    put?: never;
+    /**
+     * Commander des courses au marché
+     * @description Le client paie le budget et la course. Le livreur achète, saisit le ticket ; le reste du budget est remboursé aussitôt. Code de remise par SMS.
+     */
+    post: operations['createErrand'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/errands/{id}/receipt': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Photo du ticket de caisse (lien privé de 10 minutes) */
+    get: operations['errandReceipt'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/errands/{id}/rider-pickup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Code du livreur (inutilisé pour les courses, présent pour l'uniformité) */
+    post: operations['errandConfirmRiderPickup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/errands/{id}/rider-return': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Code de retour (achats rapportés) */
+    post: operations['errandConfirmRiderReturn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/errands/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Annuler avant les achats (remboursé en entier) */
+    post: operations['cancelErrand'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/rider/deliveries/{id}/purchase': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Courses au marché — montant du ticket et photo
+     * @description Jamais plus que le budget (422 over_budget). Le reste du budget est remboursé au client ; le livreur peut ensuite prendre la route (pickup).
+     */
+    post: operations['riderErrandPurchase'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/rides/quote': {
     parameters: {
       query?: never;
@@ -3312,7 +3438,17 @@ export interface components {
       deliveryMode: 'home' | 'pickup_point';
       recipient: components['schemas']['ShippingAddress'];
       /** @enum {string} */
-      kind: 'shop' | 'parcel' | 'ride';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand';
+      /** @description Courses au marché (liste complète pour le livreur) */
+      errand: null | {
+        lines: string[];
+        budget: components['schemas']['Amount'];
+        market: string;
+        note: string | null;
+        spent: number | null;
+        /** Format: date-time */
+        purchasedAt: string | null;
+      };
       trip: null | components['schemas']['Trip'];
       parcel: null | components['schemas']['ParcelContent'];
       /** @description Boutique, ou expéditeur pour un envoi de colis (avec repère et carte) */
@@ -3501,16 +3637,29 @@ export interface components {
       /** @description Points fidélité utilisés pour cette commande (payés par Zandu) */
       pointsUsed: number;
       /**
-       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi
+       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché
        * @enum {string}
        */
-      kind: 'shop' | 'parcel' | 'ride';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand';
+      /** @description Courses au marché — liste, budget, montant du ticket */
+      errand: null | components['schemas']['ErrandView'];
       /** @description Moto-taxi — distance (avec détour) et temps estimés */
       trip: null | components['schemas']['Trip'];
       /** @description Envoi de colis — où le livreur enlève le colis (null pour un achat) */
       pickupAddress: null | components['schemas']['ParcelPickup'];
       /** @description Envoi de colis — taille et contenu (null pour un achat) */
       parcel: null | components['schemas']['ParcelContent'];
+    };
+    ErrandView: {
+      lines: string[];
+      budget: components['schemas']['Amount'];
+      market: string;
+      note: string | null;
+      /** @description Montant du ticket (null avant les achats) */
+      spent: number | null;
+      hasReceipt: boolean;
+      /** Format: date-time */
+      purchasedAt: string | null;
     };
     Trip: {
       distanceMeters: number;
@@ -4602,6 +4751,247 @@ export interface operations {
       400: components['responses']['Error'];
     };
   };
+  errandQuote: {
+    parameters: {
+      query: {
+        marketZoneId: string;
+        toZoneId: string;
+        budget: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Prix */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            fee: components['schemas']['Amount'];
+            budget: components['schemas']['Amount'];
+            total: components['schemas']['Amount'];
+            /** @constant */
+            currency: 'XAF';
+          };
+        };
+      };
+      422: components['responses']['Error'];
+    };
+  };
+  myErrands: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['OrderList'];
+      401: components['responses']['Error'];
+    };
+  };
+  createErrand: {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          market: {
+            /** Format: uuid */
+            zoneId: string;
+            name: string;
+          };
+          lines: string[];
+          budget: number;
+          note?: string;
+          delivery: {
+            /** Format: uuid */
+            zoneId: string;
+            landmark: string;
+            location?: components['schemas']['GeoPoint'];
+            recipientName?: string;
+            phone?: string;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description Courses créées, à payer */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: components['schemas']['Amount'];
+          };
+        };
+      };
+      422: components['responses']['Error'];
+    };
+  };
+  errandReceipt: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Lien */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uri */
+            url: string;
+          };
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  errandConfirmRiderPickup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Code4'];
+      };
+    };
+    responses: {
+      /** @description Code confirmé */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            orderId: string;
+            /** Format: date-time */
+            pickupConfirmedAt: string;
+          };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  errandConfirmRiderReturn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Code4'];
+      };
+    };
+    responses: {
+      /** @description Code confirmé */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            orderId: string;
+            /** Format: date-time */
+            returnConfirmedAt: string;
+          };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  cancelErrand: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  riderErrandPurchase: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          spent: number;
+          /**
+           * Format: uuid
+           * @description Photo du ticket (errand_receipt)
+           */
+          uploadId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Achats enregistrés */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            orderId: string;
+            spent: number;
+            /** @description Remboursé au client */
+            unused: number;
+          };
+        };
+      };
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
   rideQuote: {
     parameters: {
       query: {
@@ -4789,7 +5179,7 @@ export interface operations {
               orderId: string;
               publicRef: string;
               /** @enum {string} */
-              kind: 'parcel' | 'ride';
+              kind: 'parcel' | 'ride' | 'errand';
               earning: components['schemas']['Amount'];
               from: string;
               to: string;
@@ -4800,6 +5190,12 @@ export interface operations {
               trip: null | components['schemas']['Trip'];
               /** Format: date-time */
               paidAt: string | null;
+              errand: null | {
+                /** @description Nombre d'articles de la liste */
+                lines: number;
+                budget: components['schemas']['Amount'];
+                market: string;
+              };
             }[];
           };
         };
@@ -7168,7 +7564,12 @@ export interface operations {
       content: {
         'application/json': {
           /** @enum {string} */
-          purpose: 'product_photo' | 'kyc_document' | 'dispute_evidence' | 'message_photo';
+          purpose:
+            | 'product_photo'
+            | 'kyc_document'
+            | 'dispute_evidence'
+            | 'message_photo'
+            | 'errand_receipt';
           /** @example image/jpeg */
           contentType: string;
           sizeBytes: number;

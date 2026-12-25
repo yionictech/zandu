@@ -109,13 +109,18 @@ export async function platformShop(tx: Tx, zoneId: string): Promise<string> {
 }
 
 /** Envoi de l'expéditeur connecté, verrouillé, avec sa livraison. */
-async function ownErrand(tx: Tx, orderId: string, userId: string, kind: 'parcel' | 'ride') {
+async function ownErrand(
+  tx: Tx,
+  orderId: string,
+  userId: string,
+  kind: 'parcel' | 'ride' | 'errand',
+) {
   const order = await lockOrder(tx, orderId);
   const { rows } = await tx.query<{ kind: string }>('SELECT kind FROM orders WHERE id = $1', [
     orderId,
   ]);
   if (order.buyer_id !== userId || rows[0]?.kind !== kind)
-    throw notFound(kind === 'ride' ? 'Course' : 'Envoi');
+    throw notFound(kind === 'parcel' ? 'Envoi' : 'Course');
   const { rows: deliveries } = await tx.query<{
     id: string;
     status: string;
@@ -248,7 +253,7 @@ export function parcelRoutes(ctx: AppContext): FastifyPluginAsync {
 export function errandActions(
   ctx: AppContext,
   prefix: string,
-  kind: 'parcel' | 'ride',
+  kind: 'parcel' | 'ride' | 'errand',
 ): FastifyPluginAsync {
   return async (app) => {
     const now = () => ctx.clock.now();

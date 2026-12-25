@@ -869,6 +869,202 @@ paths:
                         openNow: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
 
+  /v1/errands/quote:
+    get:
+      tags: [Envois]
+      summary: Prix des courses au marché (budget + course)
+      operationId: errandQuote
+      parameters:
+        - { name: marketZoneId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: toZoneId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: budget, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Prix
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fee, budget, total, currency]
+                properties:
+                  fee: { $ref: '#/components/schemas/Amount' }
+                  budget: { $ref: '#/components/schemas/Amount' }
+                  total: { $ref: '#/components/schemas/Amount' }
+                  currency: { type: string, const: XAF }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /v1/errands:
+    get:
+      tags: [Envois]
+      summary: Mes courses au marché
+      operationId: myErrands
+      responses:
+        '200': { $ref: '#/components/responses/OrderList' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Envois]
+      summary: Commander des courses au marché
+      description: >-
+        Le client paie le budget et la course. Le livreur achète, saisit le ticket ; le reste du
+        budget est remboursé aussitôt. Code de remise par SMS.
+      operationId: createErrand
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [market, lines, budget, delivery]
+              properties:
+                market:
+                  type: object
+                  required: [zoneId, name]
+                  properties:
+                    zoneId: { type: string, format: uuid }
+                    name: { type: string, minLength: 3, maxLength: 80 }
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  items: { type: string, minLength: 2, maxLength: 120 }
+                budget: { type: integer, minimum: 1000, maximum: 100000 }
+                note: { type: string, maxLength: 300 }
+                delivery:
+                  type: object
+                  required: [zoneId, landmark]
+                  properties:
+                    zoneId: { type: string, format: uuid }
+                    landmark: { type: string, minLength: 5, maxLength: 300 }
+                    location: { $ref: '#/components/schemas/GeoPoint' }
+                    recipientName: { type: string }
+                    phone: { type: string }
+      responses:
+        '201':
+          description: Courses créées, à payer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { $ref: '#/components/schemas/Amount' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /v1/errands/{id}/receipt:
+    get:
+      tags: [Envois]
+      summary: Photo du ticket de caisse (lien privé de 10 minutes)
+      operationId: errandReceipt
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Lien
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string, format: uri }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/errands/{id}/rider-pickup:
+    post:
+      tags: [Envois]
+      summary: Code du livreur (inutilisé pour les courses, présent pour l'uniformité)
+      operationId: errandConfirmRiderPickup
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Code4' }
+      responses:
+        '200':
+          description: Code confirmé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, pickupConfirmedAt]
+                properties:
+                  orderId: { type: string, format: uuid }
+                  pickupConfirmedAt: { type: string, format: date-time }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/errands/{id}/rider-return:
+    post:
+      tags: [Envois]
+      summary: Code de retour (achats rapportés)
+      operationId: errandConfirmRiderReturn
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Code4' }
+      responses:
+        '200':
+          description: Code confirmé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, returnConfirmedAt]
+                properties:
+                  orderId: { type: string, format: uuid }
+                  returnConfirmedAt: { type: string, format: date-time }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/errands/{id}/cancel:
+    post:
+      tags: [Envois]
+      summary: Annuler avant les achats (remboursé en entier)
+      operationId: cancelErrand
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/rider/deliveries/{id}/purchase:
+    post:
+      tags: [Livreur]
+      summary: Courses au marché — montant du ticket et photo
+      description: >-
+        Jamais plus que le budget (422 over_budget). Le reste du budget est remboursé au client ;
+        le livreur peut ensuite prendre la route (pickup).
+      operationId: riderErrandPurchase
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [spent, uploadId]
+              properties:
+                spent: { type: integer, minimum: 0 }
+                uploadId:
+                  { type: string, format: uuid, description: Photo du ticket (errand_receipt) }
+      responses:
+        '200':
+          description: Achats enregistrés
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, spent, unused]
+                properties:
+                  orderId: { type: string, format: uuid }
+                  spent: { type: integer }
+                  unused: { type: integer, description: Remboursé au client }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
   /v1/rides/quote:
     get:
       tags: [Envois]
@@ -1030,11 +1226,12 @@ paths:
                           parcel,
                           trip,
                           paidAt,
+                          errand,
                         ]
                       properties:
                         orderId: { type: string, format: uuid }
                         publicRef: { type: string }
-                        kind: { type: string, enum: [parcel, ride] }
+                        kind: { type: string, enum: [parcel, ride, errand] }
                         earning: { $ref: '#/components/schemas/Amount' }
                         from: { type: string }
                         to: { type: string }
@@ -1053,6 +1250,15 @@ paths:
                             - type: 'null'
                             - $ref: '#/components/schemas/Trip'
                         paidAt: { type: [string, 'null'], format: date-time }
+                        errand:
+                          oneOf:
+                            - type: 'null'
+                            - type: object
+                              required: [lines, budget, market]
+                              properties:
+                                lines: { type: integer, description: Nombre d'articles de la liste }
+                                budget: { $ref: '#/components/schemas/Amount' }
+                                market: { type: string }
         '403': { $ref: '#/components/responses/Error' }
 
   /v1/rider/offers/{id}/accept:
@@ -3132,7 +3338,14 @@ paths:
                 purpose:
                   {
                     type: string,
-                    enum: [product_photo, kyc_document, dispute_evidence, message_photo],
+                    enum:
+                      [
+                        product_photo,
+                        kyc_document,
+                        dispute_evidence,
+                        message_photo,
+                        errand_receipt,
+                      ],
                   }
                 contentType: { type: string, examples: [image/jpeg] }
                 sizeBytes: { type: integer, minimum: 1 }
@@ -5746,6 +5959,7 @@ components:
           kind,
           parcel,
           trip,
+          errand,
         ]
       properties:
         orderId: { type: string, format: uuid }
@@ -5754,7 +5968,20 @@ components:
         publicRef: { type: string }
         deliveryMode: { type: string, enum: [home, pickup_point] }
         recipient: { $ref: '#/components/schemas/ShippingAddress' }
-        kind: { type: string, enum: [shop, parcel, ride] }
+        kind: { type: string, enum: [shop, parcel, ride, errand] }
+        errand:
+          description: Courses au marché (liste complète pour le livreur)
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [lines, budget, market, note, spent, purchasedAt]
+              properties:
+                lines: { type: array, items: { type: string } }
+                budget: { $ref: '#/components/schemas/Amount' }
+                market: { type: string }
+                note: { type: [string, 'null'] }
+                spent: { type: [integer, 'null'] }
+                purchasedAt: { type: [string, 'null'], format: date-time }
         trip:
           oneOf:
             - type: 'null'
@@ -5963,6 +6190,7 @@ components:
           parcel,
           pointsUsed,
           trip,
+          errand,
         ]
       properties:
         id: { type: string, format: uuid }
@@ -6023,10 +6251,15 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride]
+          enum: [shop, parcel, ride, errand]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
-            course de moto-taxi
+            course de moto-taxi ; errand = courses au marché
+        errand:
+          description: Courses au marché — liste, budget, montant du ticket
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/ErrandView'
         trip:
           description: Moto-taxi — distance (avec détour) et temps estimés
           oneOf:
@@ -6042,6 +6275,17 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/ParcelContent'
+    ErrandView:
+      type: object
+      required: [lines, budget, market, note, spent, hasReceipt, purchasedAt]
+      properties:
+        lines: { type: array, items: { type: string } }
+        budget: { $ref: '#/components/schemas/Amount' }
+        market: { type: string }
+        note: { type: [string, 'null'] }
+        spent: { type: [integer, 'null'], description: Montant du ticket (null avant les achats) }
+        hasReceipt: { type: boolean }
+        purchasedAt: { type: [string, 'null'], format: date-time }
     Trip:
       type: object
       required: [distanceMeters, etaMinutes]

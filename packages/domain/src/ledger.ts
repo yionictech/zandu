@@ -175,6 +175,11 @@ export interface EscrowReleaseInput {
   commissionTotal: number;
   /** Montant déjà remboursé (remboursement partiel décidé par le support). */
   refundedAmount: number;
+  /**
+   * À qui reviennent les articles : le vendeur (achat), ou le partenaire de livraison dont le
+   * livreur a avancé l'argent (courses au marché).
+   */
+  itemsPayee?: 'seller' | 'courier';
 }
 
 export interface EscrowRelease {
@@ -216,9 +221,20 @@ export function releaseEscrow(input: EscrowReleaseInput): EscrowRelease {
   const sellerNet = keptItems - commission;
   const escrowed = keptItems + deliveryFee;
 
+  const toCourier = input.itemsPayee === 'courier';
+  if (toCourier && keptItems > 0 && input.courierPartnerId === null)
+    throw new DomainError('invalid_release', 'Aucun partenaire de livraison à rembourser', {
+      orderId: input.orderId,
+    });
   const lines: JournalLine[] = [
     { account: PlatformAccounts.escrow, amount: escrowed, orderId: input.orderId },
-    { account: sellerPayableAccount(input.sellerId), amount: -sellerNet, orderId: input.orderId },
+    {
+      account: toCourier
+        ? courierPayableAccount(input.courierPartnerId!)
+        : sellerPayableAccount(input.sellerId),
+      amount: -sellerNet,
+      orderId: input.orderId,
+    },
     { account: PlatformAccounts.commissionRevenue, amount: -commission, orderId: input.orderId },
     {
       account: PlatformAccounts.deliveryRevenue,

@@ -9,6 +9,9 @@ import { actor, currentUser, requireAuth, requireRole, requireStaff } from '../a
 import { riderRating } from './rider-reviews.routes.js';
 import { publish } from '../notifications/outbox.js';
 import { applyOrderEvent, handoverHash, lockOrder } from './orders.service.js';
+import { createRefund } from '../payments/refunds.service.js';
+import { consumeUpload } from '../uploads/uploads.service.js';
+import { DomainError, errandSettlement } from '@zandu/domain';
 
 const IdParam = z.object({ id: z.uuid() });
 const Code4 = z.object({ code: z.string().regex(/^\d{4}$/) });
@@ -56,7 +59,7 @@ async function riderMissions(
     `SELECT d.order_id AS "orderId", d.status, o.status AS "orderStatus", o.public_ref AS "publicRef",
             o.delivery_mode AS "deliveryMode", o.shipping_address AS "recipient",
             o.kind::text AS "kind", o.parcel AS "parcel",
-            o.trip AS "trip",
+            o.trip AS "trip", o.errand - 'receiptKey' AS "errand",
             CASE WHEN o.kind <> 'shop'
                  THEN json_build_object('shopName', o.pickup_address->>'name', 'phone', o.pickup_address->>'phone',
                                         'city', pz.city, 'zone', pz.name, 'landmark', o.pickup_address->>'landmark',
@@ -223,7 +226,11 @@ export function riderRoutes(ctx: AppContext): FastifyPluginAsync {
                   o.courier_share::int AS "earning", pz.name AS "from", dz.name AS "to", dz.city,
                   o.pickup_address->>'landmark' AS "pickupLandmark",
                   o.pickup_address->'location' AS "pickupLocation",
-                  o.parcel AS parcel, o.trip AS trip, o.paid_at AS "paidAt"
+                  o.parcel AS parcel, o.trip AS trip, o.paid_at AS "paidAt",
+                  CASE WHEN o.kind = 'errand'
+                       THEN json_build_object('lines', jsonb_array_length(o.errand->'lines'),
+                                              'budget', (o.errand->>'budget')::int,
+                                              'market', o.errand->>'market') END AS errand
            FROM deliveries d JOIN orders o ON o.id = d.order_id
            JOIN delivery_zones pz ON pz.id = o.pickup_zone_id
            JOIN delivery_zones dz ON dz.id = o.delivery_zone_id
@@ -273,6 +280,81 @@ export function riderRoutes(ctx: AppContext): FastifyPluginAsync {
         });
         const [mission] = await riderMissions(ctx, 'd.order_id = $1', [id]);
         return mission;
+      });
+
+      /**
+       * Course au marché : le livreur a acheté. Montant du ticket (jamais plus que le budget) et
+       * photo : le reste du budget part aussitôt au client ; le livreur peut prendre la route.
+       */
+      rider.post('/v1/rider/deliveries/:id/purchase', async (request) => {
+        const { id } = IdParam.parse(request.params);
+        const body = z
+          .object({ spent: z.int().min(0).max(10_000_000), uploadId: z.uuid() })
+          .parse(request.body);
+        const a = actor(request, 'rider');
+        const result = await withTx(ctx.pool, async (tx) => {
+          const d = await riderDelivery(tx, id, a);
+          const order = await lockOrder(tx, id);
+          if (order.kind !== 'errand' || !order.errand)
+            throw new HttpError(409, 'not_an_errand', "Ce n'est pas une course au marché");
+          if (d.status !== 'assigned' || order.errand.spent !== null)
+            throw new HttpError(409, 'already_purchased', 'Achats déjà enregistrés');
+          let settled;
+          try {
+            settled = errandSettlement(order.errand.budget, body.spent);
+          } catch (error) {
+            if (error instanceof DomainError)
+              throw new HttpError(422, error.code, error.message, error.details);
+            throw error;
+          }
+          const receipt = await consumeUpload(ctx, tx, {
+            uploadId: body.uploadId,
+            userId: a.userId!,
+            purpose: 'errand_receipt',
+          });
+          const at = now();
+          await tx.query(
+            `UPDATE orders SET errand = errand || $2::jsonb,
+                    refunded_amount = refunded_amount + $3
+             WHERE id = $1`,
+            [
+              id,
+              JSON.stringify({
+                spent: settled.spent,
+                receiptKey: receipt.storageKey,
+                purchasedAt: at.toISOString(),
+              }),
+              settled.unused,
+            ],
+          );
+          if (settled.unused > 0) {
+            const { rows } = await tx.query<{ id: string }>(
+              `SELECT id FROM payments WHERE checkout_id = $1 AND status = 'succeeded' AND NOT late_success`,
+              [order.checkout_id],
+            );
+            await createRefund(ctx, tx, {
+              paymentId: rows[0]!.id,
+              orderId: id,
+              amount: settled.unused,
+              reason: 'errand_unused_budget',
+              decidedBy: null,
+            });
+          }
+          await tx.query('UPDATE deliveries SET pickup_confirmed_at = $2 WHERE id = $1', [
+            d.id,
+            at,
+          ]);
+          await logEvent(tx, d.id, 'purchase', a, at, { note: `${settled.spent} FCFA` });
+          await publish(
+            tx,
+            'order.errand_purchased',
+            { type: 'order', id },
+            { spent: settled.spent, unused: settled.unused },
+            at,
+          );
+          return settled;
+        });
+        return { orderId: id, ...result };
       });
 
       /** Courses terminées : livrées, rapportées au vendeur ou échouées. */

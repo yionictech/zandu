@@ -47,12 +47,24 @@ export interface OrderRow {
   cancel_reason: string | null;
   version: number;
   created_at: Date;
-  kind: 'shop' | 'parcel' | 'ride';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand';
   pickup_zone_id: string | null;
   pickup_address: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
   points_used: number;
   trip: { distanceMeters: number; etaMinutes: number } | null;
+  errand: ErrandData | null;
+}
+
+/** Course au marché : liste, budget, montant dépensé, ticket (clé privée), marché. */
+export interface ErrandData {
+  lines: string[];
+  budget: number;
+  market: string;
+  note: string | null;
+  spent: number | null;
+  receiptKey: string | null;
+  purchasedAt: string | null;
 }
 
 export async function lockOrder(tx: Tx, orderId: string): Promise<OrderRow> {
@@ -223,13 +235,19 @@ async function runEffects(
           courierShare: order.courier_share,
           commissionTotal: order.commission_total,
           refundedAmount: order.refunded_amount,
+          // Courses au marché : les achats remboursent le livreur, qui a avancé l'argent.
+          itemsPayee: order.kind === 'errand' ? 'courier' : 'seller',
         });
         await postJournal(tx, release.journal, ctx.clock.now());
         sellerNet = release.sellerNet;
         await rewardCompletedOrder(ctx, tx, { ...order, points_used: Number(order.points_used) });
         // F8 : reversement automatique après réception, dans la limite de la politique vendeur.
         // En « retrait à la demande » (Paramètres), l'argent reste disponible pour le vendeur.
-        if (release.sellerNet > 0 && (await payoutSettings(tx)).mode === 'automatic') {
+        if (
+          order.kind === 'shop' &&
+          release.sellerNet > 0 &&
+          (await payoutSettings(tx)).mode === 'automatic'
+        ) {
           await schedulePayout(ctx, tx, order.seller_id, {
             orderId: order.id,
             maxAmount: release.sellerNet,
@@ -302,7 +320,7 @@ export interface OrderView {
   discountTotal: number;
   couponCode: string | null;
   /** « shop » : achat dans une boutique ; « parcel » : envoi de colis entre particuliers. */
-  kind: 'shop' | 'parcel' | 'ride';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand';
   /** Envoi de colis : où le livreur enlève le colis, et ce qu'il contient. */
   pickupAddress: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -310,6 +328,16 @@ export interface OrderView {
   pointsUsed: number;
   /** Moto-taxi : distance et temps estimés. */
   trip: { distanceMeters: number; etaMinutes: number } | null;
+  /** Course au marché : liste, budget, dépensé (le ticket se lit par /v1/errands/{id}/receipt). */
+  errand: {
+    lines: string[];
+    budget: number;
+    market: string;
+    note: string | null;
+    spent: number | null;
+    hasReceipt: boolean;
+    purchasedAt: string | null;
+  } | null;
 }
 
 type OrderViewRow = OrderRow & {
@@ -377,6 +405,17 @@ function toOrderView(r: OrderViewRow): OrderView {
     parcel: r.parcel,
     pointsUsed: Number(r.points_used),
     trip: r.trip ?? null,
+    errand: r.errand
+      ? {
+          lines: r.errand.lines,
+          budget: r.errand.budget,
+          market: r.errand.market,
+          note: r.errand.note,
+          spent: r.errand.spent,
+          hasReceipt: !!r.errand.receiptKey,
+          purchasedAt: r.errand.purchasedAt,
+        }
+      : null,
   };
 }
 

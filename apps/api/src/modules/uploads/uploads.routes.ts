@@ -18,14 +18,22 @@ export function uploadRoutes(ctx: AppContext): FastifyPluginAsync {
     app.post('/v1/uploads', async (request, reply) => {
       const body = z
         .object({
-          purpose: z.enum(['product_photo', 'kyc_document', 'dispute_evidence', 'message_photo']),
+          purpose: z.enum([
+            'product_photo',
+            'kyc_document',
+            'dispute_evidence',
+            'message_photo',
+            'errand_receipt',
+          ]),
           contentType: z.string().max(100),
           sizeBytes: z.int().positive(),
         })
         .parse(request.body);
       const user = currentUser(request);
       const anyone = body.purpose === 'dispute_evidence' || body.purpose === 'message_photo';
-      if (!anyone && !user.roles.includes('seller')) {
+      if (body.purpose === 'errand_receipt' && !user.roles.includes('rider'))
+        throw new HttpError(403, 'not_a_rider', "Vous n'êtes pas livreur partenaire");
+      if (!anyone && body.purpose !== 'errand_receipt' && !user.roles.includes('seller')) {
         throw new HttpError(403, 'no_shop', "Ouvrez d'abord votre boutique");
       }
       const reserved = await withTx(ctx.pool, (tx) =>

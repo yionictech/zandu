@@ -46,7 +46,7 @@ interface OrderInfo {
   buyer_phone: string;
   seller_user_id: string;
   seller_phone: string;
-  kind: 'shop' | 'parcel' | 'ride';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand';
   recipient_phone: string;
   sender_name: string | null;
 }
@@ -124,6 +124,40 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
       template,
       variables,
     });
+    if (o.kind === 'errand') {
+      // Courses au marché : le client reçoit le code de remise et le montant du ticket.
+      switch (event.topic) {
+        case 'order.paid':
+          return [toBuyer(o, 'errand_paid', { ref, amount: formatXaf(o.total) })];
+        case 'order.handover_code':
+          return [
+            toBuyer(o, 'buyer_handover_code', { ref, code: String(event.payload.code) }, 'sms'),
+          ];
+        case 'order.rider_assigned':
+          return [toBuyer(o, 'errand_rider_assigned', { ref, rider: String(event.payload.rider) })];
+        case 'order.errand_purchased':
+          return [
+            toBuyer(o, 'errand_purchased', {
+              ref,
+              spent: formatXaf(Number(event.payload.spent)),
+              unused:
+                Number(event.payload.unused) > 0 ? formatXaf(Number(event.payload.unused)) : '',
+            }),
+          ];
+        case 'order.delivered':
+          return [
+            toBuyer(o, 'buyer_delivered', { ref, deadline: formatDate(o.dispute_window_ends_at) }),
+          ];
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [toBuyer(o, 'order_cancelled', { ref, refund })];
+        }
+        case 'order.disputed':
+          return support(`Litige ouvert sur les courses ${ref}`);
+        default:
+          return [];
+      }
+    }
     if (o.kind === 'ride') {
       // Moto-taxi : le passager est l'acheteur ; son code de fin de course arrive par SMS.
       switch (event.topic) {

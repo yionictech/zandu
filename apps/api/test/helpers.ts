@@ -372,7 +372,8 @@ export async function buyAndDeliver(
 export async function uploadFile(
   env: TestEnv,
   session: Session,
-  purpose: 'product_photo' | 'kyc_document' | 'dispute_evidence' | 'message_photo',
+  purpose:
+    'product_photo' | 'kyc_document' | 'dispute_evidence' | 'message_photo' | 'errand_receipt',
   options: { contentType?: string; bytes?: number; declaredSize?: number; body?: Buffer } = {},
 ): Promise<string> {
   const contentType = options.contentType ?? 'image/jpeg';

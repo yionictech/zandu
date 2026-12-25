@@ -5,7 +5,8 @@ import { addHours, addSeconds } from '../../lib/clock.js';
 import { HttpError } from '../../lib/errors.js';
 import type { Bucket, UploadInstructions } from '../storage/storage.js';
 
-export type UploadPurpose = 'product_photo' | 'kyc_document' | 'dispute_evidence' | 'message_photo';
+export type UploadPurpose =
+  'product_photo' | 'kyc_document' | 'dispute_evidence' | 'message_photo' | 'errand_receipt';
 
 interface PurposeRule {
   bucket: Bucket;
@@ -43,6 +44,13 @@ export const UPLOAD_RULES: Record<UploadPurpose, PurposeRule> = {
   message_photo: {
     bucket: 'private',
     prefix: 'messages',
+    contentTypes: IMAGES,
+    maxBytes: 3 * 1024 * 1024,
+  },
+  // Ticket de caisse d'une course au marché, photographié par le livreur.
+  errand_receipt: {
+    bucket: 'private',
+    prefix: 'receipts',
     contentTypes: IMAGES,
     maxBytes: 3 * 1024 * 1024,
   },

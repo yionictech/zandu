@@ -6,6 +6,9 @@ import {
   DomainError,
   earnedPoints,
   rideQuote,
+  assertBudget,
+  ERRAND,
+  errandSettlement,
   isInCongo,
   LOYALTY,
   maxRedeemable,
@@ -325,6 +328,7 @@ export class DemoApi {
   // ------------------------------------------------------------- calculs
 
   private subtotal(o: DOrder): number {
+    if (o.errand) return o.errand.budget; // courses au marché : le budget payé
     return o.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0);
   }
   private commission(o: DOrder): number {
@@ -387,6 +391,17 @@ export class DemoApi {
         : null,
       parcel: o.parcel ?? null,
       trip: o.trip ?? null,
+      errand: o.errand
+        ? {
+            lines: o.errand.lines,
+            budget: o.errand.budget,
+            market: o.errand.market,
+            note: o.errand.note,
+            spent: o.errand.spent,
+            hasReceipt: !!o.errand.receipt,
+            purchasedAt: o.errand.purchasedAt,
+          }
+        : null,
       id: o.id,
       publicRef: o.publicRef,
       checkoutId: o.checkoutId,
@@ -462,6 +477,16 @@ export class DemoApi {
       kind: o.kind ?? 'shop',
       parcel: o.parcel ?? null,
       trip: o.trip ?? null,
+      errand: o.errand
+        ? {
+            lines: o.errand.lines,
+            budget: o.errand.budget,
+            market: o.errand.market,
+            note: o.errand.note,
+            spent: o.errand.spent,
+            purchasedAt: o.errand.purchasedAt,
+          }
+        : null,
       pickup: o.pickup
         ? {
             shopName: o.pickup.name,
@@ -642,7 +667,7 @@ export class DemoApi {
         if (p) p.stock = Math.max(0, p.stock - item.quantity);
       }
       this.moveTo(o, 'paid', 'payment_succeeded');
-      if (o.kind === 'parcel' || o.kind === 'ride') {
+      if (o.kind === 'parcel' || o.kind === 'ride' || o.kind === 'errand') {
         this.parcelPaid(o);
         continue;
       }
@@ -734,6 +759,18 @@ export class DemoApi {
   private parcelPaid(o: DOrder): void {
     o.sellerAcceptDeadline = null;
     this.moveTo(o, 'ready_for_pickup', 'parcel_confirmed');
+    if (o.kind === 'errand') {
+      // Courses au marché : elles attendent un livreur ; le code de remise arrive par SMS.
+      this.sendHandoverCode(o);
+      this.notify(
+        o.buyerId,
+        'errand_paid',
+        'Courses payées',
+        `Courses ${o.publicRef} payées : un livreur va aller au marché.`,
+        `/commande/${o.id}`,
+      );
+      return;
+    }
     if (o.kind === 'ride') {
       // Course : elle attend dans les courses disponibles ; le code de fin arrive par SMS.
       this.sendHandoverCode(o);
@@ -818,7 +855,7 @@ export class DemoApi {
     o.completedAt = this.iso();
     this.moveTo(o, 'completed', event);
     this.rewardOrder(o);
-    if (o.kind === 'parcel' || o.kind === 'ride') return; // pas de vendeur : livreur et Zandu
+    if (o.kind && o.kind !== 'shop') return; // pas de vendeur : livreur et Zandu
     const amount = this.sellerNet(o);
     this.state.payouts.unshift({
       id: this.deps.newId(),
@@ -1114,7 +1151,7 @@ export class DemoApi {
       const name = (id: string) => this.state.users.find((u) => u.id === id)?.fullName ?? null;
       const people = [
         { role: 'buyer' as const, userId: o.buyerId, name: shortName(name(o.buyerId)) ?? 'Client' },
-        ...(o.kind === 'parcel' || o.kind === 'ride'
+        ...(o.kind && o.kind !== 'shop'
           ? []
           : [{ role: 'seller' as const, userId: shop.userId, name: shop.shopName }]),
         ...(o.delivery
@@ -1633,12 +1670,12 @@ export class DemoApi {
         );
       return { price: rate.price + extra[0], courierShare: rate.courierShare + extra[1] };
     };
-    const myErrand = (ctx: Ctx, kind: 'parcel' | 'ride'): DOrder => {
+    const myErrand = (ctx: Ctx, kind: 'parcel' | 'ride' | 'errand'): DOrder => {
       const me = ctx.user();
       const o = this.state.orders.find(
         (x) => x.id === ctx.params.id && x.buyerId === me.id && x.kind === kind,
       );
-      if (!o) throw notFound(kind === 'ride' ? 'Course' : 'Envoi');
+      if (!o) throw notFound(kind === 'parcel' ? 'Envoi' : 'Course');
       return o;
     };
     this.on('GET', '/v1/parcels/quote', ({ user, query }): Ok<'/v1/parcels/quote', 'get'> => {
@@ -1748,6 +1785,7 @@ export class DemoApi {
     for (const [prefix, kind] of [
       ['/v1/parcels', 'parcel'],
       ['/v1/rides', 'ride'],
+      ['/v1/errands', 'errand'],
     ] as const) {
       this.on('POST', `${prefix}/{id}/rider-pickup`, (ctx) => {
         const o = myErrand(ctx, kind);
@@ -1778,6 +1816,136 @@ export class DemoApi {
         return { id: o.id, status: o.status };
       });
     }
+
+    // Courses au marché --------------------------------------------------------
+    const errandFeeOf = (from: string, to: string) => {
+      const rate = deliveryRate(from, to, 'home');
+      if (!rate)
+        throw new DemoError(
+          422,
+          'delivery_unavailable',
+          'Zandu ne livre pas encore depuis ce marché',
+        );
+      return {
+        fee: rate.price + ERRAND.serviceFee,
+        courierShare: rate.courierShare + ERRAND.courierExtra,
+      };
+    };
+    const budgetOf = (value: unknown) => {
+      const budget = Number(value);
+      try {
+        assertBudget(budget);
+      } catch (error) {
+        if (error instanceof DomainError) throw new DemoError(422, error.code, error.message);
+        throw error;
+      }
+      return budget;
+    };
+    this.on('GET', '/v1/errands/quote', ({ user, query }): Ok<'/v1/errands/quote', 'get'> => {
+      user();
+      const budget = budgetOf(query.get('budget'));
+      const { fee } = errandFeeOf(query.get('marketZoneId') ?? '', query.get('toZoneId') ?? '');
+      return { fee, budget, total: budget + fee, currency: 'XAF' };
+    });
+    this.on('GET', '/v1/errands', ({ user }): Ok<'/v1/errands', 'get'> => {
+      const me = user();
+      return {
+        items: this.state.orders
+          .filter((o) => o.buyerId === me.id && o.kind === 'errand')
+          .map((o) => this.orderView(o)),
+      };
+    });
+    this.on('GET', '/v1/errands/{id}/receipt', (ctx): Ok<'/v1/errands/{id}/receipt', 'get'> => {
+      const me = ctx.user();
+      const o = this.state.orders.find(
+        (x) =>
+          x.id === ctx.params.id &&
+          x.kind === 'errand' &&
+          (x.buyerId === me.id || x.delivery?.riderUserId === me.id),
+      );
+      if (!o?.errand?.receipt) throw notFound('Ticket');
+      return { url: photoUrl(o.errand.receipt) };
+    });
+    this.on(
+      'POST',
+      '/v1/errands',
+      ({ user, body }): Ok<'/v1/errands', 'post', 201> => {
+        const me = user();
+        const market = body.market as { zoneId: string; name: string };
+        const delivery = body.delivery as {
+          zoneId: string;
+          landmark: string;
+          location?: S['GeoPoint'];
+          recipientName?: string;
+          phone?: string;
+        };
+        const lines = (body.lines as string[]).map((l) => l.trim()).filter(Boolean);
+        if (!lines.length) throw new DemoError(400, 'validation_error', 'Liste vide');
+        const budget = budgetOf(body.budget);
+        const price = errandFeeOf(market.zoneId, delivery.zoneId);
+        const phone = parseCongoMobile(delivery.phone ?? me.phone).e164;
+        const name = delivery.recipientName ?? me.fullName ?? 'Client Zandu';
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: this.platformShopId(market.zoneId),
+          status: 'pending_payment',
+          items: [],
+          deliveryFee: price.fee,
+          courierShare: price.courierShare,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: delivery.zoneId,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: name,
+            phone,
+            landmark: delivery.landmark,
+            ...(delivery.location ? { location: delivery.location } : {}),
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'errand_created', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'errand',
+          pickup: { name: market.name, phone, landmark: market.name, zoneId: market.zoneId },
+          parcel: null,
+          errand: {
+            lines,
+            budget,
+            market: market.name,
+            note: (body.note as string) || null,
+            spent: null,
+            receipt: null,
+            purchasedAt: null,
+          },
+        };
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        return { checkoutId: checkout.id, orderId: order.id, total: budget + price.fee };
+      },
+      201,
+    );
 
     // Moto-taxi ------------------------------------------------------------
     const rideQuoteOf = (from: S['GeoPoint'], to: S['GeoPoint']) => {
@@ -2832,14 +3000,14 @@ export class DemoApi {
         items: this.state.orders
           .filter(
             (o) =>
-              (o.kind === 'parcel' || o.kind === 'ride') &&
+              (o.kind === 'parcel' || o.kind === 'ride' || o.kind === 'errand') &&
               o.status === 'ready_for_pickup' &&
               !o.delivery,
           )
           .map((o) => ({
             orderId: o.id,
             publicRef: o.publicRef,
-            kind: o.kind as 'parcel' | 'ride',
+            kind: o.kind as 'parcel' | 'ride' | 'errand',
             earning: o.courierShare,
             from: this.zone(o.pickup!.zoneId).name,
             to: this.zone(o.zoneId).name,
@@ -2849,6 +3017,9 @@ export class DemoApi {
             parcel: o.parcel ?? null,
             trip: o.trip ?? null,
             paidAt: o.paidAt,
+            errand: o.errand
+              ? { lines: o.errand.lines.length, budget: o.errand.budget, market: o.errand.market }
+              : null,
           })),
       };
     });
@@ -2863,7 +3034,11 @@ export class DemoApi {
         this.assignRider(o);
         this.notify(
           o.buyerId,
-          o.kind === 'ride' ? 'ride_driver_coming' : 'parcel_rider_assigned',
+          o.kind === 'ride'
+            ? 'ride_driver_coming'
+            : o.kind === 'errand'
+              ? 'errand_rider_assigned'
+              : 'parcel_rider_assigned',
           o.kind === 'ride' ? 'Votre conducteur arrive' : 'Le livreur arrive',
           `Votre ${o.kind === 'ride' ? 'conducteur' : 'livreur'} arrive (${o.publicRef}) : saisissez son code dans l’application.`,
           `/commande/${o.id}`,
@@ -2923,6 +3098,39 @@ export class DemoApi {
     });
     this.on(
       'POST',
+      '/v1/rider/deliveries/{id}/purchase',
+      (ctx): Ok<'/v1/rider/deliveries/{id}/purchase', 'post'> => {
+        const o = riderOrder(ctx);
+        if (o.kind !== 'errand' || !o.errand)
+          throw conflict('not_an_errand', "Ce n'est pas une course au marché");
+        if (o.delivery!.status !== 'assigned' || o.errand.spent !== null)
+          throw conflict('already_purchased', 'Achats déjà enregistrés');
+        let settled;
+        try {
+          settled = errandSettlement(o.errand.budget, Number(ctx.body.spent));
+        } catch (error) {
+          if (error instanceof DomainError) throw new DemoError(422, error.code, error.message);
+          throw error;
+        }
+        const receipt = this.state.uploads[String(ctx.body.uploadId)];
+        if (!receipt) throw new DemoError(422, 'upload_missing', 'Photo du ticket introuvable');
+        o.errand.spent = settled.spent;
+        o.errand.receipt = receipt;
+        o.errand.purchasedAt = this.iso();
+        o.refundedAmount += settled.unused;
+        o.delivery!.pickupConfirmedAt = this.iso();
+        this.notify(
+          o.buyerId,
+          'errand_purchased',
+          'Courses achetées',
+          `Courses ${o.publicRef} achetées (${settled.spent} FCFA).${settled.unused ? ` ${settled.unused} FCFA vous sont remboursés.` : ''}`,
+          `/commande/${o.id}`,
+        );
+        return { orderId: o.id, ...settled };
+      },
+    );
+    this.on(
+      'POST',
       '/v1/rider/deliveries/{id}/pickup',
       (ctx): Ok<'/v1/rider/deliveries/{id}/pickup', 'post'> => {
         const o = riderOrder(ctx);
@@ -2944,7 +3152,7 @@ export class DemoApi {
           `/commande/${o.id}`,
         );
         // Course : le code de fin a déjà été envoyé au paiement (comme sur le serveur).
-        if (o.kind !== 'ride') this.sendHandoverCode(o);
+        if (o.kind !== 'ride' && o.kind !== 'errand') this.sendHandoverCode(o);
         return { id: o.id, status: o.status };
       },
     );
