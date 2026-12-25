@@ -6,6 +6,15 @@ import {
   DomainError,
   earnedPoints,
   rideQuote,
+  airtimeAmount,
+  BILLERS,
+  billerById,
+  billPrice,
+  billReference,
+  bundleById,
+  DATA_BUNDLES,
+  DIGITAL,
+  topupPrice,
   assertBudget,
   ERRAND,
   errandSettlement,
@@ -329,9 +338,11 @@ export class DemoApi {
 
   private subtotal(o: DOrder): number {
     if (o.errand) return o.errand.budget; // courses au marché : le budget payé
+    if (o.service) return o.serviceTotal ?? 0; // recharge ou facture : le montant payé
     return o.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0);
   }
   private commission(o: DOrder): number {
+    if (o.service) return o.serviceMargin ?? 0;
     return o.items.reduce((n, i) => n + i.commission, 0);
   }
   private sellerNet(o: DOrder): number {
@@ -391,6 +402,7 @@ export class DemoApi {
         : null,
       parcel: o.parcel ?? null,
       trip: o.trip ?? null,
+      service: o.service ?? null,
       errand: o.errand
         ? {
             lines: o.errand.lines,
@@ -667,6 +679,10 @@ export class DemoApi {
         if (p) p.stock = Math.max(0, p.stock - item.quantity);
       }
       this.moveTo(o, 'paid', 'payment_succeeded');
+      if (o.kind === 'service') {
+        this.runService(o);
+        continue;
+      }
       if (o.kind === 'parcel' || o.kind === 'ride' || o.kind === 'errand') {
         this.parcelPaid(o);
         continue;
@@ -753,6 +769,36 @@ export class DemoApi {
       this.addPoints(buyer.referredBy, LOYALTY.referralBonus, 'referral_bonus', { orderId: o.id });
       this.addPoints(buyer.id, LOYALTY.referralBonus, 'referral_bonus', { orderId: o.id });
     }
+  }
+
+  /** Recharge ou facture payée : le fournisseur simulé répond aussitôt (comme le serveur). */
+  private runService(o: DOrder): void {
+    const s = o.service!;
+    if (s.phone?.endsWith('99') || s.reference?.endsWith('000')) {
+      s.failure = s.phone?.endsWith('99')
+        ? 'Numéro refusé par l’opérateur'
+        : 'Référence inconnue du facturier';
+      this.cancel(o, 'service_failed', `service_failed: ${s.failure}`, true);
+      return;
+    }
+    s.providerRef = `SIM-${o.id.slice(0, 8).toUpperCase()}`;
+    if (s.label.startsWith('E²C'))
+      s.token = Array.from({ length: 5 }, () => this.digits(4)).join('-');
+    o.completedAt = this.iso();
+    this.moveTo(o, 'completed', 'service_delivered');
+    this.rewardOrder(o);
+    this.sms(o.shippingAddress.phone, 'service_done', {
+      ref: o.publicRef,
+      label: s.label,
+      token: s.token ?? '',
+    });
+    this.notify(
+      o.buyerId,
+      'service_done',
+      'Recharge faite',
+      `${s.label} réglé (${o.publicRef}).${s.token ? ` Code du compteur : ${s.token}` : ''}`,
+      `/commande/${o.id}`,
+    );
   }
 
   /** Envoi payé : prêt à enlever, la course part au livreur de démonstration. */
@@ -1816,6 +1862,168 @@ export class DemoApi {
         return { id: o.id, status: o.status };
       });
     }
+
+    // Recharges et factures -----------------------------------------------------
+    const serviceError = <T>(run: () => T): T => {
+      try {
+        return run();
+      } catch (error) {
+        if (error instanceof DomainError) throw new DemoError(422, error.code, error.message);
+        throw error;
+      }
+    };
+    const lookup = (billerId: string, reference: string) => {
+      if (reference.endsWith('000'))
+        throw new DemoError(422, 'reference_unknown', 'Référence inconnue');
+      const tail = Number(reference.replace(/\D/g, '').slice(-3) || '0');
+      return {
+        customerName: `Client ${reference.slice(-4)}`,
+        amountDue: billerId === 'lcde' ? 5_000 + tail * 10 : null,
+      };
+    };
+    this.on('GET', '/v1/services/catalog', (): Ok<'/v1/services/catalog', 'get'> => ({
+      airtimeAmounts: [...DIGITAL.airtimeAmounts],
+      minAirtime: DIGITAL.minAirtime,
+      maxAirtime: DIGITAL.maxAirtime,
+      bundles: DATA_BUNDLES.map((b) => ({ ...b })),
+      billers: BILLERS.map((b) => ({
+        id: b.id,
+        name: b.name,
+        referenceLabel: b.referenceLabel,
+        token: b.token,
+        freeAmount: b.freeAmount,
+      })),
+      billFee: DIGITAL.billFee,
+    }));
+    this.on(
+      'GET',
+      '/v1/services/bills/lookup',
+      ({ user, query }): Ok<'/v1/services/bills/lookup', 'get'> => {
+        user();
+        const biller = serviceError(() => billerById(query.get('billerId') ?? ''));
+        const reference = serviceError(() => billReference(biller, query.get('reference') ?? ''));
+        return { billerId: biller.id, reference, ...lookup(biller.id, reference) };
+      },
+    );
+    this.on('GET', '/v1/services', ({ user }): Ok<'/v1/services', 'get'> => {
+      const me = user();
+      return {
+        items: this.state.orders
+          .filter((o) => o.buyerId === me.id && o.kind === 'service')
+          .map((o) => this.orderView(o)),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/services',
+      ({ user, body }): Ok<'/v1/services', 'post', 201> => {
+        const me = user();
+        let total: number;
+        let margin: number;
+        let service: S['ServiceView'];
+        const base = { providerRef: null, token: null, failure: null };
+        if (body.type === 'airtime') {
+          const amount = serviceError(() => airtimeAmount(Number(body.amount)));
+          const operator = body.operator === 'mtn' ? 'mtn' : 'airtel';
+          ({ total, margin } = topupPrice(amount));
+          service = {
+            type: 'airtime',
+            label: `Crédit ${operator === 'mtn' ? 'MTN' : 'Airtel'} ${amount} FCFA`,
+            operator,
+            phone: parseCongoMobile(String(body.phone)).e164,
+            reference: null,
+            customerName: null,
+            amount,
+            ...base,
+          };
+        } else if (body.type === 'data') {
+          const bundle = serviceError(() => bundleById(String(body.bundleId)));
+          ({ total, margin } = topupPrice(bundle.price));
+          service = {
+            type: 'data',
+            label: `Internet ${bundle.operator === 'mtn' ? 'MTN' : 'Airtel'} ${bundle.label}`,
+            operator: bundle.operator,
+            phone: parseCongoMobile(String(body.phone)).e164,
+            reference: null,
+            customerName: null,
+            amount: bundle.price,
+            ...base,
+          };
+        } else {
+          const biller = serviceError(() => billerById(String(body.billerId)));
+          const reference = serviceError(() => billReference(biller, String(body.reference)));
+          const found = lookup(biller.id, reference);
+          const amount =
+            found.amountDue ?? (body.amount === undefined ? undefined : Number(body.amount));
+          if (amount === undefined)
+            throw new DemoError(422, 'amount_required', 'Indiquez le montant à payer');
+          ({ total, margin } = serviceError(() => billPrice(amount)));
+          service = {
+            type: 'bill',
+            label: biller.name,
+            operator: null,
+            phone: null,
+            reference,
+            customerName: found.customerName,
+            amount,
+            ...base,
+          };
+        }
+        const zone = ZONES[0]!;
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: this.platformShopId(zone.id),
+          status: 'pending_payment',
+          items: [],
+          deliveryFee: 0,
+          courierShare: 0,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: zone.id,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: service.customerName ?? 'Client Zandu',
+            phone: service.phone ?? me.phone,
+            landmark: service.label,
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'service_created', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'service',
+          pickup: null,
+          parcel: null,
+          service,
+          serviceTotal: total,
+          serviceMargin: margin,
+        };
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        return { checkoutId: checkout.id, orderId: order.id, total };
+      },
+      201,
+    );
 
     // Courses au marché --------------------------------------------------------
     const errandFeeOf = (from: string, to: string) => {

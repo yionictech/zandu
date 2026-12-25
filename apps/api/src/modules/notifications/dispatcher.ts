@@ -46,7 +46,7 @@ interface OrderInfo {
   buyer_phone: string;
   seller_user_id: string;
   seller_phone: string;
-  kind: 'shop' | 'parcel' | 'ride' | 'errand';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
   recipient_phone: string;
   sender_name: string | null;
 }
@@ -124,6 +124,31 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
       template,
       variables,
     });
+    if (o.kind === 'service') {
+      // Recharge ou facture : le résultat (et le code du compteur) arrive par SMS.
+      switch (event.topic) {
+        case 'order.completed': {
+          const { rows } = await db.query<{ label: string; token: string | null }>(
+            `SELECT service->>'label' AS label, service->>'token' AS token FROM orders WHERE id = $1`,
+            [event.aggregate_id],
+          );
+          return [
+            toBuyer(
+              o,
+              'service_done',
+              { ref, label: rows[0]?.label ?? '', token: rows[0]?.token ?? '' },
+              'sms',
+            ),
+          ];
+        }
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [toBuyer(o, 'service_failed', { ref, refund })];
+        }
+        default:
+          return [];
+      }
+    }
     if (o.kind === 'errand') {
       // Courses au marché : le client reçoit le code de remise et le montant du ticket.
       switch (event.topic) {

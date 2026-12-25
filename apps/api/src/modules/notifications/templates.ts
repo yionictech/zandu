@@ -51,6 +51,10 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : +${v.points} points fidélité pour votre commande. 1 point = 1 FCFA de réduction.`,
   loyalty_referral_bonus: (v) =>
     `Zandu : +${v.points} points de parrainage ! Merci de faire connaître Zandu.`,
+  service_done: (v) =>
+    `Zandu : ${v.label} réglé (${v.ref}).${v.token ? ` Code à taper sur le compteur : ${v.token}` : ''}`,
+  service_failed: (v) =>
+    `Zandu : la recharge ou la facture ${v.ref} n'a pas pu être faite.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
   errand_paid: (v) =>
     `Zandu : courses ${v.ref} payées (${v.amount}, budget compris). Un livreur va aller au marché ; ce qui n'est pas dépensé vous est remboursé.`,
   errand_rider_assigned: (v) => `Zandu : ${v.rider} part faire vos courses ${v.ref}.`,
@@ -110,6 +114,8 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   parcel_paid: { title: 'Envoi payé', fallback: false },
   ride_paid: { title: 'Course payée', fallback: false },
   errand_paid: { title: 'Courses payées', fallback: false },
+  service_done: { title: 'Recharge faite', fallback: false },
+  service_failed: { title: 'Recharge remboursée', fallback: true },
   errand_rider_assigned: { title: 'Le livreur part au marché', fallback: false },
   errand_purchased: { title: 'Courses achetées', fallback: true },
   ride_driver_coming: { title: 'Votre conducteur arrive', fallback: true },

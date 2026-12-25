@@ -151,7 +151,7 @@ export interface DOrder {
   delivery: DDelivery | null;
   dispute: DDispute | null;
   /** Envoi de colis entre particuliers (absent : achat en boutique). */
-  kind?: 'shop' | 'parcel' | 'ride' | 'errand';
+  kind?: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
   pickup?: {
     name: string;
     phone: string;
@@ -163,6 +163,10 @@ export interface DOrder {
   pointsUsed?: number;
   /** Moto-taxi : distance et temps estimés. */
   trip?: { distanceMeters: number; etaMinutes: number } | null;
+  /** Recharge ou facture. */
+  service?: S['ServiceView'] | null;
+  serviceTotal?: number;
+  serviceMargin?: number;
   /** Courses au marché. */
   errand?: {
     lines: string[];

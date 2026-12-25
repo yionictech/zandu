@@ -869,6 +869,127 @@ paths:
                         openNow: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
 
+  /v1/services/catalog:
+    get:
+      tags: [Envois]
+      summary: Recharges et factures — catalogue
+      operationId: servicesCatalog
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [airtimeAmounts, minAirtime, maxAirtime, bundles, billers, billFee]
+                properties:
+                  airtimeAmounts: { type: array, items: { type: integer } }
+                  minAirtime: { type: integer }
+                  maxAirtime: { type: integer }
+                  bundles:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, operator, label, price]
+                      properties:
+                        id: { type: string }
+                        operator: { type: string, enum: [mtn, airtel] }
+                        label: { type: string }
+                        price: { $ref: '#/components/schemas/Amount' }
+                  billers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, referenceLabel, token, freeAmount]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        referenceLabel: { type: string }
+                        token: { type: boolean }
+                        freeAmount: { type: boolean }
+                  billFee: { $ref: '#/components/schemas/Amount' }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /v1/services/bills/lookup:
+    get:
+      tags: [Envois]
+      summary: Facture — nom du client et montant dû
+      operationId: lookupBill
+      parameters:
+        - { name: billerId, in: query, required: true, schema: { type: string } }
+        - { name: reference, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Trouvée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [billerId, reference, customerName, amountDue]
+                properties:
+                  billerId: { type: string }
+                  reference: { type: string }
+                  customerName: { type: string }
+                  amountDue: { type: [integer, 'null'], description: null = montant libre }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /v1/services:
+    get:
+      tags: [Envois]
+      summary: Mes recharges et factures
+      operationId: myServices
+      responses:
+        '200': { $ref: '#/components/responses/OrderList' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Envois]
+      summary: Acheter du crédit, un forfait, ou payer une facture
+      description: >-
+        Crée la commande et le panier à payer. Une fois payée, le fournisseur l'exécute aussitôt
+        (code du compteur pour l'électricité) ; s'il refuse, elle est annulée et remboursée.
+      operationId: createService
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [type, operator, phone, amount]
+                  properties:
+                    type: { type: string, const: airtime }
+                    operator: { type: string, enum: [mtn, airtel] }
+                    phone: { type: string }
+                    amount: { type: integer }
+                - type: object
+                  required: [type, phone, bundleId]
+                  properties:
+                    type: { type: string, const: data }
+                    phone: { type: string }
+                    bundleId: { type: string }
+                - type: object
+                  required: [type, billerId, reference]
+                  properties:
+                    type: { type: string, const: bill }
+                    billerId: { type: string }
+                    reference: { type: string }
+                    amount: { type: integer, description: Montant libre (sinon le montant dû) }
+      responses:
+        '201':
+          description: Commande créée, à payer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { $ref: '#/components/schemas/Amount' }
+        '422': { $ref: '#/components/responses/Error' }
+
   /v1/errands/quote:
     get:
       tags: [Envois]
@@ -5968,7 +6089,7 @@ components:
         publicRef: { type: string }
         deliveryMode: { type: string, enum: [home, pickup_point] }
         recipient: { $ref: '#/components/schemas/ShippingAddress' }
-        kind: { type: string, enum: [shop, parcel, ride, errand] }
+        kind: { type: string, enum: [shop, parcel, ride, errand, service] }
         errand:
           description: Courses au marché (liste complète pour le livreur)
           oneOf:
@@ -6191,6 +6312,7 @@ components:
           pointsUsed,
           trip,
           errand,
+          service,
         ]
       properties:
         id: { type: string, format: uuid }
@@ -6251,10 +6373,15 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride, errand]
+          enum: [shop, parcel, ride, errand, service]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
-            course de moto-taxi ; errand = courses au marché
+            course de moto-taxi ; errand = courses au marché ; service = recharge ou facture
+        service:
+          description: Recharge ou facture — demande et réponse du fournisseur
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/ServiceView'
         errand:
           description: Courses au marché — liste, budget, montant du ticket
           oneOf:
@@ -6275,6 +6402,23 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/ParcelContent'
+    ServiceView:
+      type: object
+      required:
+        [type, label, operator, phone, reference, customerName, amount, providerRef, token, failure]
+      properties:
+        type: { type: string, enum: [airtime, data, bill] }
+        label: { type: string }
+        operator: { type: [string, 'null'], enum: [mtn, airtel, null] }
+        phone: { type: [string, 'null'] }
+        reference: { type: [string, 'null'] }
+        customerName: { type: [string, 'null'] }
+        amount: { $ref: '#/components/schemas/Amount' }
+        providerRef: { type: [string, 'null'] }
+        token:
+          type: [string, 'null']
+          description: Électricité prépayée — code à taper sur le compteur
+        failure: { type: [string, 'null'], description: Raison du refus du fournisseur }
     ErrandView:
       type: object
       required: [lines, budget, market, note, spent, hasReceipt, purchasedAt]

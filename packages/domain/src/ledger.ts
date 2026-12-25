@@ -37,6 +37,9 @@ export const sellerPayableAccount = (sellerId: string): string =>
   `liability:seller_payable:${sellerId}`;
 export const courierPayableAccount = (partnerId: string): string =>
   `liability:courier_payable:${partnerId}`;
+/** Dû au fournisseur de recharges et de factures (agrégateur de services). */
+export const supplierPayableAccount = (supplier: string): string =>
+  `liability:supplier_payable:${supplier}`;
 
 export type AccountType = 'asset' | 'liability' | 'revenue' | 'expense';
 
@@ -179,7 +182,7 @@ export interface EscrowReleaseInput {
    * À qui reviennent les articles : le vendeur (achat), ou le partenaire de livraison dont le
    * livreur a avancé l'argent (courses au marché).
    */
-  itemsPayee?: 'seller' | 'courier';
+  itemsPayee?: 'seller' | 'courier' | 'supplier';
 }
 
 export interface EscrowRelease {
@@ -231,7 +234,9 @@ export function releaseEscrow(input: EscrowReleaseInput): EscrowRelease {
     {
       account: toCourier
         ? courierPayableAccount(input.courierPartnerId!)
-        : sellerPayableAccount(input.sellerId),
+        : input.itemsPayee === 'supplier'
+          ? supplierPayableAccount('digital')
+          : sellerPayableAccount(input.sellerId),
       amount: -sellerNet,
       orderId: input.orderId,
     },

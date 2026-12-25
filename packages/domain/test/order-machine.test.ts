@@ -216,7 +216,8 @@ describe('transitionOrder — garde-fous', () => {
 
   it('expose la liste des transitions autorisées (miroir de la table SQL)', () => {
     const pairs = allowedStatusTransitions().map(([a, b]) => `${a}>${b}`);
-    expect(pairs).toHaveLength(18);
+    expect(pairs).toHaveLength(19);
+    expect(pairs).toContain('paid>completed');
     expect(pairs).toContain('paid>ready_for_pickup');
     expect(pairs).toContain('disputed>refunded');
     expect(pairs).not.toContain('completed>disputed');

@@ -277,7 +277,7 @@ export async function applyCollectionSignal(
     for (const order of orders) {
       await applyOrderEvent(ctx, tx, order.id, { type: 'payment_succeeded' }, SYSTEM);
       // Envoi de colis, course : pas de vendeur à attendre, prêt pour le livreur.
-      if (order.kind !== 'shop')
+      if (order.kind !== 'shop' && order.kind !== 'service')
         await applyOrderEvent(ctx, tx, order.id, { type: 'parcel_confirmed' }, SYSTEM);
     }
     return;

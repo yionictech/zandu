@@ -47,6 +47,8 @@ export type OrderEvent =
   | { type: 'seller_marked_ready' }
   | { type: 'parcel_confirmed' }
   | { type: 'sender_cancelled' }
+  | { type: 'service_delivered' }
+  | { type: 'service_failed'; reason: string }
   | { type: 'support_cancelled'; reason: string }
   | { type: 'rider_picked_up' }
   | { type: 'arrived_at_pickup_point' }
@@ -142,6 +144,9 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderEventType, TransitionDef>> 
   // l'expéditeur peut annuler (remboursé) tant que le livreur ne l'a pas enlevé.
   parcel_confirmed: { from: ['paid'], to: ['ready_for_pickup'], actors: ['system'] },
   sender_cancelled: { from: ['ready_for_pickup'], to: ['cancelled'], actors: ['buyer'] },
+  // Recharge ou facture : exécutée par le fournisseur juste après le paiement, ou remboursée.
+  service_delivered: { from: ['paid'], to: ['completed'], actors: ['system'] },
+  service_failed: { from: ['paid'], to: ['cancelled'], actors: ['system'] },
   support_cancelled: {
     from: ['paid', 'preparing', 'ready_for_pickup'],
     to: ['cancelled'],
@@ -253,6 +258,16 @@ export function transitionOrder(
 
     case 'sender_cancelled':
       cancel('sender_cancelled');
+      break;
+
+    case 'service_delivered':
+      patch.sellerAcceptDeadline = null;
+      patch.completedAt = now;
+      effects.push({ type: 'release_escrow' });
+      break;
+
+    case 'service_failed':
+      cancel(`service_failed: ${event.reason}`);
       break;
 
     case 'seller_accepted':

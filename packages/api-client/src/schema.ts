@@ -475,6 +475,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/services/catalog': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Recharges et factures — catalogue */
+    get: operations['servicesCatalog'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/services/bills/lookup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Facture — nom du client et montant dû */
+    get: operations['lookupBill'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/services': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes recharges et factures */
+    get: operations['myServices'];
+    put?: never;
+    /**
+     * Acheter du crédit, un forfait, ou payer une facture
+     * @description Crée la commande et le panier à payer. Une fois payée, le fournisseur l'exécute aussitôt (code du compteur pour l'électricité) ; s'il refuse, elle est annulée et remboursée.
+     */
+    post: operations['createService'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/errands/quote': {
     parameters: {
       query?: never;
@@ -3438,7 +3493,7 @@ export interface components {
       deliveryMode: 'home' | 'pickup_point';
       recipient: components['schemas']['ShippingAddress'];
       /** @enum {string} */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -3637,10 +3692,12 @@ export interface components {
       /** @description Points fidélité utilisés pour cette commande (payés par Zandu) */
       pointsUsed: number;
       /**
-       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché
+       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture
        * @enum {string}
        */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
+      /** @description Recharge ou facture — demande et réponse du fournisseur */
+      service: null | components['schemas']['ServiceView'];
       /** @description Courses au marché — liste, budget, montant du ticket */
       errand: null | components['schemas']['ErrandView'];
       /** @description Moto-taxi — distance (avec détour) et temps estimés */
@@ -3649,6 +3706,22 @@ export interface components {
       pickupAddress: null | components['schemas']['ParcelPickup'];
       /** @description Envoi de colis — taille et contenu (null pour un achat) */
       parcel: null | components['schemas']['ParcelContent'];
+    };
+    ServiceView: {
+      /** @enum {string} */
+      type: 'airtime' | 'data' | 'bill';
+      label: string;
+      /** @enum {string|null} */
+      operator: 'mtn' | 'airtel' | null;
+      phone: string | null;
+      reference: string | null;
+      customerName: string | null;
+      amount: components['schemas']['Amount'];
+      providerRef: string | null;
+      /** @description Électricité prépayée — code à taper sur le compteur */
+      token: string | null;
+      /** @description Raison du refus du fournisseur */
+      failure: string | null;
     };
     ErrandView: {
       lines: string[];
@@ -4749,6 +4822,144 @@ export interface operations {
         };
       };
       400: components['responses']['Error'];
+    };
+  };
+  servicesCatalog: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            airtimeAmounts: number[];
+            minAirtime: number;
+            maxAirtime: number;
+            bundles: {
+              id: string;
+              /** @enum {string} */
+              operator: 'mtn' | 'airtel';
+              label: string;
+              price: components['schemas']['Amount'];
+            }[];
+            billers: {
+              id: string;
+              name: string;
+              referenceLabel: string;
+              token: boolean;
+              freeAmount: boolean;
+            }[];
+            billFee: components['schemas']['Amount'];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  lookupBill: {
+    parameters: {
+      query: {
+        billerId: string;
+        reference: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Trouvée */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            billerId: string;
+            reference: string;
+            customerName: string;
+            /** @description null = montant libre */
+            amountDue: number | null;
+          };
+        };
+      };
+      422: components['responses']['Error'];
+    };
+  };
+  myServices: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['OrderList'];
+      401: components['responses']['Error'];
+    };
+  };
+  createService: {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json':
+          | {
+              /** @constant */
+              type: 'airtime';
+              /** @enum {string} */
+              operator: 'mtn' | 'airtel';
+              phone: string;
+              amount: number;
+            }
+          | {
+              /** @constant */
+              type: 'data';
+              phone: string;
+              bundleId: string;
+            }
+          | {
+              /** @constant */
+              type: 'bill';
+              billerId: string;
+              reference: string;
+              /** @description Montant libre (sinon le montant dû) */
+              amount?: number;
+            };
+      };
+    };
+    responses: {
+      /** @description Commande créée, à payer */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: components['schemas']['Amount'];
+          };
+        };
+      };
+      422: components['responses']['Error'];
     };
   };
   errandQuote: {

@@ -550,6 +550,29 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       canEnterCode: false,
     });
 
+    // Recharges et factures : catalogue, facture d'eau, électricité prépayée avec code.
+    const catalog = call(null, 'GET', '/v1/services/catalog');
+    expect(catalog.bundles.length).toBeGreaterThan(0);
+    const bill = call(buyer, 'GET', '/v1/services/bills/lookup', {
+      query: { billerId: 'lcde', reference: 'AB12345' },
+    });
+    expect(bill.amountDue).toBe(8_450);
+    const power = call(buyer, 'POST', '/v1/services', {
+      body: { type: 'bill', billerId: 'e2c-prepaid', reference: '12345678901', amount: 10_000 },
+      expect: 201,
+    });
+    const powerPay = call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: power.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    call(null, 'POST', '/dev/simulator/collections/{id}/{outcome}', {
+      params: { id: powerPay.id, outcome: 'approve' },
+    });
+    const done = call(buyer, 'GET', '/v1/orders/{id}', { params: { id: power.orderId } });
+    expect(done).toMatchObject({ kind: 'service', status: 'completed', total: 10_150 });
+    expect(done.service.token).toMatch(/^\d{4}(-\d{4}){4}$/);
+
     // Moto-taxi : prix, course payée, visible dans les courses disponibles, acceptée.
     const from = { lat: -4.7761, lng: 11.8635 };
     const to = { lat: -4.7612, lng: 11.8735 };

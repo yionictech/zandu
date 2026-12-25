@@ -47,13 +47,14 @@ export interface OrderRow {
   cancel_reason: string | null;
   version: number;
   created_at: Date;
-  kind: 'shop' | 'parcel' | 'ride' | 'errand';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
   pickup_zone_id: string | null;
   pickup_address: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
   points_used: number;
   trip: { distanceMeters: number; etaMinutes: number } | null;
   errand: ErrandData | null;
+  service: import('../services/services.routes.js').ServiceData | null;
 }
 
 /** Course au marché : liste, budget, montant dépensé, ticket (clé privée), marché. */
@@ -188,6 +189,8 @@ async function runEffects(
         break;
 
       case 'create_delivery': {
+        // Recharge ou facture : rien à livrer.
+        if (order.kind === 'service') break;
         const code = randomDigits(6);
         await tx.query('INSERT INTO deliveries (order_id, handover_code_hash) VALUES ($1, $2)', [
           order.id,
@@ -236,7 +239,8 @@ async function runEffects(
           commissionTotal: order.commission_total,
           refundedAmount: order.refunded_amount,
           // Courses au marché : les achats remboursent le livreur, qui a avancé l'argent.
-          itemsPayee: order.kind === 'errand' ? 'courier' : 'seller',
+          itemsPayee:
+            order.kind === 'errand' ? 'courier' : order.kind === 'service' ? 'supplier' : 'seller',
         });
         await postJournal(tx, release.journal, ctx.clock.now());
         sellerNet = release.sellerNet;
@@ -320,7 +324,7 @@ export interface OrderView {
   discountTotal: number;
   couponCode: string | null;
   /** « shop » : achat dans une boutique ; « parcel » : envoi de colis entre particuliers. */
-  kind: 'shop' | 'parcel' | 'ride' | 'errand';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
   /** Envoi de colis : où le livreur enlève le colis, et ce qu'il contient. */
   pickupAddress: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -337,6 +341,19 @@ export interface OrderView {
     spent: number | null;
     hasReceipt: boolean;
     purchasedAt: string | null;
+  } | null;
+  /** Recharge ou facture : demande et réponse du fournisseur (code du compteur, référence). */
+  service: {
+    type: 'airtime' | 'data' | 'bill';
+    label: string;
+    operator: 'mtn' | 'airtel' | null;
+    phone: string | null;
+    reference: string | null;
+    customerName: string | null;
+    amount: number;
+    providerRef: string | null;
+    token: string | null;
+    failure: string | null;
   } | null;
 }
 
@@ -414,6 +431,20 @@ function toOrderView(r: OrderViewRow): OrderView {
           spent: r.errand.spent,
           hasReceipt: !!r.errand.receiptKey,
           purchasedAt: r.errand.purchasedAt,
+        }
+      : null,
+    service: r.service
+      ? {
+          type: r.service.type,
+          label: r.service.label,
+          operator: r.service.operator,
+          phone: r.service.phone,
+          reference: r.service.reference,
+          customerName: r.service.customerName,
+          amount: r.service.amount,
+          providerRef: r.service.providerRef,
+          token: r.service.token,
+          failure: r.service.failure,
         }
       : null,
   };

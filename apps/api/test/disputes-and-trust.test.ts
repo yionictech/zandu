@@ -309,7 +309,7 @@ describe('Garde-fous en base de données', () => {
   it('refuse une transition interdite et toute modification du grand livre, même en SQL direct', async () => {
     const orderId = await paidOrder();
     await expect(
-      env.pool.query(`UPDATE orders SET status = 'completed' WHERE id = $1`, [orderId]),
+      env.pool.query(`UPDATE orders SET status = 'delivered' WHERE id = $1`, [orderId]),
     ).rejects.toThrow(/interdite/);
     await expect(env.pool.query('UPDATE ledger_entries SET amount = amount + 1')).rejects.toThrow(
       /écriture seule/,

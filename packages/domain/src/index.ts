@@ -14,3 +14,4 @@ export * from './dish-options.js';
 export * from './loyalty.js';
 export * from './rides.js';
 export * from './errands.js';
+export * from './digital-services.js';
