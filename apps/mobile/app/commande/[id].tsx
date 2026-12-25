@@ -442,6 +442,50 @@ function ParcelPanel({ order, onChange }: { order: Order; onChange: () => void }
   );
 }
 
+/** Recharge ou facture : en cours, faite (code du compteur, référence) ou remboursée. */
+function ServicePanel({ order }: { order: Order }) {
+  const s = order.service!;
+  return (
+    <Card highlight={order.status === 'completed'} testID="service-card">
+      <Text style={styles.cardTitle}>{s.label}</Text>
+      {s.phone ? <Text style={styles.muted}>{displayPhone(s.phone)}</Text> : null}
+      {s.reference ? (
+        <Text style={styles.muted}>
+          {s.customerName ? `${s.customerName} · ` : ''}
+          {s.reference}
+        </Text>
+      ) : null}
+      {order.status === 'paid' ? (
+        <Note icon={Lock} tone="waiting">
+          {t.services2.running}
+        </Note>
+      ) : null}
+      {order.status === 'completed' ? (
+        <>
+          <Text style={styles.body}>{t.services2.done}</Text>
+          {s.token ? (
+            <>
+              <Eyebrow color={colors.brand}>{t.services2.token}</Eyebrow>
+              <Text style={styles.token} selectable testID="service-token">
+                {s.token}
+              </Text>
+            </>
+          ) : null}
+          {s.providerRef ? (
+            <Text style={styles.muted}>{t.services2.ref(s.providerRef)}</Text>
+          ) : null}
+        </>
+      ) : null}
+      {order.status === 'cancelled' || order.status === 'refunded' ? (
+        <Text style={styles.muted}>
+          {s.failure ? `${s.failure}. ` : ''}
+          {t.services2.failed}
+        </Text>
+      ) : null}
+    </Card>
+  );
+}
+
 /**
  * Courses au marché vues par le client : la liste et le budget, où en est le livreur, le
  * montant du ticket et sa photo, le reste remboursé ; annulation avant les achats.
@@ -623,10 +667,17 @@ export default function OrderScreen() {
   const address = o.shippingAddress;
 
   // Envoi de colis ou moto-taxi : pas de boutique, panneau dédié.
-  const isParcel = o.kind === 'parcel' || o.kind === 'ride' || o.kind === 'errand';
+  const isParcel =
+    o.kind === 'parcel' || o.kind === 'ride' || o.kind === 'errand' || o.kind === 'service';
   const count = o.items.reduce((n, i) => n + i.quantity, 0);
   const kindLabel =
-    o.kind === 'ride' ? t.ride.kind : o.kind === 'errand' ? t.errand.kind : t.parcel.kind;
+    o.kind === 'ride'
+      ? t.ride.kind
+      : o.kind === 'errand'
+        ? t.errand.kind
+        : o.kind === 'service'
+          ? t.services2.kind
+          : t.parcel.kind;
   const summary = isParcel
     ? kindLabel
     : o.items.length === 1
@@ -655,29 +706,35 @@ export default function OrderScreen() {
           {t.statusShort[o.status].toUpperCase()}
         </Text>
         <Text style={styles.headline}>
-          {isParcel
-            ? t.parcel.route(
-                String(o.pickupAddress?.zone ?? ''),
-                String(
-                  o.kind === 'parcel'
-                    ? o.shippingAddress.recipientName
-                    : o.shippingAddress.landmark,
-                ),
-              )
-            : t.orders.headline(o.status, o.seller.shopName)}
+          {o.kind === 'service' && o.service
+            ? o.service.label
+            : isParcel
+              ? t.parcel.route(
+                  String(o.pickupAddress?.zone ?? ''),
+                  String(
+                    o.kind === 'parcel'
+                      ? o.shippingAddress.recipientName
+                      : o.shippingAddress.landmark,
+                  ),
+                )
+              : t.orders.headline(o.status, o.seller.shopName)}
         </Text>
         <Text style={styles.muted}>
           {isParcel ? kindLabel : o.seller.shopName} · {formatDateTime(o.createdAt)}
         </Text>
       </Card>
 
-      {o.kind === 'errand' && o.errand && o.status !== 'pending_payment' ? (
+      {o.kind === 'service' && o.service ? (
+        <ServicePanel order={o} />
+      ) : o.kind === 'errand' && o.errand && o.status !== 'pending_payment' ? (
         <ErrandPanel order={o} onChange={refresh} />
       ) : isParcel && o.status !== 'pending_payment' ? (
         <ParcelPanel order={o} onChange={refresh} />
       ) : null}
       {o.status === 'in_delivery' ? <RiderOnTheWay orderId={o.id} /> : null}
-      {o.status === 'pending_payment' ? null : <MessagesButton orderId={o.id} />}
+      {o.status === 'pending_payment' || o.kind === 'service' ? null : (
+        <MessagesButton orderId={o.id} />
+      )}
 
       {o.status === 'delivered' && o.disputeWindowEndsAt ? (
         <Card>
@@ -713,17 +770,21 @@ export default function OrderScreen() {
         : null}
       {done ? <RiderReviewForm orderId={o.id} /> : null}
 
-      <Card>
-        <Timeline history={o.history} />
-      </Card>
+      {o.kind === 'service' ? null : (
+        <Card>
+          <Timeline history={o.history} />
+        </Card>
+      )}
 
-      <Card>
-        <Eyebrow>{t.orders.shippedTo}</Eyebrow>
-        <Text style={styles.body}>
-          {String(address.recipientName)} · {displayPhone(String(address.phone))}
-        </Text>
-        <Text style={styles.muted}>{String(address.landmark)}</Text>
-      </Card>
+      {o.kind === 'service' ? null : (
+        <Card>
+          <Eyebrow>{t.orders.shippedTo}</Eyebrow>
+          <Text style={styles.body}>
+            {String(address.recipientName)} · {displayPhone(String(address.phone))}
+          </Text>
+          <Text style={styles.muted}>{String(address.landmark)}</Text>
+        </Card>
+      )}
 
       <Card>
         {o.items.map((item) => (
@@ -788,6 +849,7 @@ export default function OrderScreen() {
 
 const styles = StyleSheet.create({
   eta: { fontSize: font.title, fontWeight: '800', color: colors.text },
+  token: { fontSize: 24, fontWeight: '800', color: colors.brand, letterSpacing: 1 },
   riderRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   normalCall: { color: colors.brand, fontWeight: '700', fontSize: font.small, marginTop: 2 },
   callRider: {

@@ -5,6 +5,7 @@ import {
   Gift,
   Package,
   ShoppingBasket,
+  Smartphone,
   UtensilsCrossed,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -26,6 +27,7 @@ const SERVICES: Service[] = [
   { key: 'food', label: t.services.food, icon: UtensilsCrossed, href: '/repas' },
   { key: 'errand', label: t.services.errand, icon: ShoppingBasket, href: '/marche' },
   { key: 'parcel', label: t.services.parcel, icon: Package, href: '/envoi/nouveau' },
+  { key: 'topup', label: t.services.topup, icon: Smartphone, href: '/recharges' },
   { key: 'loyalty', label: t.services.loyalty, icon: Gift, href: '/fidelite' },
 ];
 
