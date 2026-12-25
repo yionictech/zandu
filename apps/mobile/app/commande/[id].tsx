@@ -443,6 +443,107 @@ function ParcelPanel({ order, onChange }: { order: Order; onChange: () => void }
 }
 
 /**
+ * Courses au marché vues par le client : la liste et le budget, où en est le livreur, le
+ * montant du ticket et sa photo, le reste remboursé ; annulation avant les achats.
+ */
+function ErrandPanel({ order, onChange }: { order: Order; onChange: () => void }) {
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const errand = order.errand!;
+  const tracking = useQuery({
+    queryKey: ['order', order.id, 'tracking'],
+    queryFn: async () =>
+      unwrap(await api.GET('/v1/orders/{id}/tracking', { params: { path: { id: order.id } } })),
+    refetchInterval: 8_000,
+  });
+  const cancel = useMutation({
+    mutationFn: async () =>
+      unwrap(await api.POST('/v1/errands/{id}/cancel', { params: { path: { id: order.id } } })),
+    onSuccess: () => {
+      setConfirmCancel(false);
+      onChange();
+    },
+  });
+  const receipt = useMutation({
+    mutationFn: async () =>
+      unwrap(await api.GET('/v1/errands/{id}/receipt', { params: { path: { id: order.id } } })),
+    onSuccess: ({ url }) => void Linking.openURL(url),
+  });
+  const d = tracking.data;
+  const unused = errand.spent !== null ? errand.budget - errand.spent : 0;
+  return (
+    <>
+      <Card testID="errand-card">
+        <View style={styles.product}>
+          <View style={styles.productIcon}>
+            <PackageIcon color={colors.brand} size={22} strokeWidth={1.8} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.cardTitle}>{t.errand.kind}</Text>
+            <Text style={styles.muted}>
+              {errand.market} · {t.errand.lines(errand.lines.length)}
+            </Text>
+          </View>
+        </View>
+        {errand.lines.map((line, i) => (
+          <Text key={`${i}-${line}`} style={styles.body}>
+            • {line}
+          </Text>
+        ))}
+        {errand.note ? <Text style={styles.muted}>{errand.note}</Text> : null}
+        <Text style={styles.muted}>{t.errand.budgetMax(formatXaf(errand.budget))}</Text>
+      </Card>
+      {errand.spent !== null ? (
+        <Card highlight testID="errand-bought">
+          <Text style={styles.cardTitle}>{t.errand.bought(formatXaf(errand.spent))}</Text>
+          {unused > 0 ? (
+            <Text style={styles.muted}>{t.errand.refunded(formatXaf(unused))}</Text>
+          ) : null}
+          {errand.hasReceipt ? (
+            <Button
+              label={t.errand.seeReceipt}
+              variant="secondary"
+              onPress={() => receipt.mutate()}
+              loading={receipt.isPending}
+              testID="errand-receipt"
+            />
+          ) : null}
+        </Card>
+      ) : order.status === 'ready_for_pickup' ? (
+        <Note icon={Lock} tone="waiting">
+          {d?.deliveryStatus === 'assigned' ? t.errand.shopping : t.errand.waiting}
+        </Note>
+      ) : null}
+      {order.status === 'ready_for_pickup' && errand.spent === null ? (
+        confirmCancel ? (
+          <Card>
+            <Text style={styles.body}>{t.orders.cancelConfirm}</Text>
+            <ErrorText message={cancel.error ? errorMessage(cancel.error) : null} />
+            <Button
+              label={t.common.confirm}
+              onPress={() => cancel.mutate()}
+              loading={cancel.isPending}
+              testID="errand-cancel-confirm"
+            />
+            <Button
+              label={t.common.cancel}
+              variant="ghost"
+              onPress={() => setConfirmCancel(false)}
+            />
+          </Card>
+        ) : (
+          <Button
+            label={t.errand.cancel}
+            variant="ghost"
+            onPress={() => setConfirmCancel(true)}
+            testID="errand-cancel"
+          />
+        )
+      ) : null}
+    </>
+  );
+}
+
+/**
  * Démonstration et APK de test : le SMS du destinataire ne part pas, on le lit dans la boîte de
  * test (comme le code de connexion). Jamais dans la version des stores.
  */
@@ -522,12 +623,12 @@ export default function OrderScreen() {
   const address = o.shippingAddress;
 
   // Envoi de colis ou moto-taxi : pas de boutique, panneau dédié.
-  const isParcel = o.kind === 'parcel' || o.kind === 'ride';
+  const isParcel = o.kind === 'parcel' || o.kind === 'ride' || o.kind === 'errand';
   const count = o.items.reduce((n, i) => n + i.quantity, 0);
+  const kindLabel =
+    o.kind === 'ride' ? t.ride.kind : o.kind === 'errand' ? t.errand.kind : t.parcel.kind;
   const summary = isParcel
-    ? o.kind === 'ride'
-      ? t.ride.kind
-      : t.parcel.kind
+    ? kindLabel
     : o.items.length === 1
       ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
       : t.common.items(count);
@@ -558,18 +659,21 @@ export default function OrderScreen() {
             ? t.parcel.route(
                 String(o.pickupAddress?.zone ?? ''),
                 String(
-                  o.kind === 'ride' ? o.shippingAddress.landmark : o.shippingAddress.recipientName,
+                  o.kind === 'parcel'
+                    ? o.shippingAddress.recipientName
+                    : o.shippingAddress.landmark,
                 ),
               )
             : t.orders.headline(o.status, o.seller.shopName)}
         </Text>
         <Text style={styles.muted}>
-          {isParcel ? (o.kind === 'ride' ? t.ride.kind : t.parcel.kind) : o.seller.shopName} ·{' '}
-          {formatDateTime(o.createdAt)}
+          {isParcel ? kindLabel : o.seller.shopName} · {formatDateTime(o.createdAt)}
         </Text>
       </Card>
 
-      {isParcel && o.status !== 'pending_payment' ? (
+      {o.kind === 'errand' && o.errand && o.status !== 'pending_payment' ? (
+        <ErrandPanel order={o} onChange={refresh} />
+      ) : isParcel && o.status !== 'pending_payment' ? (
         <ParcelPanel order={o} onChange={refresh} />
       ) : null}
       {o.status === 'in_delivery' ? <RiderOnTheWay orderId={o.id} /> : null}

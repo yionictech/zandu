@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Gift,
   Package,
+  ShoppingBasket,
   UtensilsCrossed,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -23,6 +24,7 @@ interface Service {
 const SERVICES: Service[] = [
   { key: 'ride', label: t.services.ride, icon: Bike, href: '/moto' },
   { key: 'food', label: t.services.food, icon: UtensilsCrossed, href: '/repas' },
+  { key: 'errand', label: t.services.errand, icon: ShoppingBasket, href: '/marche' },
   { key: 'parcel', label: t.services.parcel, icon: Package, href: '/envoi/nouveau' },
   { key: 'loyalty', label: t.services.loyalty, icon: Gift, href: '/fidelite' },
 ];

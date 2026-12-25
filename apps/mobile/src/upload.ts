@@ -6,7 +6,8 @@ import { DEMO } from './config';
 import { registerDemoUpload } from './demo';
 import { trackedFetch } from './network';
 
-export type UploadPurpose = 'product_photo' | 'kyc_document' | 'dispute_evidence' | 'message_photo';
+export type UploadPurpose =
+  'product_photo' | 'kyc_document' | 'dispute_evidence' | 'message_photo' | 'errand_receipt';
 
 export interface LocalImage {
   uri: string;

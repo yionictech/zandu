@@ -61,8 +61,11 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Moto-taxi** : départ et arrivée sur la carte, prix à la distance avant de partir, payé en
   séquestre ; les livreurs acceptent eux-mêmes les courses (et les envois) disponibles. Guide :
   [moto-taxi](docs/exploitation/moto-taxi.md).
-- **314 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), treize parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Courses au marché** : la liste du client, un budget maximum ; le livreur achète, saisit le
+  ticket avec sa photo, le reste est remboursé aussitôt. Guide :
+  [courses au marché](docs/exploitation/courses-au-marche.md).
+- **318 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), quatorze parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -105,7 +108,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 314 tests
+pnpm test            # 318 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

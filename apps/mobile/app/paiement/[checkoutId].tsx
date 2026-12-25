@@ -305,6 +305,21 @@ export default function PaymentScreen() {
             </View>
           </View>
         ) : null}
+        {firstOrder?.kind === 'errand' && firstOrder.errand ? (
+          <View style={styles.product} testID="payment-errand">
+            <View style={styles.productIcon}>
+              <PackageIcon color={colors.brand} size={22} strokeWidth={1.8} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.productTitle} numberOfLines={1}>
+                {t.errand.kind}
+              </Text>
+              <Text style={styles.muted} numberOfLines={1}>
+                {firstOrder.errand.market} · {t.errand.lines(firstOrder.errand.lines.length)}
+              </Text>
+            </View>
+          </View>
+        ) : null}
         {firstOrder?.kind === 'ride' ? (
           <View style={styles.product} testID="payment-ride">
             <View style={styles.productIcon}>

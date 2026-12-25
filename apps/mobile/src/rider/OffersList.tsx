@@ -50,13 +50,27 @@ export function OffersList() {
             ) : (
               <Package color={colors.brand} size={20} />
             )}
-            <Badge label={o.kind === 'ride' ? t.offers.ride : t.offers.parcel} tone="brand" />
+            <Badge
+              label={
+                o.kind === 'ride'
+                  ? t.offers.ride
+                  : o.kind === 'errand'
+                    ? t.offers.errand
+                    : t.offers.parcel
+              }
+              tone="brand"
+            />
             <Text style={styles.ref}>{o.publicRef}</Text>
           </View>
           <Text style={styles.route}>
             {o.from} → {o.to}
           </Text>
           {o.pickupLandmark ? <Text style={styles.muted}>{o.pickupLandmark}</Text> : null}
+          {o.errand ? (
+            <Text style={styles.muted}>
+              {t.offers.budget(formatXaf(o.errand.budget), o.errand.lines)}
+            </Text>
+          ) : null}
           {o.trip ? (
             <Text style={styles.muted}>
               {t.ride.trip(

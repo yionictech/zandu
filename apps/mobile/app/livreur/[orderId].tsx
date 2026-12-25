@@ -42,6 +42,7 @@ import { Badge, Card, Eyebrow, Note } from '../../src/ui/kit';
 import { Failure, Loading, Screen } from '../../src/ui/Layout';
 import { RequireRole } from '../../src/ui/RequireRole';
 import { LiveMap } from '../../src/ui/LiveMap';
+import { ErrandPurchase } from '../../src/rider/ErrandPurchase';
 import { useStartCall } from '../../src/call/useStartCall';
 import { MessagesButton } from '../../src/ui/MessagesButton';
 import { Text } from '../../src/ui/Text';
@@ -90,49 +91,54 @@ function Pickup({
         name={m.pickup.shopName}
         line={
           m.kind !== 'shop'
-            ? `${m.kind === 'ride' ? t.rider.rideBadge : t.rider.parcelBadge} · ${m.pickup.zone} · ${m.pickup.landmark ?? ''}`
+            ? `${m.kind === 'ride' ? t.rider.rideBadge : m.kind === 'errand' ? t.rider.errandBadge : t.rider.parcelBadge} · ${m.pickup.zone} · ${m.pickup.landmark ?? ''}`
             : `${m.pickup.zone}, ${m.pickup.city} · ${m.publicRef}`
         }
         phone={m.pickup.phone}
         appCall={() => startCall.mutate(m.kind !== 'shop' ? 'buyer' : 'seller')}
       />
-      {m.pickupCode ? (
-        <ShowCode
-          title={
-            m.kind === 'ride'
-              ? t.rider.ridePickupCodeTitle
-              : m.kind === 'parcel'
-                ? t.rider.parcelPickupCodeTitle
-                : t.rider.pickupCodeTitle
-          }
-          code={m.pickupCode}
-          hint={
-            m.kind === 'ride'
-              ? t.rider.ridePickupCodeHint
-              : m.kind === 'parcel'
-                ? t.rider.parcelPickupCodeHint
-                : t.rider.pickupCodeHint
-          }
-          testID="rider-pickup-code"
-        />
+      {m.kind === 'errand' && !m.pickupConfirmedAt ? <ErrandPurchase m={m} /> : null}
+      {m.kind !== 'errand' ? (
+        <>
+          {m.pickupCode ? (
+            <ShowCode
+              title={
+                m.kind === 'ride'
+                  ? t.rider.ridePickupCodeTitle
+                  : m.kind === 'parcel'
+                    ? t.rider.parcelPickupCodeTitle
+                    : t.rider.pickupCodeTitle
+              }
+              code={m.pickupCode}
+              hint={
+                m.kind === 'ride'
+                  ? t.rider.ridePickupCodeHint
+                  : m.kind === 'parcel'
+                    ? t.rider.parcelPickupCodeHint
+                    : t.rider.pickupCodeHint
+              }
+              testID="rider-pickup-code"
+            />
+          ) : null}
+          {m.pickupConfirmedAt ? (
+            <Note icon={CircleCheck}>
+              {m.kind === 'ride'
+                ? t.rider.ridePickupConfirmed
+                : m.kind === 'parcel'
+                  ? t.rider.parcelPickupConfirmed
+                  : t.rider.pickupConfirmed}
+            </Note>
+          ) : (
+            <Note icon={Hourglass} tone="waiting">
+              {m.kind === 'ride'
+                ? t.rider.ridePickupWaiting
+                : m.kind === 'parcel'
+                  ? t.rider.parcelPickupWaiting
+                  : t.rider.pickupWaiting}
+            </Note>
+          )}
+        </>
       ) : null}
-      {m.pickupConfirmedAt ? (
-        <Note icon={CircleCheck}>
-          {m.kind === 'ride'
-            ? t.rider.ridePickupConfirmed
-            : m.kind === 'parcel'
-              ? t.rider.parcelPickupConfirmed
-              : t.rider.pickupConfirmed}
-        </Note>
-      ) : (
-        <Note icon={Hourglass} tone="waiting">
-          {m.kind === 'ride'
-            ? t.rider.ridePickupWaiting
-            : m.kind === 'parcel'
-              ? t.rider.parcelPickupWaiting
-              : t.rider.pickupWaiting}
-        </Note>
-      )}
       <Card>
         <Text style={styles.cardTitle}>{t.rider.checkParcel}</Text>
         {checkLabels(m).map((label, i) => (
