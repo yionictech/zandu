@@ -25,7 +25,7 @@ INSERT INTO commission_rules (scope, category_id, rate_bps, valid_from, note) VA
   ('category', '10000000-0000-4000-8000-000000000001',  800, '2026-01-01', 'Électronique'),
   ('category', '10000000-0000-4000-8000-000000000004', 1200, '2026-01-01', 'Mode'),
   ('category', '10000000-0000-4000-8000-000000000005', 1200, '2026-01-01', 'Beauté');
--- 5 % gaz et eau (déjà posé par la migration 0033 sur une base existante).
+-- 5 % gaz et eau (posé par la migration 0033 sur une base déjà chargée).
 INSERT INTO commission_rules (scope, category_id, rate_bps, valid_from, note)
 SELECT 'category', '10000000-0000-4000-8000-000000000012', 500, '2026-01-01', 'Gaz et eau'
 WHERE NOT EXISTS (SELECT 1 FROM commission_rules

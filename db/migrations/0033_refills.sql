@@ -28,5 +28,8 @@ INSERT INTO categories (id, parent_id, slug, name, position) VALUES
 ON CONFLICT DO NOTHING;
 INSERT INTO commission_rules (scope, category_id, rate_bps, valid_from, note)
 SELECT 'category', '10000000-0000-4000-8000-000000000012', 500, '2026-01-01', 'Gaz et eau'
-WHERE NOT EXISTS (SELECT 1 FROM commission_rules
+-- Seulement sur une base déjà chargée : sur une base neuve, le chargement des données de
+-- référence (qui ne se fait que si commission_rules est vide) pose ce taux lui-même.
+WHERE EXISTS (SELECT 1 FROM commission_rules WHERE scope = 'default')
+  AND NOT EXISTS (SELECT 1 FROM commission_rules
                   WHERE category_id = '10000000-0000-4000-8000-000000000012');
