@@ -27,7 +27,7 @@ function MyShop() {
     mutationFn: async (body: {
       isOpen?: boolean;
       defaultPrepMinutes?: PrepMinutes;
-      shopType?: 'shop' | 'restaurant';
+      shopType?: 'shop' | 'restaurant' | 'artisan';
     }) => unwrap(await api.PATCH('/v1/seller/shop', { body })),
     onSuccess: (updated) => {
       queryClient.setQueryData(sellerKeys.shop, updated);
@@ -46,10 +46,9 @@ function MyShop() {
       ? update.variables.defaultPrepMinutes
       : s.defaultPrepMinutes;
   const phone = displayPhone(s.payoutPhone);
-  const restaurant =
-    update.isPending && update.variables.shopType
-      ? update.variables.shopType === 'restaurant'
-      : s.shopType === 'restaurant';
+  const shopType =
+    update.isPending && update.variables.shopType ? update.variables.shopType : s.shopType;
+  const restaurant = shopType === 'restaurant';
 
   return (
     <Screen>
@@ -81,6 +80,22 @@ function MyShop() {
             label={t.food.restaurant}
             disabled={update.isPending}
             testID="shop-restaurant-toggle"
+          />
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text style={styles.cardTitle}>{t.booking.artisanShop}</Text>
+            <Text style={styles.muted}>{t.booking.artisanShopHint}</Text>
+          </View>
+          <Toggle
+            value={shopType === 'artisan'}
+            onChange={(next) => update.mutate({ shopType: next ? 'artisan' : 'shop' })}
+            label={t.booking.artisanShop}
+            disabled={update.isPending}
+            testID="shop-artisan-toggle"
           />
         </View>
       </Card>

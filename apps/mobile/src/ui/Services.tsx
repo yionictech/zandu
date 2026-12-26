@@ -7,6 +7,7 @@ import {
   ShoppingBasket,
   Smartphone,
   UtensilsCrossed,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -27,6 +28,7 @@ const SERVICES: Service[] = [
   { key: 'food', label: t.services.food, icon: UtensilsCrossed, href: '/repas' },
   { key: 'errand', label: t.services.errand, icon: ShoppingBasket, href: '/marche' },
   { key: 'parcel', label: t.services.parcel, icon: Package, href: '/envoi/nouveau' },
+  { key: 'artisans', label: t.services.artisans, icon: Wrench, href: '/artisans' },
   { key: 'topup', label: t.services.topup, icon: Smartphone, href: '/recharges' },
   { key: 'loyalty', label: t.services.loyalty, icon: Gift, href: '/fidelite' },
 ];

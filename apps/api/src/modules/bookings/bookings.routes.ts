@@ -224,7 +224,12 @@ export function bookingRoutes(ctx: AppContext): FastifyPluginAsync {
               commission,
               b.zone_id,
               b.address,
-              { requestId: b.id, slotAt: b.slot_at, description: b.description },
+              {
+                requestId: b.id,
+                slotAt: b.slot_at,
+                description: b.description,
+                landmark: b.address.landmark,
+              },
               t,
             ],
           );

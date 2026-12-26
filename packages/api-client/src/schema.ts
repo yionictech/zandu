@@ -3840,6 +3840,8 @@ export interface components {
         /** Format: date-time */
         slotAt: string;
         description: string;
+        /** @description Repère de l'adresse du client */
+        landmark?: string;
       };
       /** @description Recharge ou facture — demande et réponse du fournisseur */
       service: null | components['schemas']['ServiceView'];

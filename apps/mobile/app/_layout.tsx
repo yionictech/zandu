@@ -86,6 +86,9 @@ export default function RootLayout() {
                 <Stack.Screen name="moto" options={{ title: t.ride.title }} />
                 <Stack.Screen name="marche" options={{ title: t.errand.title }} />
                 <Stack.Screen name="recharges" options={{ title: t.services2.title }} />
+                <Stack.Screen name="artisans/index" options={{ title: t.booking.title }} />
+                <Stack.Screen name="artisans/[id]" options={{ title: t.booking.title }} />
+                <Stack.Screen name="devis" options={{ title: t.booking.myRequests }} />
                 <Stack.Screen name="repas/[sellerId]" options={{ title: t.food.menu }} />
                 <Stack.Screen name="litige/[orderId]" options={{ title: t.dispute.title }} />
                 <Stack.Screen name="vendeur/ouvrir" options={{ title: t.seller.openTitle }} />
@@ -95,6 +98,7 @@ export default function RootLayout() {
                 <Stack.Screen name="vendeur/avis" options={{ title: t.vendor.reviewsTitle }} />
                 <Stack.Screen name="vendeur/statistiques" options={{ title: t.stats.title }} />
                 <Stack.Screen name="vendeur/promotions" options={{ title: t.promo.couponsTitle }} />
+                <Stack.Screen name="vendeur/devis" options={{ title: t.booking.inbox }} />
                 <Stack.Screen name="vendeur/horaires" options={{ title: t.vendor.hours }} />
                 <Stack.Screen name="vendeur/retrait" options={{ title: t.vendor.withdrawTitle }} />
                 <Stack.Screen name="vendeur/commande/[id]" options={{ title: t.orders.order }} />

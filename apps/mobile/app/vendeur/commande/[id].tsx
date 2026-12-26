@@ -274,6 +274,56 @@ function RiderCode({ orderId, kind }: { orderId: string; kind: 'pickup' | 'retur
   );
 }
 
+/** Artisan : le rendez-vous, puis le code du client quand le travail est fini. */
+function JobDone({ order }: { order: Detail }) {
+  const queryClient = useQueryClient();
+  const [code, setCode] = useState('');
+  const b = order.booking!;
+  const confirm = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/seller/orders/{id}/job-done', {
+          params: { path: { id: order.id } },
+          body: { code },
+        }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['seller'] }),
+    onError: () => setCode(''),
+  });
+  return (
+    <>
+      <Card testID="seller-booking-card">
+        <Eyebrow>{t.booking.slot}</Eyebrow>
+        <Text style={styles.cardTitle}>{formatDateTime(b.slotAt)}</Text>
+        <Text style={styles.small}>{b.description}</Text>
+        <Text style={styles.small}>
+          {order.destination.zone}
+          {b.landmark ? ` · ${b.landmark}` : ''}
+        </Text>
+      </Card>
+      <Card highlight>
+        <Eyebrow color={colors.brand}>{t.booking.jobTitle}</Eyebrow>
+        <Text style={styles.small}>{t.booking.jobHint}</Text>
+        <CodeInput
+          value={code}
+          onChange={setCode}
+          length={6}
+          label={t.booking.jobTitle}
+          testID="seller-job-code"
+        />
+        <ErrorText message={confirm.error ? errorMessage(confirm.error) : null} />
+        <Button
+          label={t.booking.jobConfirm}
+          onPress={() => confirm.mutate()}
+          disabled={code.length !== 6}
+          loading={confirm.isPending}
+          testID="seller-job-confirm"
+        />
+      </Card>
+    </>
+  );
+}
+
 /** Prête : le livreur attribué, ce qu'on vérifie devant lui. */
 function Ready({
   order,
@@ -632,7 +682,7 @@ function SellerOrderDetail({ id }: { id: string }) {
           </View>
         </>
       )
-    ) : o.status === 'preparing' ? (
+    ) : o.status === 'preparing' && o.kind !== 'booking' ? (
       refusing ? (
         refuseFooter
       ) : (
@@ -693,6 +743,8 @@ function SellerOrderDetail({ id }: { id: string }) {
       <MessagesButton orderId={o.id} />
       {o.status === 'paid' ? (
         <ToAccept order={o} prep={chosenPrep} setPrep={setPrep} />
+      ) : o.status === 'preparing' && o.kind === 'booking' && o.booking ? (
+        <JobDone order={o} />
       ) : o.status === 'preparing' ? (
         <Preparing order={o} />
       ) : o.status === 'ready_for_pickup' ? (

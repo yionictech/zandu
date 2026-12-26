@@ -166,7 +166,12 @@ export interface DOrder {
   /** Recharge ou facture. */
   service?: S['ServiceView'] | null;
   /** Artisan à domicile. */
-  booking?: { requestId: string; slotAt: string; description: string } | null;
+  booking?: {
+    requestId: string;
+    slotAt: string;
+    description: string;
+    landmark?: string;
+  } | null;
   serviceTotal?: number;
   serviceMargin?: number;
   /** Courses au marché. */

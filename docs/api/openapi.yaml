@@ -6614,6 +6614,7 @@ components:
                 requestId: { type: string, format: uuid }
                 slotAt: { type: string, format: date-time }
                 description: { type: string }
+                landmark: { type: string, description: Repère de l'adresse du client }
         service:
           description: Recharge ou facture — demande et réponse du fournisseur
           oneOf:

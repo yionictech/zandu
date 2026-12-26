@@ -67,8 +67,11 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Recharges et factures** : crédit et forfaits Airtel / MTN, électricité prépayée (code du
   compteur), eau, Canal+ ; exécuté juste après le paiement ou remboursé ; fournisseur simulé
   en attendant un contrat. Guide : [recharges et factures](docs/exploitation/recharges-et-factures.md).
-- **324 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), quinze parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Artisans à domicile** : devis (prix et créneau), paiement bloqué jusqu'à la fin du
+  travail, code de fin de travail, 48 h de réclamation. Guide :
+  [artisans à domicile](docs/exploitation/artisans-a-domicile.md).
+- **327 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), seize parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -111,7 +114,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 324 tests
+pnpm test            # 327 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

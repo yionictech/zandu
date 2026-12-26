@@ -1579,6 +1579,8 @@ export class DemoApi {
           const shop = this.shop(product.sellerId);
           if (product.status !== 'published')
             throw conflict('product_unavailable', `« ${product.title} » n’est plus en vente`);
+          if (shop.shopType === 'artisan')
+            throw conflict('quote_required', 'Une prestation se réserve sur devis');
           if (!shop.isOpen) throw conflict('shop_closed', 'Cette boutique est en congé');
           if (shop.userId === buyer.id)
             throw conflict('own_product', 'Vous ne pouvez pas acheter vos propres produits');
@@ -2067,7 +2069,12 @@ export class DemoApi {
           delivery: null,
           dispute: null,
           kind: 'booking',
-          booking: { requestId: b.id, slotAt: b.slotAt!, description: b.description },
+          booking: {
+            requestId: b.id,
+            slotAt: b.slotAt!,
+            description: b.description,
+            landmark: b.landmark,
+          },
         };
         checkout.orderIds = [order.id];
         this.state.orders.unshift(order);

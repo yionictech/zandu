@@ -29,6 +29,12 @@ export const DEMO_ACCOUNTS = {
     label: 'livreur',
     detail: 'Junior Mavoungou · Coursiers Ponténégrins',
   },
+  artisan: {
+    phone: '+242061000005',
+    name: 'Jean-Pierre Malonga',
+    label: 'artisan',
+    detail: 'Jean-Pierre Malonga · Malonga Services (plomberie, coiffure)',
+  },
 } as const;
 
 const SHOPS = [

@@ -55,7 +55,7 @@ export interface OrderRow {
   trip: { distanceMeters: number; etaMinutes: number } | null;
   errand: ErrandData | null;
   service: import('../services/services.routes.js').ServiceData | null;
-  booking: { requestId: string; slotAt: string; description: string } | null;
+  booking: { requestId: string; slotAt: string; description: string; landmark?: string } | null;
 }
 
 /** Course au marché : liste, budget, montant dépensé, ticket (clé privée), marché. */
@@ -344,7 +344,7 @@ export interface OrderView {
     purchasedAt: string | null;
   } | null;
   /** Artisan à domicile : créneau et description du travail. */
-  booking: { requestId: string; slotAt: string; description: string } | null;
+  booking: { requestId: string; slotAt: string; description: string; landmark?: string } | null;
   /** Recharge ou facture : demande et réponse du fournisseur (code du compteur, référence). */
   service: {
     type: 'airtime' | 'data' | 'bill';

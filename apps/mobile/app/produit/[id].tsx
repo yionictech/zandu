@@ -85,6 +85,17 @@ export default function ProductScreen() {
       footer={
         !p.seller.open ? (
           <Text style={styles.outOfStock}>{t.product.shopClosed}</Text>
+        ) : p.isService ? (
+          <Button
+            label={t.booking.request}
+            onPress={() =>
+              router.push({
+                pathname: '/artisans/[id]',
+                params: { id: p.seller.id, productId: p.id },
+              })
+            }
+            testID="booking-request"
+          />
         ) : p.stock > 0 ? (
           <View style={styles.actions}>
             <IconButton

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Bike, ShoppingBag, Store } from 'lucide-react-native';
+import { Bike, ShoppingBag, Store, Wrench } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { queryClient } from '../api';
@@ -15,6 +15,7 @@ const ROLES: Array<{ role: DemoRole; icon: typeof Store; home: '/' | '/vendeur' 
   { role: 'buyer', icon: ShoppingBag, home: '/' },
   { role: 'seller', icon: Store, home: '/vendeur' },
   { role: 'rider', icon: Bike, home: '/livreur' },
+  { role: 'artisan', icon: Wrench, home: '/vendeur' },
 ];
 
 /**

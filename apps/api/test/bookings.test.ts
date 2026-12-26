@@ -4,6 +4,7 @@ import {
   approveAndNotify,
   balance,
   call,
+  checkout,
   createTestEnv,
   openShop,
   pay,
@@ -158,6 +159,11 @@ describe('Artisans à domicile', () => {
       (await call(env, m.buyer, { method: 'POST', url: `/v1/bookings/${other.body.id}/cancel` }))
         .body.status,
     ).toBe('cancelled');
+
+    // Pas d'achat direct par le panier : une prestation passe par un devis.
+    await expect(
+      checkout(env, m.buyer, [{ productId: prestationId, quantity: 1 }]),
+    ).rejects.toThrow(/quote_required/);
 
     const past = await call(env, m.buyer, {
       method: 'POST',

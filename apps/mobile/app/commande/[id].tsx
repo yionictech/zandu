@@ -442,6 +442,31 @@ function ParcelPanel({ order, onChange }: { order: Order; onChange: () => void }
   );
 }
 
+/** Artisan à domicile : rendez-vous, travail demandé, code de fin de travail à donner. */
+function BookingPanel({ order }: { order: Order }) {
+  const b = order.booking!;
+  const waiting = order.status === 'preparing' || order.status === 'paid';
+  return (
+    <Card highlight={waiting} testID="booking-card">
+      <Eyebrow>{t.booking.slot}</Eyebrow>
+      <Text style={styles.cardTitle}>{formatDateTime(b.slotAt)}</Text>
+      <Text style={styles.body}>{b.description}</Text>
+      <Text style={styles.muted}>{String(order.shippingAddress.landmark)}</Text>
+      {waiting ? (
+        <>
+          <Note icon={Lock}>{t.booking.jobCode}</Note>
+          {SERVER_PICKER || DEMO ? (
+            <RecipientTestCode
+              phone={String(order.shippingAddress.phone)}
+              template="booking_code"
+            />
+          ) : null}
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
 /** Recharge ou facture : en cours, faite (code du compteur, référence) ou remboursée. */
 function ServicePanel({ order }: { order: Order }) {
   const s = order.service!;
@@ -717,14 +742,18 @@ export default function OrderScreen() {
                       : o.shippingAddress.landmark,
                   ),
                 )
-              : t.orders.headline(o.status, o.seller.shopName)}
+              : o.kind === 'booking'
+                ? t.booking.headline(o.status, o.seller.shopName)
+                : t.orders.headline(o.status, o.seller.shopName)}
         </Text>
         <Text style={styles.muted}>
           {isParcel ? kindLabel : o.seller.shopName} · {formatDateTime(o.createdAt)}
         </Text>
       </Card>
 
-      {o.kind === 'service' && o.service ? (
+      {o.kind === 'booking' && o.booking && o.status !== 'pending_payment' ? (
+        <BookingPanel order={o} />
+      ) : o.kind === 'service' && o.service ? (
         <ServicePanel order={o} />
       ) : o.kind === 'errand' && o.errand && o.status !== 'pending_payment' ? (
         <ErrandPanel order={o} onChange={refresh} />
@@ -768,15 +797,15 @@ export default function OrderScreen() {
             <ReviewForm key={item.itemId} orderId={o.id} item={item} shop={o.seller.shopName} />
           ))
         : null}
-      {done ? <RiderReviewForm orderId={o.id} /> : null}
+      {done && o.kind !== 'booking' ? <RiderReviewForm orderId={o.id} /> : null}
 
-      {o.kind === 'service' ? null : (
+      {o.kind === 'service' || o.kind === 'booking' ? null : (
         <Card>
           <Timeline history={o.history} />
         </Card>
       )}
 
-      {o.kind === 'service' ? null : (
+      {o.kind === 'service' || o.kind === 'booking' ? null : (
         <Card>
           <Eyebrow>{t.orders.shippedTo}</Eyebrow>
           <Text style={styles.body}>
@@ -801,10 +830,12 @@ export default function OrderScreen() {
             <Text style={styles.value}>− {formatXaf(o.discountTotal)}</Text>
           </View>
         ) : null}
-        <View style={styles.row}>
-          <Text style={styles.muted}>{t.orders.deliveryFee}</Text>
-          <Text style={styles.value}>{formatXaf(o.deliveryFee)}</Text>
-        </View>
+        {o.kind === 'booking' ? null : (
+          <View style={styles.row}>
+            <Text style={styles.muted}>{t.orders.deliveryFee}</Text>
+            <Text style={styles.value}>{formatXaf(o.deliveryFee)}</Text>
+          </View>
+        )}
         <View style={[styles.row, styles.totalRow]}>
           <Text style={styles.totalLabel}>{t.orders.total}</Text>
           <Amount value={o.total} size="md" />
