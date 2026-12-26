@@ -151,7 +151,10 @@ export interface DOrder {
   delivery: DDelivery | null;
   dispute: DDispute | null;
   /** Envoi de colis entre particuliers (absent : achat en boutique). */
-  kind?: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry';
+  kind?:
+    'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry' | 'event';
+  /** Billetterie : événement figé à l'achat (montant et commission dans ticketTotal). */
+  event?: NonNullable<S['OrderCore']['event']>;
   /** Pressing : créneau de collecte, repères, étapes. */
   laundry?: NonNullable<S['OrderCore']['laundry']>;
   /** Billets de bus : trajet figé, montant et commission (pas de lignes produit). */
@@ -318,6 +321,30 @@ export interface DemoState {
     phone: string;
     code: string;
     boardedAt: string | null;
+  }>;
+  /** Billetterie d'événements : événements des organisateurs et billets vendus. */
+  events?: Array<{
+    id: string;
+    sellerId: string;
+    title: string;
+    description: string;
+    category: S['EventCategory'];
+    city: 'Brazzaville' | 'Pointe-Noire';
+    venue: string;
+    startsAt: string;
+    poster: string | null;
+    status: 'scheduled' | 'held' | 'cancelled';
+    cancelReason: string | null;
+    tiers: Array<{ id: string; name: string; price: number; quota: number }>;
+  }>;
+  eventTickets?: Array<{
+    id: string;
+    orderId: string;
+    eventId: string;
+    tierId: string;
+    holder: string;
+    code: string;
+    checkedInAt: string | null;
   }>;
   /** Gaz et eau : abonnements de recharge (rappel à l'échéance, le client paie chaque fois). */
   refillSubscriptions?: Array<{

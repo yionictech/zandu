@@ -115,7 +115,7 @@ const delivery = {
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
     const { call, login } = demo();
-    expect(call(null, 'GET', '/v1/categories')).toHaveLength(14);
+    expect(call(null, 'GET', '/v1/categories')).toHaveLength(15);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });
@@ -607,6 +607,49 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       expect: 422,
     });
     advance(-10 * 3_600_000);
+
+    // Billetterie : agenda, achat, QR codes, contrôle à l'entrée, événement tenu.
+    const agenda = call<{ items: Array<Record<string, any>> }>(null, 'GET', '/v1/events', {
+      query: { city: 'Pointe-Noire' },
+    }).items;
+    expect(agenda.length).toBeGreaterThan(0);
+    const show = agenda[0]!;
+    const eventsStart = advance(0);
+    const eventOrder = call(buyer, 'POST', '/v1/events/{id}/orders', {
+      params: { id: show.id },
+      body: { items: [{ tierId: show.tiers[0].id, quantity: 2 }] },
+      expect: 201,
+    });
+    expect(eventOrder.total).toBe(show.tiers[0].price * 2);
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: eventOrder.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(20_000);
+    const myTickets = call(buyer, 'GET', '/v1/events/orders/{id}/tickets', {
+      params: { id: eventOrder.orderId },
+    }).items;
+    expect(myTickets).toHaveLength(2);
+    const host = login(DEMO_ACCOUNTS.events.phone);
+    advance(Math.max(0, Date.parse(show.startsAt) - advance(0) - 3_600_000));
+    const checkIn = (code: string, status?: number) =>
+      call(host, 'POST', '/v1/seller/events/{id}/check-in', {
+        params: { id: show.id },
+        body: { code },
+        expect: status,
+      });
+    expect(checkIn(myTickets[0].qr)).toMatchObject({ valid: true });
+    expect(checkIn(myTickets[0].qr, 409).error.code).toBe('already_checked_in');
+    expect(call(host, 'GET', '/v1/seller/events/{id}', { params: { id: show.id } })).toMatchObject({
+      sold: 2,
+      checkedIn: 1,
+    });
+    advance(8 * 3_600_000);
+    expect(
+      call(buyer, 'GET', '/v1/orders/{id}', { params: { id: eventOrder.orderId } }),
+    ).toMatchObject({ kind: 'event', status: 'delivered' });
+    advance(eventsStart - advance(0));
 
     // Pressing : pièces, collecte, prêt, retour avec le code du client.
     const pressings = call(null, 'GET', '/v1/pressings', { query: { city: 'Pointe-Noire' } }).items;

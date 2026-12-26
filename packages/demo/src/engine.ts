@@ -35,6 +35,11 @@ import {
   PHARMACY,
   freeSeats,
   ticketCode,
+  checkInOpen,
+  codeFromQr,
+  eventCancellable,
+  EVENTS,
+  ticketQr,
   nextRefillAt,
   REFILL,
   refillReminderDue,
@@ -300,6 +305,18 @@ export class DemoApi {
         `/gaz?due=${r.id}`,
       );
     }
+    // Événements commencés depuis 6 h : « tenus », billets remis, 48 h de réclamation.
+    for (const e of this.state.events ?? []) {
+      if (e.status !== 'scheduled') continue;
+      if (now < Date.parse(e.startsAt) + EVENTS.heldAfterHours * 3_600_000) continue;
+      e.status = 'held';
+      for (const o of this.state.orders) {
+        if (o.kind !== 'event' || o.event?.eventId !== e.id || o.status !== 'preparing') continue;
+        o.deliveredAt = this.iso();
+        o.disputeWindowEndsAt = this.iso(DISPUTE_WINDOW_HOURS * 3_600_000);
+        this.moveTo(o, 'delivered', 'event_held');
+      }
+    }
     // Cars partis (heure + 30 min) : billets « remis », 48 h de réclamation.
     for (const t of this.state.busTrips ?? []) {
       if (t.status !== 'scheduled') continue;
@@ -396,12 +413,12 @@ export class DemoApi {
   private subtotal(o: DOrder): number {
     if (o.errand) return o.errand.budget; // courses au marché : le budget payé
     if (o.service) return o.serviceTotal ?? 0; // recharge ou facture : le montant payé
-    if (o.ticket) return o.ticketTotal ?? 0; // billets de bus : places × prix
+    if (o.ticket || o.event) return o.ticketTotal ?? 0; // billets : nombre × prix
     return o.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0);
   }
   private commission(o: DOrder): number {
     if (o.service) return o.serviceMargin ?? 0;
-    if (o.ticket) return o.ticketCommission ?? 0;
+    if (o.ticket || o.event) return o.ticketCommission ?? 0;
     return o.items.reduce((n, i) => n + i.commission, 0);
   }
   private sellerNet(o: DOrder): number {
@@ -464,6 +481,7 @@ export class DemoApi {
       service: o.service ?? null,
       booking: o.booking ?? null,
       ticket: o.ticket ?? null,
+      event: o.event ?? null,
       laundry: o.laundry ?? null,
       errand: o.errand
         ? {
@@ -753,6 +771,34 @@ export class DemoApi {
       }
       if (o.kind === 'ticket') {
         this.ticketsPaid(o);
+        continue;
+      }
+      if (o.kind === 'event') {
+        // Billetterie : billets valables tout de suite ; codes de secours par SMS.
+        o.sellerAcceptDeadline = null;
+        this.moveTo(o, 'preparing', 'booking_confirmed');
+        const codes = (this.state.eventTickets ?? [])
+          .filter((t) => t.orderId === o.id)
+          .map((t) => t.code);
+        this.sms(o.shippingAddress.phone, 'event_paid', {
+          ref: o.publicRef,
+          event: o.event!.title,
+          codes: codes.join(', '),
+        });
+        this.notify(
+          o.buyerId,
+          'event_paid',
+          'Billets payés',
+          `${codes.length} billet(s) pour « ${o.event!.title} ». Vos QR codes sont dans la commande.`,
+          `/commande/${o.id}`,
+        );
+        this.notify(
+          this.shop(o.sellerId).userId,
+          'event_sold',
+          'Billets vendus',
+          `${codes.length} billet(s) vendu(s) pour « ${o.event!.title} ».`,
+          '/vendeur/evenements',
+        );
         continue;
       }
       if (o.kind === 'laundry') {
@@ -1090,7 +1136,8 @@ export class DemoApi {
       o.kind !== 'shop' &&
       o.kind !== 'booking' &&
       o.kind !== 'ticket' &&
-      o.kind !== 'laundry'
+      o.kind !== 'laundry' &&
+      o.kind !== 'event'
     )
       return; // pas de vendeur
     const amount = this.sellerNet(o);
@@ -2751,6 +2798,347 @@ export class DemoApi {
       'POST',
       '/v1/seller/laundry/{id}/ready',
       (ctx): Ok<'/v1/seller/laundry/{id}/ready', 'post'> => laundryStep(ctx, 'readyAt'),
+    );
+
+    // Billetterie d'événements -------------------------------------------------------
+    const EVENTS_CATEGORY = '10000000-0000-4000-8000-000000000016';
+    const events = () => (this.state.events ??= []);
+    const eventTickets = () => (this.state.eventTickets ??= []);
+    type Ev = NonNullable<DemoState['events']>[number];
+    const liveTickets = (tierId: string) =>
+      eventTickets().filter((x) => {
+        const o = this.state.orders.find((y) => y.id === x.orderId);
+        return x.tierId === tierId && o && o.status !== 'cancelled' && o.status !== 'refunded';
+      });
+    const eventView = (e: Ev): S['Event'] => {
+      const shop = this.shop(e.sellerId);
+      const tiers = e.tiers.map((t) => ({
+        id: t.id,
+        name: t.name,
+        price: t.price,
+        left: Math.max(0, t.quota - liveTickets(t.id).length),
+      }));
+      return {
+        id: e.id,
+        title: e.title,
+        description: e.description,
+        category: e.category,
+        city: e.city,
+        venue: e.venue,
+        startsAt: e.startsAt,
+        poster: e.poster ? photoUrl(e.poster) : null,
+        status: e.status,
+        cancelReason: e.cancelReason,
+        organizer: {
+          id: shop.id,
+          name: shop.shopName,
+          verified: shop.verificationStatus === 'verified',
+        },
+        priceFrom: Math.min(...e.tiers.map((t) => t.price)),
+        soldOut: tiers.every((t) => t.left === 0),
+        tiers,
+      };
+    };
+    const sellerEventView = (e: Ev): S['SellerEvent'] => ({
+      ...eventView(e),
+      sold: e.tiers.reduce((n, t) => n + liveTickets(t.id).length, 0),
+      checkedIn: eventTickets().filter((x) => x.eventId === e.id && x.checkedInAt).length,
+      capacity: e.tiers.reduce((n, t) => n + t.quota, 0),
+    });
+    const organizer = (user: DUser) => {
+      const shop = this.shopOf(user);
+      if (shop.shopType !== 'events')
+        throw new DemoError(403, 'not_an_organizer', 'Réservé aux organisateurs d’événements');
+      return shop;
+    };
+    const ownEvent = (user: DUser, id: string) => {
+      const shop = organizer(user);
+      const e = events().find((x) => x.id === id && x.sellerId === shop.id);
+      if (!e) throw notFound('Événement');
+      return e;
+    };
+    const cancelEventOrder = (o: DOrder, reason: string) =>
+      this.cancel(o, 'event_cancelled', `event_cancelled: ${reason}`, true);
+
+    this.on('GET', '/v1/events', ({ query }): Ok<'/v1/events', 'get'> => {
+      const city = query.get('city');
+      const category = query.get('category');
+      const now = this.now().getTime();
+      return {
+        items: events()
+          .filter(
+            (e) =>
+              e.status === 'scheduled' &&
+              Date.parse(e.startsAt) > now &&
+              (!city || e.city === city) &&
+              (!category || e.category === category),
+          )
+          .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+          .map(eventView),
+      };
+    });
+    this.on('GET', '/v1/events/{id}', ({ params }): Ok<'/v1/events/{id}', 'get'> => {
+      const e = events().find((x) => x.id === params.id);
+      if (!e) throw notFound('Événement');
+      return eventView(e);
+    });
+    this.on(
+      'POST',
+      '/v1/events/{id}/orders',
+      (ctx): Ok<'/v1/events/{id}/orders', 'post', 201> => {
+        const me = ctx.user();
+        const e = events().find((x) => x.id === ctx.params.id);
+        if (!e) throw notFound('Événement');
+        if (e.status !== 'scheduled' || Date.parse(e.startsAt) <= this.now().getTime())
+          throw conflict('event_unavailable', 'Cet événement n’est plus en vente');
+        if (this.shop(e.sellerId).userId === me.id)
+          throw conflict('own_event', 'Vous ne pouvez pas acheter vos propres billets');
+        const items = (ctx.body.items ?? []) as Array<{ tierId: string; quantity: number }>;
+        if (!items.length) throw new DemoError(400, 'validation_error', 'Aucun billet');
+        const count = items.reduce((n, i) => n + i.quantity, 0);
+        if (count > EVENTS.maxTicketsPerOrder)
+          throw new DemoError(
+            422,
+            'too_many_tickets',
+            `${EVENTS.maxTicketsPerOrder} billets par commande au plus`,
+          );
+        const lines = items.map((i) => {
+          const tier = e.tiers.find((t) => t.id === i.tierId);
+          if (!tier) throw notFound('Catégorie de billet');
+          const left = tier.quota - liveTickets(tier.id).length;
+          if (left < i.quantity)
+            throw new DemoError(409, 'sold_out', `Plus assez de billets « ${tier.name} »`, {
+              tierId: tier.id,
+              left: Math.max(0, left),
+            });
+          return { tier, quantity: i.quantity };
+        });
+        const total = lines.reduce((n, l) => n + l.tier.price * l.quantity, 0);
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const holder = String(ctx.body.holderName ?? '').trim() || me.fullName || 'Client Zandu';
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: e.sellerId,
+          status: 'pending_payment',
+          items: [],
+          deliveryFee: 0,
+          courierShare: 0,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: this.shop(e.sellerId).pickupZoneId,
+          pickupPointId: null,
+          shippingAddress: { recipientName: holder, phone: me.phone, landmark: e.venue },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'event_ordered', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'event',
+          event: {
+            eventId: e.id,
+            title: e.title,
+            organizer: this.shop(e.sellerId).shopName,
+            venue: e.venue,
+            city: e.city,
+            startsAt: e.startsAt,
+            tickets: lines.map((l) => ({ tier: l.tier.name, count: l.quantity })),
+          },
+          ticketTotal: total,
+          ticketCommission: lineCommission(total, commissionRateBps(EVENTS_CATEGORY)),
+        };
+        const random = (n: number) => Math.floor(this.deps.random() * n);
+        for (const l of lines)
+          for (let n = 0; n < l.quantity; n++) {
+            let code = ticketCode(random);
+            while (eventTickets().some((t) => t.eventId === e.id && t.code === code))
+              code = ticketCode(random);
+            eventTickets().push({
+              id: this.deps.newId(),
+              orderId: order.id,
+              eventId: e.id,
+              tierId: l.tier.id,
+              holder,
+              code,
+              checkedInAt: null,
+            });
+          }
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        return { checkoutId: checkout.id, orderId: order.id, total };
+      },
+      201,
+    );
+    this.on(
+      'GET',
+      '/v1/events/orders/{id}/tickets',
+      ({ params, user }): Ok<'/v1/events/orders/{id}/tickets', 'get'> => {
+        const me = user();
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.buyerId === me.id && x.kind === 'event',
+        );
+        if (!o || ['pending_payment', 'cancelled', 'refunded'].includes(o.status))
+          return { items: [] };
+        const e = events().find((x) => x.id === o.event!.eventId);
+        return {
+          items: eventTickets()
+            .filter((t) => t.orderId === o.id)
+            .map((t) => ({
+              id: t.id,
+              tier: e?.tiers.find((x) => x.id === t.tierId)?.name ?? '',
+              code: t.code,
+              qr: ticketQr(t.eventId, t.code),
+              checkedInAt: t.checkedInAt,
+            })),
+        };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/events/orders/{id}/cancel',
+      ({ params, user }): Ok<'/v1/events/orders/{id}/cancel', 'post'> => {
+        const me = user();
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.buyerId === me.id && x.kind === 'event',
+        );
+        if (!o || !o.event) throw notFound('Commande');
+        if (!eventCancellable(new Date(o.event.startsAt), this.now()))
+          throw conflict(
+            'too_late_to_cancel',
+            `Annulation possible jusqu'à ${EVENTS.cancelUntilHours} h avant le début`,
+          );
+        if (eventTickets().some((t) => t.orderId === o.id && t.checkedInAt))
+          throw conflict('already_checked_in', 'Un billet a déjà été contrôlé');
+        if (o.status !== 'preparing')
+          throw conflict('invalid_transition', 'Billets pas annulables');
+        cancelEventOrder(o, 'client');
+        return { id: o.id, status: o.status };
+      },
+    );
+    this.on('GET', '/v1/seller/events', ({ user }): Ok<'/v1/seller/events', 'get'> => {
+      const shop = organizer(user());
+      const since = this.now().getTime() - 7 * 86_400_000;
+      return {
+        items: events()
+          .filter((e) => e.sellerId === shop.id && Date.parse(e.startsAt) > since)
+          .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+          .map(sellerEventView),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/seller/events',
+      (ctx): Ok<'/v1/seller/events', 'post', 201> => {
+        const shop = organizer(ctx.user());
+        const b = ctx.body as {
+          title: string;
+          description?: string;
+          category: S['EventCategory'];
+          city: 'Brazzaville' | 'Pointe-Noire';
+          venue: string;
+          startsAt: string;
+          tiers: Array<{ name: string; price: number; quota: number }>;
+        };
+        if (Date.parse(b.startsAt) <= this.now().getTime())
+          throw new DemoError(422, 'date_in_past', 'Choisissez une date à venir');
+        if (!b.tiers?.length) throw new DemoError(400, 'validation_error', 'Aucune catégorie');
+        for (const t of b.tiers)
+          if (!(t.price >= EVENTS.minPrice && t.price <= EVENTS.maxPrice && t.quota >= 1))
+            throw new DemoError(400, 'validation_error', 'Prix ou quota incorrect');
+        const e: Ev = {
+          id: this.deps.newId(),
+          sellerId: shop.id,
+          title: String(b.title).trim(),
+          description: String(b.description ?? '').trim(),
+          category: b.category,
+          city: b.city,
+          venue: String(b.venue).trim(),
+          startsAt: new Date(b.startsAt).toISOString(),
+          poster: null,
+          status: 'scheduled',
+          cancelReason: null,
+          tiers: b.tiers.map((t) => ({
+            id: this.deps.newId(),
+            name: t.name.trim(),
+            price: t.price,
+            quota: t.quota,
+          })),
+        };
+        events().push(e);
+        return sellerEventView(e);
+      },
+      201,
+    );
+    this.on(
+      'GET',
+      '/v1/seller/events/{id}',
+      ({ params, user }): Ok<'/v1/seller/events/{id}', 'get'> =>
+        sellerEventView(ownEvent(user(), params.id!)),
+    );
+    this.on(
+      'POST',
+      '/v1/seller/events/{id}/check-in',
+      (ctx): Ok<'/v1/seller/events/{id}/check-in', 'post'> => {
+        const e = ownEvent(ctx.user(), ctx.params.id!);
+        if (e.status === 'cancelled') throw conflict('event_cancelled', 'Événement annulé');
+        if (!checkInOpen(new Date(e.startsAt), this.now()))
+          throw conflict('check_in_closed', 'Contrôle ouvert 6 h avant le début');
+        const code = codeFromQr(String(ctx.body.code ?? ''), e.id);
+        if (!code)
+          throw new DemoError(404, 'ticket_not_found', 'Ce billet n’est pas pour cet événement');
+        const t = eventTickets().find((x) => {
+          if (x.eventId !== e.id || x.code !== code) return false;
+          const o = this.state.orders.find((y) => y.id === x.orderId);
+          return !!o && ['preparing', 'delivered', 'completed'].includes(o.status);
+        });
+        if (!t) throw new DemoError(404, 'ticket_not_found', 'Billet inconnu ou non payé');
+        if (t.checkedInAt)
+          throw new DemoError(409, 'already_checked_in', 'Billet déjà contrôlé', {
+            checkedInAt: t.checkedInAt,
+          });
+        t.checkedInAt = this.iso();
+        return {
+          code,
+          tier: e.tiers.find((x) => x.id === t.tierId)?.name ?? '',
+          holder: t.holder,
+          valid: true,
+        };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/events/{id}/cancel',
+      (ctx): Ok<'/v1/seller/events/{id}/cancel', 'post'> => {
+        const e = ownEvent(ctx.user(), ctx.params.id!);
+        if (e.status !== 'scheduled')
+          throw conflict('event_not_cancellable', 'Événement déjà passé ou annulé');
+        const reason = String(ctx.body.reason ?? '').trim();
+        e.status = 'cancelled';
+        e.cancelReason = reason;
+        const orders = this.state.orders.filter(
+          (o) => o.kind === 'event' && o.event?.eventId === e.id && o.status === 'preparing',
+        );
+        for (const o of orders) cancelEventOrder(o, `événement annulé : ${reason}`);
+        return { id: e.id, status: 'cancelled', refundedOrders: orders.length };
+      },
     );
 
     // Gaz et eau : abonnements de recharge ---------------------------------------------

@@ -41,6 +41,12 @@ export const DEMO_ACCOUNTS = {
     label: 'compagnie de bus',
     detail: 'Patrick Ngoma · Trans-Kouilou Express (billets de bus)',
   },
+  events: {
+    phone: '+242061000011',
+    name: 'Clarisse Mpassi',
+    label: 'organisatrice',
+    detail: 'Clarisse Mpassi · Mwinda Événements (billetterie, contrôle à l’entrée)',
+  },
   pressing: {
     phone: '+242061000010',
     name: 'Albertine Bouanga',
@@ -127,6 +133,14 @@ const SHOPS = [
     name: 'Dépôt Gaz et Eau de Mvoumvou',
     operator: 'mtn',
     categories: ['gaz', 'eau'],
+  },
+  {
+    key: 'events',
+    phone: '+242061000011',
+    owner: 'Clarisse Mpassi',
+    name: 'Mwinda Événements',
+    operator: 'mtn',
+    categories: ['evenements'],
   },
   {
     key: 'pressing',
@@ -533,6 +547,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'artisan' ? { shopType: 'artisan' as const } : {}),
       ...(s.key === 'bus' ? { shopType: 'bus' as const } : {}),
       ...(s.key === 'pressing' ? { shopType: 'pressing' as const } : {}),
+      ...(s.key === 'events' ? { shopType: 'events' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
@@ -766,6 +781,71 @@ export function createDemoState(deps: EngineDeps): DemoState {
     schedule('Brazzaville', 'Dolisie', '07:00', 420, 9_000, mikalou),
     schedule('Dolisie', 'Brazzaville', '07:30', 420, 9_000, 'Gare routière de Dolisie'),
   ];
+
+  // Billetterie : un concert ce soir (contrôle à l'entrée ouvert), puis un match, un festival,
+  // une conférence. Heures de Brazzaville (UTC+1).
+  const eventAt = (days: number, hour: number) => {
+    const local = new Date(real().getTime() + 3_600_000 + days * 86_400_000);
+    return new Date(
+      Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), hour - 1),
+    ).toISOString();
+  };
+  const soon = new Date(real().getTime() + 3 * 3_600_000);
+  soon.setUTCMinutes(0, 0, 0);
+  const tiers = (...list: Array<[string, number, number]>) =>
+    list.map(([name, price, quota]) => ({ id: deps.newId(), name, price, quota }));
+  state.events = [
+    {
+      title: 'Nuit de la rumba',
+      description:
+        'Trois orchestres de Pointe-Noire et de Brazzaville, de la rumba d’hier à celle d’aujourd’hui. Ouverture des portes une heure avant.',
+      category: 'concert' as const,
+      city: 'Pointe-Noire' as const,
+      venue: 'Esplanade de la Côte sauvage',
+      startsAt: soon.toISOString(),
+      poster: 'event-rumba',
+      tiers: tiers(['Standard', 5_000, 400], ['VIP (place assise)', 20_000, 40]),
+    },
+    {
+      title: 'Derby : Lions de Tié-Tié contre Requins de la Côte',
+      description: 'Le derby de la ville, en championnat régional. Tribunes couvertes en VIP.',
+      category: 'sport' as const,
+      city: 'Pointe-Noire' as const,
+      venue: 'Stade municipal de Pointe-Noire',
+      startsAt: eventAt(4, 16),
+      poster: 'event-derby',
+      tiers: tiers(['Pelouse', 1_500, 3_000], ['Tribune', 3_000, 800], ['VIP', 10_000, 60]),
+    },
+    {
+      title: 'Festival des contes du Kouilou',
+      description:
+        'Conteurs, musique et danse pour toute la famille, deux scènes, restauration sur place.',
+      category: 'festival' as const,
+      city: 'Brazzaville' as const,
+      venue: 'Jardin des arts de Bacongo',
+      startsAt: eventAt(9, 15),
+      poster: 'event-contes',
+      tiers: tiers(['Adulte', 3_000, 500], ['Enfant (moins de 12 ans)', 1_000, 300]),
+    },
+    {
+      title: 'Forum des jeunes entrepreneurs',
+      description:
+        'Témoignages, ateliers sur le Mobile Money et le commerce en ligne, rencontres avec des financeurs.',
+      category: 'conference' as const,
+      city: 'Brazzaville' as const,
+      venue: 'Salle des fêtes de Poto-Poto',
+      startsAt: eventAt(12, 9),
+      poster: 'event-forum',
+      tiers: tiers(['Entrée', 2_000, 250]),
+    },
+  ].map((e) => ({
+    ...e,
+    id: deps.newId(),
+    sellerId: shopIds.events!,
+    status: 'scheduled' as const,
+    cancelReason: null,
+  }));
+  state.eventTickets = [];
 
   // Pharmacies de garde : les deux pharmacies se relaient chaque nuit (19 h → 8 h).
   state.pharmacyRotation = [shopIds.pharma!, shopIds.pharma2!];

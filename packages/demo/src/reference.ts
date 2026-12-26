@@ -78,6 +78,12 @@ export const CATEGORIES = [
     name: 'Pressing',
   },
   {
+    id: '10000000-0000-4000-8000-000000000016',
+    parentId: null,
+    slug: 'evenements',
+    name: 'Événements',
+  },
+  {
     id: '10000000-0000-4000-8000-000000000014',
     parentId: '10000000-0000-4000-8000-000000000012',
     slug: 'eau',
