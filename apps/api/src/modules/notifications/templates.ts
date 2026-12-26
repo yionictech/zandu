@@ -84,6 +84,11 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
   ticket_sold: (v) => `Zandu : billets ${v.ref} vendus (${v.amount}). Voir la liste des passagers.`,
   ticket_code: (v) =>
     `Zandu : ${v.name}, billet ${v.trip}, place ${v.seat}. Code à montrer au contrôleur : ${v.code}`,
+  event_paid: (v) =>
+    `Zandu : ${v.count} billet(s) pour ${v.event} payé(s) (${v.amount}). Vos QR codes sont dans l'application (Mes commandes) ; codes de secours : ${v.codes}`,
+  event_sold: (v) => `Zandu : ${v.count} billet(s) vendu(s) pour ${v.event} (${v.amount}).`,
+  event_cancelled: (v) =>
+    `Zandu : billets ${v.ref} annulés.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
   ticket_cancelled: (v) =>
     `Zandu : billets ${v.ref} annulés.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
   service_done: (v) =>
@@ -165,6 +170,9 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   ticket_paid: { title: 'Billets payés', fallback: false },
   ticket_sold: { title: 'Billets vendus', fallback: false },
   ticket_cancelled: { title: 'Billets annulés', fallback: false },
+  event_paid: { title: 'Billets payés', fallback: true },
+  event_sold: { title: 'Billets vendus', fallback: false },
+  event_cancelled: { title: 'Billets annulés', fallback: false },
   errand_rider_assigned: { title: 'Le livreur part au marché', fallback: false },
   errand_purchased: { title: 'Courses achetées', fallback: true },
   ride_driver_coming: { title: 'Votre conducteur arrive', fallback: true },

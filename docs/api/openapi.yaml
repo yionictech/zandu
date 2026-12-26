@@ -45,6 +45,8 @@ tags:
     description: Pharmacies de garde et leurs tours de garde (produits sans ordonnance)
   - name: Pressing
     description: Pressing à domicile (pièces, collecte, retour avec le code du client)
+  - name: Événements
+    description: Billetterie d'événements (agenda, billets à QR code, contrôle à l'entrée)
   - name: Gaz et eau
     description: Abonnements de recharge (le catalogue des dépôts est le rayon « Gaz et eau »)
   - name: Catalogue
@@ -1300,6 +1302,262 @@ paths:
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200': { $ref: '#/components/responses/LaundryStep' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/events:
+    get:
+      tags: [Événements]
+      summary: Agenda des événements à venir
+      operationId: listEvents
+      parameters:
+        - { name: city, in: query, schema: { type: string, enum: [Brazzaville, Pointe-Noire] } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/EventCategory' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Event' } }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/events/{id}:
+    get:
+      tags: [Événements]
+      summary: Un événement et ses catégories de billets
+      operationId: getEvent
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/events/{id}/orders:
+    post:
+      tags: [Événements]
+      summary: Acheter des billets (un QR code par entrée)
+      description: >-
+        Crée le panier à payer ; les billets sont tenus 15 minutes. 409 sold_out (quota atteint),
+        event_unavailable, own_event ; 422 too_many_tickets (10 par commande).
+      operationId: orderEventTickets
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  items:
+                    type: object
+                    required: [tierId, quantity]
+                    properties:
+                      tierId: { type: string, format: uuid }
+                      quantity: { type: integer, minimum: 1, maximum: 10 }
+                holderName: { type: string, minLength: 2, maxLength: 80 }
+      responses:
+        '201':
+          description: Panier créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/events/orders/{id}/tickets:
+    get:
+      tags: [Événements]
+      summary: Mes billets d'une commande payée (QR code et code de secours)
+      operationId: listMyEventTickets
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK (vide tant que la commande n'est pas payée)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, tier, code, qr, checkedInAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        tier: { type: string }
+                        code: { type: string }
+                        qr: { type: string, description: 'Contenu du QR code à présenter' }
+                        checkedInAt: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/events/orders/{id}/cancel:
+    post:
+      tags: [Événements]
+      summary: Annuler ses billets (remboursés) jusqu'à 24 h avant le début
+      description: 409 too_late_to_cancel, already_checked_in.
+      operationId: cancelEventTickets
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Annulés
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { $ref: '#/components/schemas/OrderStatus' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/events:
+    get:
+      tags: [Événements]
+      summary: Mes événements (organisateur), avec la vente et le contrôle
+      operationId: listSellerEvents
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/SellerEvent' } }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Événements]
+      summary: Publier un événement et ses catégories de billets
+      description: 403 not_an_organizer ; 422 date_in_past.
+      operationId: createSellerEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, category, city, venue, startsAt, tiers]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 120 }
+                description: { type: string, maxLength: 2000 }
+                category: { $ref: '#/components/schemas/EventCategory' }
+                city: { type: string, enum: [Brazzaville, Pointe-Noire] }
+                venue: { type: string, minLength: 3, maxLength: 200 }
+                startsAt: { type: string, format: date-time }
+                posterUploadId:
+                  { type: string, format: uuid, description: 'Affiche (envoi « product_photo »)' }
+                tiers:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  items:
+                    type: object
+                    required: [name, price, quota]
+                    properties:
+                      name: { type: string, minLength: 2, maxLength: 40 }
+                      price: { type: integer, minimum: 500, maximum: 500000 }
+                      quota: { type: integer, minimum: 1, maximum: 20000 }
+      responses:
+        '201':
+          description: Publié
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerEvent' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/seller/events/{id}:
+    get:
+      tags: [Événements]
+      summary: Un de mes événements, avec la vente et le contrôle
+      operationId: getSellerEvent
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerEvent' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/seller/events/{id}/check-in:
+    post:
+      tags: [Événements]
+      summary: Contrôle à l'entrée (QR code lu ou code saisi)
+      description: >-
+        Un billet ne passe qu'une fois. 404 ticket_not_found (inconnu, non payé ou pour un autre
+        événement) ; 409 already_checked_in, check_in_closed (ouvert 6 h avant le début),
+        event_cancelled.
+      operationId: checkInEventTicket
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, minLength: 6, maxLength: 120 }
+      responses:
+        '200':
+          description: Billet valable, entrée enregistrée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, tier, holder, valid]
+                properties:
+                  code: { type: string }
+                  tier: { type: string }
+                  holder: { type: string }
+                  valid: { type: boolean }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/events/{id}/cancel:
+    post:
+      tags: [Événements]
+      summary: Annuler l'événement (chaque acheteur est remboursé)
+      operationId: cancelSellerEvent
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200':
+          description: Annulé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, refundedOrders]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [cancelled] }
+                  refundedOrders: { type: integer }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /v1/refills/subscriptions:
@@ -7157,7 +7415,10 @@ components:
         deliveryMode: { type: string, enum: [home, pickup_point] }
         recipient: { $ref: '#/components/schemas/ShippingAddress' }
         kind:
-          { type: string, enum: [shop, parcel, ride, errand, service, booking, ticket, laundry] }
+          {
+            type: string,
+            enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event],
+          }
         errand:
           description: Courses au marché (liste complète pour le livreur)
           oneOf:
@@ -7442,12 +7703,33 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride, errand, service, booking, ticket, laundry]
+          enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
             course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ;
             booking = prestation d'un artisan à domicile ; ticket = billets de bus ; laundry =
-            pressing à domicile
+            pressing à domicile ; event = billets d'événement
+        event:
+          description: Billetterie — événement figé à l'achat (billets dans /v1/events/orders/{id}/tickets)
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [eventId, title, organizer, venue, city, startsAt, tickets]
+              properties:
+                eventId: { type: string, format: uuid }
+                title: { type: string }
+                organizer: { type: string }
+                venue: { type: string }
+                city: { type: string }
+                startsAt: { type: string, format: date-time }
+                tickets:
+                  type: array
+                  items:
+                    type: object
+                    required: [tier, count]
+                    properties:
+                      tier: { type: string }
+                      count: { type: integer }
         laundry:
           description: >-
             Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par
@@ -7593,6 +7875,67 @@ components:
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         note: { type: [string, 'null'] }
+    EventCategory:
+      type: string
+      enum: [concert, sport, spectacle, conference, festival, autre]
+    Event:
+      type: object
+      required:
+        [
+          id,
+          title,
+          description,
+          category,
+          city,
+          venue,
+          startsAt,
+          poster,
+          status,
+          cancelReason,
+          organizer,
+          priceFrom,
+          soldOut,
+          tiers,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        category: { $ref: '#/components/schemas/EventCategory' }
+        city: { type: string }
+        venue: { type: string }
+        startsAt: { type: string, format: date-time }
+        poster: { type: [string, 'null'] }
+        status: { type: string, enum: [scheduled, held, cancelled] }
+        cancelReason: { type: [string, 'null'] }
+        organizer:
+          type: object
+          required: [id, name, verified]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            verified: { type: boolean }
+        priceFrom: { type: integer }
+        soldOut: { type: boolean }
+        tiers:
+          type: array
+          items:
+            type: object
+            required: [id, name, price, left]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              price: { type: integer }
+              left: { type: integer }
+    SellerEvent:
+      allOf:
+        - { $ref: '#/components/schemas/Event' }
+        - type: object
+          required: [sold, checkedIn, capacity]
+          properties:
+            sold: { type: integer }
+            checkedIn: { type: integer }
+            capacity: { type: integer }
     PressingCard:
       type: object
       required:
@@ -7809,7 +8152,7 @@ components:
         location: { $ref: '#/components/schemas/GeoPoint' }
     ShopType:
       type: string
-      enum: [shop, restaurant, artisan, pharmacy, bus, pressing]
+      enum: [shop, restaurant, artisan, pharmacy, bus, pressing, events]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =

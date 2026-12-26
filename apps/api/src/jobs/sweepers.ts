@@ -20,6 +20,7 @@ import { endSales } from '../modules/seller/promotions.routes.js';
 import { runBusDepartures } from '../modules/bus/bus.routes.js';
 import { runRefillReminders } from '../modules/refills/refills.routes.js';
 import { runLaundryDeadlines } from '../modules/laundry/laundry.routes.js';
+import { runEventsHeld } from '../modules/events/events.routes.js';
 import { runServices } from '../modules/services/services.routes.js';
 
 /** Échéances de commande : vendeur silencieux (annulation + remboursement), fin de la fenêtre de litige. */
@@ -62,6 +63,7 @@ export const SWEEPERS: ReadonlyArray<[string, (ctx: AppContext) => Promise<numbe
   ['runServices', runServices],
   // Cars partis : billets « remis » (avant les échéances, qui comptent les 48 h).
   ['runBusDepartures', runBusDepartures],
+  ['runEventsHeld', runEventsHeld],
   ['orderDeadlines', orderDeadlines],
   // Abonnements gaz et eau échus : rappel (envoyé par dispatchOutbox dans la même passe).
   ['runRefillReminders', runRefillReminders],

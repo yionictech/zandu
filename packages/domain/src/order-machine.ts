@@ -53,6 +53,8 @@ export type OrderEvent =
   | { type: 'trip_departed' }
   | { type: 'ticket_cancelled'; reason: string }
   | { type: 'laundry_not_collected' }
+  | { type: 'event_held' }
+  | { type: 'event_cancelled'; reason: string }
   | { type: 'service_failed'; reason: string }
   | { type: 'support_cancelled'; reason: string }
   | { type: 'rider_picked_up' }
@@ -166,6 +168,15 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderEventType, TransitionDef>> 
   // Pressing : confirmé au paiement (booking_confirmed), rendu quand le pressing saisit le code
   // du client (job_done) ; linge non collecté à temps : annulé et remboursé.
   laundry_not_collected: { from: ['preparing'], to: ['cancelled'], actors: ['system'] },
+  // Billetterie : confirmé au paiement (booking_confirmed), « remis » quand l'événement a eu
+  // lieu, puis 48 h de réclamation ; annulable (remboursé) jusqu'à 24 h avant, ou si
+  // l'organisateur annule l'événement.
+  event_held: { from: ['preparing'], to: ['delivered'], actors: ['system'] },
+  event_cancelled: {
+    from: ['preparing'],
+    to: ['cancelled'],
+    actors: ['buyer', 'seller', 'system'],
+  },
   service_failed: { from: ['paid'], to: ['cancelled'], actors: ['system'] },
   support_cancelled: {
     from: ['paid', 'preparing', 'ready_for_pickup'],
@@ -300,6 +311,15 @@ export function transitionOrder(
 
     case 'laundry_not_collected':
       cancel('laundry_not_collected');
+      break;
+
+    case 'event_held':
+      patch.deliveredAt = now;
+      patch.disputeWindowEndsAt = addHours(now, policy.disputeWindowHours);
+      break;
+
+    case 'event_cancelled':
+      cancel(`event_cancelled: ${event.reason}`);
       break;
 
     case 'service_delivered':

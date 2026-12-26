@@ -46,9 +46,11 @@ interface OrderInfo {
   buyer_phone: string;
   seller_user_id: string;
   seller_phone: string;
-  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry';
+  kind:
+    'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry' | 'event';
   recipient_phone: string;
   sender_name: string | null;
+  event_title: string | null;
 }
 
 async function orderInfo(db: Db, orderId: string): Promise<OrderInfo> {
@@ -57,7 +59,7 @@ async function orderInfo(db: Db, orderId: string): Promise<OrderInfo> {
             o.seller_accept_deadline, o.dispute_window_ends_at,
             b.id AS buyer_id, b.phone AS buyer_phone, su.id AS seller_user_id, su.phone AS seller_phone,
             o.kind::text AS kind, o.shipping_address->>'phone' AS recipient_phone,
-            o.pickup_address->>'name' AS sender_name
+            o.pickup_address->>'name' AS sender_name, o.event->>'title' AS event_title
      FROM orders o
      JOIN users b ON b.id = o.buyer_id
      JOIN seller_profiles s ON s.id = o.seller_id
@@ -189,6 +191,42 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
             toBuyer(o, 'order_cancelled', { ref, refund }),
             toSeller(o, 'order_cancelled', { ref, refund: '' }),
           ];
+        }
+        case 'order.disputed':
+          return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
+        default:
+          return [];
+      }
+    }
+    if (o.kind === 'event') {
+      // Billetterie : QR codes dans l'application, codes de secours par SMS.
+      switch (event.topic) {
+        case 'order.paid': {
+          const { rows } = await db.query<{ code: string }>(
+            'SELECT code FROM event_tickets WHERE order_id = $1 ORDER BY code',
+            [event.aggregate_id],
+          );
+          const vars = {
+            ref,
+            event: o.event_title ?? ref,
+            count: String(rows.length),
+            amount: formatXaf(o.total),
+          };
+          return [
+            toBuyer(o, 'event_paid', { ...vars, codes: rows.map((r) => r.code).join(', ') }, 'sms'),
+            toSeller(o, 'event_sold', { ...vars, amount: formatXaf(o.items_subtotal) }),
+          ];
+        }
+        case 'order.completed':
+          return [
+            toSeller(o, 'seller_order_completed', {
+              ref,
+              amount: formatXaf(Number(event.payload.sellerNet ?? 0)),
+            }),
+          ];
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [toBuyer(o, 'event_cancelled', { ref, refund }, 'sms')];
         }
         case 'order.disputed':
           return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];

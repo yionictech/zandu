@@ -19,3 +19,4 @@ export * from './bus.js';
 export * from './pharmacy.js';
 export * from './refill.js';
 export * from './laundry.js';
+export * from './events.js';

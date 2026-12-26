@@ -769,6 +769,172 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Agenda des événements à venir */
+    get: operations['listEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/events/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un événement et ses catégories de billets */
+    get: operations['getEvent'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/events/{id}/orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Acheter des billets (un QR code par entrée)
+     * @description Crée le panier à payer ; les billets sont tenus 15 minutes. 409 sold_out (quota atteint), event_unavailable, own_event ; 422 too_many_tickets (10 par commande).
+     */
+    post: operations['orderEventTickets'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/events/orders/{id}/tickets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes billets d'une commande payée (QR code et code de secours) */
+    get: operations['listMyEventTickets'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/events/orders/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Annuler ses billets (remboursés) jusqu'à 24 h avant le début
+     * @description 409 too_late_to_cancel, already_checked_in.
+     */
+    post: operations['cancelEventTickets'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes événements (organisateur), avec la vente et le contrôle */
+    get: operations['listSellerEvents'];
+    put?: never;
+    /**
+     * Publier un événement et ses catégories de billets
+     * @description 403 not_an_organizer ; 422 date_in_past.
+     */
+    post: operations['createSellerEvent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/events/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un de mes événements, avec la vente et le contrôle */
+    get: operations['getSellerEvent'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/events/{id}/check-in': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Contrôle à l'entrée (QR code lu ou code saisi)
+     * @description Un billet ne passe qu'une fois. 404 ticket_not_found (inconnu, non payé ou pour un autre événement) ; 409 already_checked_in, check_in_closed (ouvert 6 h avant le début), event_cancelled.
+     */
+    post: operations['checkInEventTicket'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/events/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Annuler l'événement (chaque acheteur est remboursé) */
+    post: operations['cancelSellerEvent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/refills/subscriptions': {
     parameters: {
       query?: never;
@@ -4154,7 +4320,16 @@ export interface components {
       deliveryMode: 'home' | 'pickup_point';
       recipient: components['schemas']['ShippingAddress'];
       /** @enum {string} */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry';
+      kind:
+        | 'shop'
+        | 'parcel'
+        | 'ride'
+        | 'errand'
+        | 'service'
+        | 'booking'
+        | 'ticket'
+        | 'laundry'
+        | 'event';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -4353,10 +4528,34 @@ export interface components {
       /** @description Points fidélité utilisés pour cette commande (payés par Zandu) */
       pointsUsed: number;
       /**
-       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile ; ticket = billets de bus ; laundry = pressing à domicile
+       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile ; ticket = billets de bus ; laundry = pressing à domicile ; event = billets d'événement
        * @enum {string}
        */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry';
+      kind:
+        | 'shop'
+        | 'parcel'
+        | 'ride'
+        | 'errand'
+        | 'service'
+        | 'booking'
+        | 'ticket'
+        | 'laundry'
+        | 'event';
+      /** @description Billetterie — événement figé à l'achat (billets dans /v1/events/orders/{id}/tickets) */
+      event?: null | {
+        /** Format: uuid */
+        eventId: string;
+        title: string;
+        organizer: string;
+        venue: string;
+        city: string;
+        /** Format: date-time */
+        startsAt: string;
+        tickets: {
+          tier: string;
+          count: number;
+        }[];
+      };
       /** @description Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par le pressing. Le retour se valide avec le code du client (job-done). */
       laundry?: null | {
         /** Format: date-time */
@@ -4466,6 +4665,43 @@ export interface components {
       /** Format: date-time */
       endsAt: string;
       note?: string | null;
+    };
+    /** @enum {string} */
+    EventCategory: 'concert' | 'sport' | 'spectacle' | 'conference' | 'festival' | 'autre';
+    Event: {
+      /** Format: uuid */
+      id: string;
+      title: string;
+      description: string;
+      category: components['schemas']['EventCategory'];
+      city: string;
+      venue: string;
+      /** Format: date-time */
+      startsAt: string;
+      poster: string | null;
+      /** @enum {string} */
+      status: 'scheduled' | 'held' | 'cancelled';
+      cancelReason: string | null;
+      organizer: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+        verified: boolean;
+      };
+      priceFrom: number;
+      soldOut: boolean;
+      tiers: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+        price: number;
+        left: number;
+      }[];
+    };
+    SellerEvent: components['schemas']['Event'] & {
+      sold: number;
+      checkedIn: number;
+      capacity: number;
     };
     PressingCard: {
       /** Format: uuid */
@@ -4625,7 +4861,7 @@ export interface components {
      * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus)
      * @enum {string}
      */
-    ShopType: 'shop' | 'restaurant' | 'artisan' | 'pharmacy' | 'bus' | 'pressing';
+    ShopType: 'shop' | 'restaurant' | 'artisan' | 'pharmacy' | 'bus' | 'pressing' | 'events';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -6258,6 +6494,323 @@ export interface operations {
     requestBody?: never;
     responses: {
       200: components['responses']['LaundryStep'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  listEvents: {
+    parameters: {
+      query?: {
+        city?: 'Brazzaville' | 'Pointe-Noire';
+        category?: components['schemas']['EventCategory'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Event'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  getEvent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Event'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  orderEventTickets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          items: {
+            /** Format: uuid */
+            tierId: string;
+            quantity: number;
+          }[];
+          holderName?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Panier créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: number;
+          };
+        };
+      };
+      400: components['responses']['Error'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  listMyEventTickets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK (vide tant que la commande n'est pas payée) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              /** Format: uuid */
+              id: string;
+              tier: string;
+              code: string;
+              /** @description Contenu du QR code à présenter */
+              qr: string;
+              /** Format: date-time */
+              checkedInAt: string | null;
+            }[];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  cancelEventTickets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Annulés */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            status: components['schemas']['OrderStatus'];
+          };
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  listSellerEvents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['SellerEvent'][];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  createSellerEvent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          title: string;
+          description?: string;
+          category: components['schemas']['EventCategory'];
+          /** @enum {string} */
+          city: 'Brazzaville' | 'Pointe-Noire';
+          venue: string;
+          /** Format: date-time */
+          startsAt: string;
+          /**
+           * Format: uuid
+           * @description Affiche (envoi « product_photo »)
+           */
+          posterUploadId?: string;
+          tiers: {
+            name: string;
+            price: number;
+            quota: number;
+          }[];
+        };
+      };
+    };
+    responses: {
+      /** @description Publié */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerEvent'];
+        };
+      };
+      400: components['responses']['Error'];
+      403: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  getSellerEvent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerEvent'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  checkInEventTicket: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          code: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Billet valable, entrée enregistrée */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            code: string;
+            tier: string;
+            holder: string;
+            valid: boolean;
+          };
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  cancelSellerEvent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Annulé */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: 'cancelled';
+            refundedOrders: number;
+          };
+        };
+      };
       404: components['responses']['Error'];
       409: components['responses']['Error'];
     };
