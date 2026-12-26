@@ -151,7 +151,9 @@ export interface DOrder {
   delivery: DDelivery | null;
   dispute: DDispute | null;
   /** Envoi de colis entre particuliers (absent : achat en boutique). */
-  kind?: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
+  kind?: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry';
+  /** Pressing : créneau de collecte, repères, étapes. */
+  laundry?: NonNullable<S['OrderCore']['laundry']>;
   /** Billets de bus : trajet figé, montant et commission (pas de lignes produit). */
   ticket?: S['OrderCore']['ticket'];
   ticketTotal?: number;

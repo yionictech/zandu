@@ -39,6 +39,9 @@ import {
   REFILL,
   refillReminderDue,
   validFirstRefill,
+  collectOverdue,
+  LAUNDRY,
+  validCollectSlot,
 } from '@zandu/domain';
 import {
   CATEGORIES,
@@ -274,6 +277,13 @@ export class DemoApi {
       )
         this.complete(o, 'dispute_window_elapsed');
     }
+    // Pressing : linge pas collecté 24 h après le créneau → annulé, remboursé.
+    for (const o of this.state.orders) {
+      if (o.kind !== 'laundry' || o.status !== 'preparing' || !o.laundry) continue;
+      const collected = o.laundry.collectedAt ? new Date(o.laundry.collectedAt) : null;
+      if (collectOverdue(new Date(o.laundry.collectAt), collected, new Date(now)))
+        this.cancel(o, 'laundry_not_collected', 'laundry_not_collected : linge pas collecté', true);
+    }
     // Gaz et eau : un rappel par échéance d'abonnement.
     for (const r of this.state.refillSubscriptions ?? []) {
       if (!r.active) continue;
@@ -454,6 +464,7 @@ export class DemoApi {
       service: o.service ?? null,
       booking: o.booking ?? null,
       ticket: o.ticket ?? null,
+      laundry: o.laundry ?? null,
       errand: o.errand
         ? {
             lines: o.errand.lines,
@@ -742,6 +753,31 @@ export class DemoApi {
       }
       if (o.kind === 'ticket') {
         this.ticketsPaid(o);
+        continue;
+      }
+      if (o.kind === 'laundry') {
+        // Pressing : collecte confirmée ; code de retour du linge par SMS.
+        o.sellerAcceptDeadline = null;
+        this.moveTo(o, 'preparing', 'booking_confirmed');
+        o.handoverCode = this.digits(6);
+        this.sms(o.shippingAddress.phone, 'laundry_code', {
+          code: o.handoverCode,
+          ref: o.publicRef,
+        });
+        this.notify(
+          o.buyerId,
+          'laundry_paid',
+          'Pressing payé',
+          `Pressing ${o.publicRef} payé. Code de retour du linge : ${o.handoverCode}. Donnez-le au coursier quand vous avez vérifié votre linge.`,
+          `/commande/${o.id}`,
+        );
+        this.notify(
+          this.shop(o.sellerId).userId,
+          'laundry_new',
+          'Nouvelle commande de pressing',
+          `Commande ${o.publicRef} : collecte au créneau choisi par le client.`,
+          `/vendeur/commande/${o.id}`,
+        );
         continue;
       }
       if (o.kind === 'booking') {
@@ -1049,7 +1085,14 @@ export class DemoApi {
     o.completedAt = this.iso();
     this.moveTo(o, 'completed', event);
     this.rewardOrder(o);
-    if (o.kind && o.kind !== 'shop' && o.kind !== 'booking' && o.kind !== 'ticket') return; // pas de vendeur
+    if (
+      o.kind &&
+      o.kind !== 'shop' &&
+      o.kind !== 'booking' &&
+      o.kind !== 'ticket' &&
+      o.kind !== 'laundry'
+    )
+      return; // pas de vendeur
     const amount = this.sellerNet(o);
     this.state.payouts.unshift({
       id: this.deps.newId(),
@@ -2486,11 +2529,29 @@ export class DemoApi {
       (ctx): Ok<'/v1/seller/orders/{id}/job-done', 'post'> => {
         const shop = this.shopOf(ctx.user());
         const o = this.state.orders.find(
-          (x) => x.id === ctx.params.id && x.sellerId === shop.id && x.kind === 'booking',
+          (x) =>
+            x.id === ctx.params.id &&
+            x.sellerId === shop.id &&
+            (x.kind === 'booking' || x.kind === 'laundry'),
         );
         if (!o) throw notFound('Commande');
         if (o.status !== 'preparing')
           throw conflict('invalid_transition', 'Rendez-vous pas en cours');
+        if (o.kind === 'laundry') {
+          if (ctx.body.code !== o.handoverCode)
+            throw new DemoError(422, 'invalid_handover_code', 'Code du client incorrect');
+          o.deliveredAt = this.iso();
+          o.disputeWindowEndsAt = this.iso(48 * 3_600_000);
+          this.moveTo(o, 'delivered', 'job_done');
+          this.notify(
+            o.buyerId,
+            'laundry_returned',
+            'Linge rendu',
+            `Linge ${o.publicRef} rendu. Une pièce abîmée ou manquante ? Signalez-le sous 48 h.`,
+            `/commande/${o.id}`,
+          );
+          return { id: o.id, status: o.status };
+        }
         if (ctx.body.code !== o.handoverCode)
           throw new DemoError(422, 'invalid_handover_code', 'Code du client incorrect');
         o.deliveredAt = this.iso();
@@ -2505,6 +2566,191 @@ export class DemoApi {
         );
         return { id: o.id, status: o.status };
       },
+    );
+
+    // Pressing à domicile ------------------------------------------------------------
+    const PRESSING = '10000000-0000-4000-8000-000000000015';
+    this.on('GET', '/v1/pressings', ({ query }): Ok<'/v1/pressings', 'get'> => {
+      const city = query.get('city');
+      const now = this.now();
+      const items = this.state.shops
+        .filter(
+          (s) =>
+            s.shopType === 'pressing' &&
+            s.isOpen &&
+            s.verificationStatus !== 'suspended' &&
+            (!city || s.city === city),
+        )
+        .map((s) => {
+          const pieces = this.state.products.filter(
+            (p) => p.sellerId === s.id && p.status === 'published',
+          );
+          const rating = this.shopRating(s.id);
+          return {
+            id: s.id,
+            shopName: s.shopName,
+            slug: s.slug,
+            city: s.city,
+            zone: this.zone(s.pickupZoneId).name,
+            verified: s.verificationStatus === 'verified',
+            ratingAvg: rating.avg,
+            ratingCount: rating.count,
+            openingHours: s.openingHours ?? null,
+            openNow: isOpenAt(s.weeklyHours ?? null, now),
+            priceFrom: Math.min(...pieces.map((p) => p.price)),
+            minOrder: LAUNDRY.minOrder,
+            turnaroundHours: LAUNDRY.turnaroundHours,
+            coverImage: pieces[0]?.photos[0] ? photoUrl(pieces[0].photos[0].url) : null,
+            count: pieces.length,
+          };
+        })
+        .filter((x) => x.count > 0)
+        .map(({ count: _count, ...x }) => x);
+      return { items };
+    });
+    this.on(
+      'POST',
+      '/v1/laundry/orders',
+      (ctx): Ok<'/v1/laundry/orders', 'post', 201> => {
+        const me = ctx.user();
+        const b = ctx.body as {
+          sellerId: string;
+          items: Array<{ productId: string; quantity: number }>;
+          collectAt: string;
+          zoneId: string;
+          landmark: string;
+          location?: S['GeoPoint'];
+          note?: string;
+        };
+        const collectAt = new Date(b.collectAt);
+        if (!validCollectSlot(collectAt, this.now()))
+          throw new DemoError(
+            422,
+            'laundry_slot',
+            'Collecte entre 7 h et 19 h, dans les 7 prochains jours',
+          );
+        const shop = this.state.shops.find((s) => s.id === b.sellerId && s.shopType === 'pressing');
+        if (!shop) throw notFound('Pressing');
+        if (!b.items?.length) throw new DemoError(400, 'validation_error', 'Aucune pièce');
+        const lines = b.items.map((i) => {
+          const p = this.state.products.find(
+            (x) =>
+              x.id === i.productId &&
+              x.sellerId === shop.id &&
+              x.status === 'published' &&
+              x.categoryId === PRESSING,
+          );
+          if (!p) throw new DemoError(422, 'product_unavailable', 'Une pièce n’est plus proposée');
+          if (!(i.quantity >= 1 && i.quantity <= LAUNDRY.maxPiecesPerLine))
+            throw new DemoError(400, 'validation_error', 'Quantité incorrecte');
+          return {
+            itemId: this.deps.newId(),
+            productId: p.id,
+            title: p.title,
+            categoryId: p.categoryId,
+            unitPrice: p.price,
+            quantity: i.quantity,
+            commission: lineCommission(p.price * i.quantity, commissionRateBps(p.categoryId)),
+            reviewed: false,
+          };
+        });
+        const total = lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0);
+        if (total < LAUNDRY.minOrder)
+          throw new DemoError(
+            422,
+            'laundry_min_order',
+            `Commande minimale : ${LAUNDRY.minOrder.toLocaleString('fr-FR')} FCFA`,
+          );
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: shop.id,
+          status: 'pending_payment',
+          items: lines,
+          deliveryFee: 0,
+          courierShare: 0,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: b.zoneId,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: me.fullName ?? 'Client Zandu',
+            phone: me.phone,
+            landmark: b.landmark,
+            ...(b.location ? { location: b.location } : {}),
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'laundry_ordered', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'laundry',
+          laundry: {
+            collectAt: collectAt.toISOString(),
+            landmark: b.landmark,
+            note: b.note?.trim() || null,
+            pieces: lines.reduce((n, l) => n + l.quantity, 0),
+            collectedAt: null,
+            readyAt: null,
+          },
+        };
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        return { checkoutId: checkout.id, orderId: order.id, total };
+      },
+      201,
+    );
+    const laundryStep = (ctx: Ctx, field: 'collectedAt' | 'readyAt') => {
+      const shop = this.shopOf(ctx.user());
+      const o = this.state.orders.find(
+        (x) => x.id === ctx.params.id && x.sellerId === shop.id && x.kind === 'laundry',
+      );
+      if (!o || !o.laundry) throw notFound('Commande');
+      if (o.status !== 'preparing') throw conflict('not_in_progress', 'Commande pas en cours');
+      if (field === 'collectedAt' && o.laundry.collectedAt)
+        throw conflict('already_collected', 'Linge déjà collecté');
+      if (field === 'readyAt' && (!o.laundry.collectedAt || o.laundry.readyAt))
+        throw conflict('not_collected', 'Linge pas encore collecté');
+      o.laundry = { ...o.laundry, [field]: this.iso() };
+      this.notify(
+        o.buyerId,
+        field === 'collectedAt' ? 'laundry_collected' : 'laundry_ready',
+        field === 'collectedAt' ? 'Linge au pressing' : 'Votre linge revient',
+        field === 'collectedAt'
+          ? `Votre linge (${o.publicRef}) est au pressing.`
+          : `Votre linge (${o.publicRef}) est prêt, il revient chez vous. Préparez votre code.`,
+        `/commande/${o.id}`,
+      );
+      return { id: o.id, status: o.status, laundry: o.laundry };
+    };
+    this.on(
+      'POST',
+      '/v1/seller/laundry/{id}/collected',
+      (ctx): Ok<'/v1/seller/laundry/{id}/collected', 'post'> => laundryStep(ctx, 'collectedAt'),
+    );
+    this.on(
+      'POST',
+      '/v1/seller/laundry/{id}/ready',
+      (ctx): Ok<'/v1/seller/laundry/{id}/ready', 'post'> => laundryStep(ctx, 'readyAt'),
     );
 
     // Gaz et eau : abonnements de recharge ---------------------------------------------

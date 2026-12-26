@@ -72,6 +72,12 @@ export const CATEGORIES = [
     name: 'Gaz',
   },
   {
+    id: '10000000-0000-4000-8000-000000000015',
+    parentId: null,
+    slug: 'pressing',
+    name: 'Pressing',
+  },
+  {
     id: '10000000-0000-4000-8000-000000000014',
     parentId: '10000000-0000-4000-8000-000000000012',
     slug: 'eau',

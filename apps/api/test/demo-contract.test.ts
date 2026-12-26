@@ -115,11 +115,11 @@ const delivery = {
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
     const { call, login } = demo();
-    expect(call(null, 'GET', '/v1/categories')).toHaveLength(13);
+    expect(call(null, 'GET', '/v1/categories')).toHaveLength(14);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });
-    expect(all.items).toHaveLength(27);
+    expect(all.items).toHaveLength(32);
     expect(all.items[0].coverImage).toMatch(/^data:image\/jpeg;base64,/);
     const search = call(null, 'GET', '/v1/products', { query: { q: 'ecouteurs' } });
     expect(search.items.map((p: any) => p.title)).toEqual(['Écouteurs Bluetooth sans fil']);
@@ -607,6 +607,46 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       expect: 422,
     });
     advance(-10 * 3_600_000);
+
+    // Pressing : pièces, collecte, prêt, retour avec le code du client.
+    const pressings = call(null, 'GET', '/v1/pressings', { query: { city: 'Pointe-Noire' } }).items;
+    expect(pressings[0]).toMatchObject({ priceFrom: 700, minOrder: 3000 });
+    const pieces = call(null, 'GET', '/v1/products', {
+      query: { sellerId: pressings[0].id, limit: '50' },
+    }).items;
+    const at10 = new Date(advance(0) + 86_400_000).toISOString().slice(0, 10) + 'T09:00:00.000Z';
+    const laundry = call(buyer, 'POST', '/v1/laundry/orders', {
+      body: {
+        sellerId: pressings[0].id,
+        items: pieces.slice(0, 3).map((p: { id: string }) => ({ productId: p.id, quantity: 2 })),
+        collectAt: at10,
+        zoneId: TIE_TIE,
+        landmark: "Tié-Tié, derrière l'école Saint-Pierre",
+      },
+      expect: 201,
+    });
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: laundry.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(20_000);
+    const presser = login(DEMO_ACCOUNTS.pressing.phone);
+    call(presser, 'POST', '/v1/seller/laundry/{id}/ready', {
+      params: { id: laundry.orderId },
+      expect: 409,
+    });
+    call(presser, 'POST', '/v1/seller/laundry/{id}/collected', { params: { id: laundry.orderId } });
+    call(presser, 'POST', '/v1/seller/laundry/{id}/ready', { params: { id: laundry.orderId } });
+    const laundryCode = lastCode('+242066123498', 'laundry_code');
+    const returned = call(presser, 'POST', '/v1/seller/orders/{id}/job-done', {
+      params: { id: laundry.orderId },
+      body: { code: laundryCode },
+    });
+    expect(returned.status).toBe('delivered');
+    expect(
+      call(buyer, 'GET', '/v1/orders/{id}', { params: { id: laundry.orderId } }).laundry,
+    ).toMatchObject({ pieces: 6, readyAt: expect.any(String) });
 
     // Gaz et eau : bouteille en consigne, abonnement, rappel, recommande en un geste.
     const gasItems = call(null, 'GET', '/v1/products', {

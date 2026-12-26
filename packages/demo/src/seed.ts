@@ -41,6 +41,12 @@ export const DEMO_ACCOUNTS = {
     label: 'compagnie de bus',
     detail: 'Patrick Ngoma · Trans-Kouilou Express (billets de bus)',
   },
+  pressing: {
+    phone: '+242061000010',
+    name: 'Albertine Bouanga',
+    label: 'pressing',
+    detail: 'Albertine Bouanga · Pressing Le Bon Pli (collecte et retour du linge)',
+  },
   pharmacy: {
     phone: '+242061000007',
     name: 'Dr Estelle Moukoko',
@@ -122,6 +128,14 @@ const SHOPS = [
     operator: 'mtn',
     categories: ['gaz', 'eau'],
   },
+  {
+    key: 'pressing',
+    phone: '+242061000010',
+    owner: 'Albertine Bouanga',
+    name: 'Pressing Le Bon Pli',
+    operator: 'airtel',
+    categories: ['pressing'],
+  },
 ] as const;
 
 /** Plats du restaurant de démonstration, avec leurs choix. */
@@ -178,7 +192,52 @@ const PRODUCTS: Array<
     description: string,
   ]
 > = [
-  // Dépôt gaz et eau, puis pharmacies (les plus anciens, l'accueil montre les nouveautés).
+  // Pressing (prix à la pièce), dépôt gaz et eau, puis pharmacies (les plus anciens).
+  [
+    'pressing-chemise',
+    'pressing',
+    'pressing',
+    'Chemise',
+    700,
+    1000,
+    'Lavée, repassée, rendue sur cintre.',
+  ],
+  [
+    'pressing-pantalon',
+    'pressing',
+    'pressing',
+    'Pantalon',
+    800,
+    1000,
+    'Lavé, repassé, pli marqué sur demande.',
+  ],
+  [
+    'pressing-costume',
+    'pressing',
+    'pressing',
+    'Costume deux pièces',
+    3500,
+    1000,
+    'Nettoyage à sec, veste et pantalon.',
+  ],
+  [
+    'pressing-pagne',
+    'pressing',
+    'pressing',
+    'Pagne ou robe en wax',
+    1000,
+    1000,
+    'Lavage doux, couleurs préservées.',
+  ],
+  [
+    'pressing-drap',
+    'pressing',
+    'pressing',
+    'Drap ou housse de couette',
+    1500,
+    1000,
+    'Lavé, séché, plié.',
+  ],
   [
     'gaz-6kg',
     'depot',
@@ -473,6 +532,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'resto' ? { shopType: 'restaurant' as const } : {}),
       ...(s.key === 'artisan' ? { shopType: 'artisan' as const } : {}),
       ...(s.key === 'bus' ? { shopType: 'bus' as const } : {}),
+      ...(s.key === 'pressing' ? { shopType: 'pressing' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
