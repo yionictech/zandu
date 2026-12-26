@@ -315,7 +315,8 @@ export function bookingRoutes(ctx: AppContext): FastifyPluginAsync {
         const result = await withTx(ctx.pool, async (tx) => {
           const shop = await shopOf(tx, a.userId);
           const order = await lockOrder(tx, id);
-          if (order.seller_id !== shop.id || order.kind !== 'booking') throw notFound('Commande');
+          if (order.seller_id !== shop.id || (order.kind !== 'booking' && order.kind !== 'laundry'))
+            throw notFound('Commande');
           const { rows } = await tx.query<{
             id: string;
             handover_code_hash: string;

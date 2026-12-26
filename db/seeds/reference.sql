@@ -15,7 +15,8 @@ INSERT INTO categories (id, parent_id, slug, name, position) VALUES
   ('10000000-0000-4000-8000-000000000011', NULL, 'sante', 'Santé et pharmacie', 9),
   ('10000000-0000-4000-8000-000000000012', NULL, 'gaz-eau', 'Gaz et eau', 10),
   ('10000000-0000-4000-8000-000000000013', '10000000-0000-4000-8000-000000000012', 'gaz', 'Gaz', 1),
-  ('10000000-0000-4000-8000-000000000014', '10000000-0000-4000-8000-000000000012', 'eau', 'Eau', 2)
+  ('10000000-0000-4000-8000-000000000014', '10000000-0000-4000-8000-000000000012', 'eau', 'Eau', 2),
+  ('10000000-0000-4000-8000-000000000015', NULL, 'pressing', 'Pressing', 11)
 ON CONFLICT DO NOTHING;
 
 -- Commission : 10 % par défaut, 8 % électronique (faible marge), 12 % mode et beauté, 5 % gaz et eau.

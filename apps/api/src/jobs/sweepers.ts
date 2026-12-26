@@ -19,6 +19,7 @@ import { reconcileStatements } from '../modules/reconciliation/reconciliation.se
 import { endSales } from '../modules/seller/promotions.routes.js';
 import { runBusDepartures } from '../modules/bus/bus.routes.js';
 import { runRefillReminders } from '../modules/refills/refills.routes.js';
+import { runLaundryDeadlines } from '../modules/laundry/laundry.routes.js';
 import { runServices } from '../modules/services/services.routes.js';
 
 /** Échéances de commande : vendeur silencieux (annulation + remboursement), fin de la fenêtre de litige. */
@@ -64,6 +65,8 @@ export const SWEEPERS: ReadonlyArray<[string, (ctx: AppContext) => Promise<numbe
   ['orderDeadlines', orderDeadlines],
   // Abonnements gaz et eau échus : rappel (envoyé par dispatchOutbox dans la même passe).
   ['runRefillReminders', runRefillReminders],
+  // Pressing : linge pas collecté 24 h après le créneau → annulé, remboursé (processRefunds).
+  ['runLaundryDeadlines', runLaundryDeadlines],
   ['processRefunds', processRefunds],
   ['sweepSellerBalances', sweepSellerBalances],
   ['processPayouts', processPayouts],

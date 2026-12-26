@@ -45,6 +45,17 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : votre paiement de ${v.amount} est arrivé après l'expiration de la commande. Il vous est remboursé automatiquement.`,
   incoming_call: (v) =>
     `Zandu : ${v.caller} vous appelle (commande ${v.ref}). Touchez pour répondre.`,
+  laundry_paid: (v) =>
+    `Zandu : pressing ${v.ref} payé (${v.amount}). Le coursier du pressing passe au créneau choisi ; votre argent reste bloqué jusqu'au retour du linge.`,
+  laundry_new: (v) =>
+    `Zandu : nouvelle commande de pressing ${v.ref} (${v.amount}). Créneau de collecte dans l'application.`,
+  laundry_code: (v) =>
+    `Zandu : code de retour du linge ${v.ref} : ${v.code}. Donnez-le au coursier seulement quand vous avez vérifié votre linge.`,
+  laundry_collected: (v) => `Zandu : votre linge (${v.ref}) est au pressing.`,
+  laundry_ready: (v) =>
+    `Zandu : votre linge (${v.ref}) est prêt, il revient chez vous. Préparez votre code de retour.`,
+  laundry_returned: (v) =>
+    `Zandu : linge ${v.ref} rendu. Un problème (pièce abîmée ou manquante) ? Signalez-le dans l'application avant ${v.deadline}.`,
   refill_due: (v) =>
     `Zandu : c'est le moment de recommander « ${v.title} ». Ouvrez l'application pour commander en un geste ; vous payez par Mobile Money.`,
   listing_message: (v) => `Zandu : ${v.author} (annonce « ${v.title} ») : ${v.preview}`,
@@ -121,6 +132,9 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   order_message: { title: 'Nouveau message', fallback: false },
   listing_message: { title: 'Message sur votre annonce', fallback: false },
   refill_due: { title: 'Gaz et eau : pensez à recommander', fallback: true },
+  laundry_new: { title: 'Nouvelle commande de pressing', fallback: true },
+  laundry_collected: { title: 'Linge au pressing', fallback: false },
+  laundry_ready: { title: 'Votre linge revient', fallback: false },
   incoming_call: { title: 'Appel entrant', fallback: false },
   seller_new_order: { title: 'Nouvelle commande', fallback: true },
   seller_dispute_opened: { title: 'Litige ouvert', fallback: true },

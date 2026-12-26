@@ -52,6 +52,7 @@ export type OrderEvent =
   | { type: 'job_done' }
   | { type: 'trip_departed' }
   | { type: 'ticket_cancelled'; reason: string }
+  | { type: 'laundry_not_collected' }
   | { type: 'service_failed'; reason: string }
   | { type: 'support_cancelled'; reason: string }
   | { type: 'rider_picked_up' }
@@ -162,6 +163,9 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderEventType, TransitionDef>> 
     to: ['cancelled'],
     actors: ['buyer', 'seller', 'system'],
   },
+  // Pressing : confirmé au paiement (booking_confirmed), rendu quand le pressing saisit le code
+  // du client (job_done) ; linge non collecté à temps : annulé et remboursé.
+  laundry_not_collected: { from: ['preparing'], to: ['cancelled'], actors: ['system'] },
   service_failed: { from: ['paid'], to: ['cancelled'], actors: ['system'] },
   support_cancelled: {
     from: ['paid', 'preparing', 'ready_for_pickup'],
@@ -292,6 +296,10 @@ export function transitionOrder(
 
     case 'ticket_cancelled':
       cancel(`ticket_cancelled: ${event.reason}`);
+      break;
+
+    case 'laundry_not_collected':
+      cancel('laundry_not_collected');
       break;
 
     case 'service_delivered':

@@ -698,6 +698,77 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/pressings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Pressings de la ville */
+    get: operations['listPressings'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/laundry/orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Commander un pressing (pièces et créneau de collecte)
+     * @description Crée le panier à payer. 422 laundry_slot (collecte de 7 h à 19 h dans les 7 jours), laundry_min_order (3 000 FCFA), product_unavailable ; 409 shop_closed.
+     */
+    post: operations['createLaundryOrder'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/laundry/{id}/collected': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Linge collecté chez le client */
+    post: operations['laundryCollected'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/laundry/{id}/ready': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Linge prêt, en route vers le client */
+    post: operations['laundryReady'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/refills/subscriptions': {
     parameters: {
       query?: never;
@@ -4083,7 +4154,7 @@ export interface components {
       deliveryMode: 'home' | 'pickup_point';
       recipient: components['schemas']['ShippingAddress'];
       /** @enum {string} */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -4282,10 +4353,22 @@ export interface components {
       /** @description Points fidélité utilisés pour cette commande (payés par Zandu) */
       pointsUsed: number;
       /**
-       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile ; ticket = billets de bus
+       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile ; ticket = billets de bus ; laundry = pressing à domicile
        * @enum {string}
        */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry';
+      /** @description Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par le pressing. Le retour se valide avec le code du client (job-done). */
+      laundry?: null | {
+        /** Format: date-time */
+        collectAt: string;
+        landmark: string;
+        note: string | null;
+        pieces: number;
+        /** Format: date-time */
+        collectedAt: string | null;
+        /** Format: date-time */
+        readyAt: string | null;
+      };
       /** @description Billets de bus — trajet figé au moment de l'achat */
       ticket?: null | {
         /** Format: uuid */
@@ -4383,6 +4466,23 @@ export interface components {
       /** Format: date-time */
       endsAt: string;
       note?: string | null;
+    };
+    PressingCard: {
+      /** Format: uuid */
+      id: string;
+      shopName: string;
+      slug: string;
+      city: string;
+      zone: string;
+      verified: boolean;
+      ratingAvg: number | null;
+      ratingCount: number;
+      openingHours: string | null;
+      openNow: boolean;
+      priceFrom: number;
+      minOrder: number;
+      turnaroundHours: number;
+      coverImage: string | null;
     };
     RefillSubscription: {
       /** Format: uuid */
@@ -4525,7 +4625,7 @@ export interface components {
      * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus)
      * @enum {string}
      */
-    ShopType: 'shop' | 'restaurant' | 'artisan' | 'pharmacy' | 'bus';
+    ShopType: 'shop' | 'restaurant' | 'artisan' | 'pharmacy' | 'bus' | 'pressing';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -4618,6 +4718,30 @@ export interface components {
     };
   };
   responses: {
+    /** @description Étape enregistrée (le client est prévenu) */
+    LaundryStep: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          id: string;
+          status: components['schemas']['OrderStatus'];
+          laundry: {
+            /** Format: date-time */
+            collectAt: string;
+            landmark: string;
+            note: string | null;
+            pieces: number;
+            /** Format: date-time */
+            collectedAt: string | null;
+            /** Format: date-time */
+            readyAt: string | null;
+          };
+        };
+      };
+    };
     /** @description Photos du produit, dans l'ordre d'affichage */
     PhotoList: {
       headers: {
@@ -6030,6 +6154,112 @@ export interface operations {
         content?: never;
       };
       404: components['responses']['Error'];
+    };
+  };
+  listPressings: {
+    parameters: {
+      query?: {
+        city?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['PressingCard'][];
+          };
+        };
+      };
+      429: components['responses']['Error'];
+    };
+  };
+  createLaundryOrder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          sellerId: string;
+          items: {
+            /** Format: uuid */
+            productId: string;
+            quantity: number;
+          }[];
+          /** Format: date-time */
+          collectAt: string;
+          /** Format: uuid */
+          zoneId: string;
+          landmark: string;
+          location?: components['schemas']['GeoPoint'];
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Panier créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: number;
+          };
+        };
+      };
+      400: components['responses']['Error'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  laundryCollected: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['LaundryStep'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  laundryReady: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['LaundryStep'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
     };
   };
   listRefillSubscriptions: {

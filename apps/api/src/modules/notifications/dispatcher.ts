@@ -46,7 +46,7 @@ interface OrderInfo {
   buyer_phone: string;
   seller_user_id: string;
   seller_phone: string;
-  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry';
   recipient_phone: string;
   sender_name: string | null;
 }
@@ -137,6 +137,44 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
         case 'order.delivered':
           return [
             toBuyer(o, 'booking_done', { ref, deadline: formatDate(o.dispute_window_ends_at) }),
+          ];
+        case 'order.completed':
+          return [
+            toSeller(o, 'seller_order_completed', {
+              ref,
+              amount: formatXaf(Number(event.payload.sellerNet ?? 0)),
+            }),
+          ];
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [
+            toBuyer(o, 'order_cancelled', { ref, refund }),
+            toSeller(o, 'order_cancelled', { ref, refund: '' }),
+          ];
+        }
+        case 'order.disputed':
+          return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
+        default:
+          return [];
+      }
+    }
+    if (o.kind === 'laundry') {
+      // Pressing : collecte confirmée, linge collecté, en route (code prêt), rendu.
+      switch (event.topic) {
+        case 'order.paid':
+          return [
+            toBuyer(o, 'laundry_paid', { ref, amount: formatXaf(o.total) }),
+            toSeller(o, 'laundry_new', { ref, amount: formatXaf(o.items_subtotal) }),
+          ];
+        case 'order.handover_code':
+          return [toBuyer(o, 'laundry_code', { ref, code: String(event.payload.code) }, 'sms')];
+        case 'order.laundry_collected':
+          return [toBuyer(o, 'laundry_collected', { ref })];
+        case 'order.laundry_ready':
+          return [toBuyer(o, 'laundry_ready', { ref })];
+        case 'order.delivered':
+          return [
+            toBuyer(o, 'laundry_returned', { ref, deadline: formatDate(o.dispute_window_ends_at) }),
           ];
         case 'order.completed':
           return [

@@ -43,6 +43,8 @@ tags:
     description: Billets de bus interurbains, places et code d'embarquement
   - name: Pharmacies
     description: Pharmacies de garde et leurs tours de garde (produits sans ordonnance)
+  - name: Pressing
+    description: Pressing à domicile (pièces, collecte, retour avec le code du client)
   - name: Gaz et eau
     description: Abonnements de recharge (le catalogue des dépôts est le rayon « Gaz et eau »)
   - name: Catalogue
@@ -1213,6 +1215,93 @@ paths:
       responses:
         '204': { description: Supprimée }
         '404': { $ref: '#/components/responses/Error' }
+  /v1/pressings:
+    get:
+      tags: [Pressing]
+      summary: Pressings de la ville
+      operationId: listPressings
+      security: []
+      parameters:
+        - { name: city, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PressingCard' } }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/laundry/orders:
+    post:
+      tags: [Pressing]
+      summary: Commander un pressing (pièces et créneau de collecte)
+      description: >-
+        Crée le panier à payer. 422 laundry_slot (collecte de 7 h à 19 h dans les 7 jours),
+        laundry_min_order (3 000 FCFA), product_unavailable ; 409 shop_closed.
+      operationId: createLaundryOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sellerId, items, collectAt, zoneId, landmark]
+              properties:
+                sellerId: { type: string, format: uuid }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId: { type: string, format: uuid }
+                      quantity: { type: integer, minimum: 1, maximum: 30 }
+                collectAt: { type: string, format: date-time }
+                zoneId: { type: string, format: uuid }
+                landmark: { type: string, minLength: 5, maxLength: 300 }
+                location: { $ref: '#/components/schemas/GeoPoint' }
+                note: { type: string, maxLength: 300 }
+      responses:
+        '201':
+          description: Panier créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/seller/laundry/{id}/collected:
+    post:
+      tags: [Pressing]
+      summary: Linge collecté chez le client
+      operationId: laundryCollected
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/LaundryStep' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/laundry/{id}/ready:
+    post:
+      tags: [Pressing]
+      summary: Linge prêt, en route vers le client
+      operationId: laundryReady
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/LaundryStep' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/refills/subscriptions:
     get:
       tags: [Gaz et eau]
@@ -6116,6 +6205,26 @@ components:
               reason: { type: string, minLength: 3, maxLength: 300 }
 
   responses:
+    LaundryStep:
+      description: Étape enregistrée (le client est prévenu)
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, status, laundry]
+            properties:
+              id: { type: string, format: uuid }
+              status: { $ref: '#/components/schemas/OrderStatus' }
+              laundry:
+                type: object
+                required: [collectAt, landmark, note, pieces, collectedAt, readyAt]
+                properties:
+                  collectAt: { type: string, format: date-time }
+                  landmark: { type: string }
+                  note: { type: [string, 'null'] }
+                  pieces: { type: integer }
+                  collectedAt: { type: [string, 'null'], format: date-time }
+                  readyAt: { type: [string, 'null'], format: date-time }
     PhotoList:
       description: Photos du produit, dans l'ordre d'affichage
       content:
@@ -7047,7 +7156,8 @@ components:
         publicRef: { type: string }
         deliveryMode: { type: string, enum: [home, pickup_point] }
         recipient: { $ref: '#/components/schemas/ShippingAddress' }
-        kind: { type: string, enum: [shop, parcel, ride, errand, service, booking, ticket] }
+        kind:
+          { type: string, enum: [shop, parcel, ride, errand, service, booking, ticket, laundry] }
         errand:
           description: Courses au marché (liste complète pour le livreur)
           oneOf:
@@ -7332,11 +7442,27 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride, errand, service, booking, ticket]
+          enum: [shop, parcel, ride, errand, service, booking, ticket, laundry]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
             course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ;
-            booking = prestation d'un artisan à domicile ; ticket = billets de bus
+            booking = prestation d'un artisan à domicile ; ticket = billets de bus ; laundry =
+            pressing à domicile
+        laundry:
+          description: >-
+            Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par
+            le pressing. Le retour se valide avec le code du client (job-done).
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [collectAt, landmark, note, pieces, collectedAt, readyAt]
+              properties:
+                collectAt: { type: string, format: date-time }
+                landmark: { type: string }
+                note: { type: [string, 'null'] }
+                pieces: { type: integer }
+                collectedAt: { type: [string, 'null'], format: date-time }
+                readyAt: { type: [string, 'null'], format: date-time }
         ticket:
           description: Billets de bus — trajet figé au moment de l'achat
           oneOf:
@@ -7467,6 +7593,40 @@ components:
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         note: { type: [string, 'null'] }
+    PressingCard:
+      type: object
+      required:
+        [
+          id,
+          shopName,
+          slug,
+          city,
+          zone,
+          verified,
+          ratingAvg,
+          ratingCount,
+          openingHours,
+          openNow,
+          priceFrom,
+          minOrder,
+          turnaroundHours,
+          coverImage,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        shopName: { type: string }
+        slug: { type: string }
+        city: { type: string }
+        zone: { type: string }
+        verified: { type: boolean }
+        ratingAvg: { type: [number, 'null'] }
+        ratingCount: { type: integer }
+        openingHours: { type: [string, 'null'] }
+        openNow: { type: boolean }
+        priceFrom: { type: integer }
+        minOrder: { type: integer }
+        turnaroundHours: { type: integer }
+        coverImage: { type: [string, 'null'] }
     RefillSubscription:
       type: object
       required:
@@ -7649,7 +7809,7 @@ components:
         location: { $ref: '#/components/schemas/GeoPoint' }
     ShopType:
       type: string
-      enum: [shop, restaurant, artisan, pharmacy, bus]
+      enum: [shop, restaurant, artisan, pharmacy, bus, pressing]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =
