@@ -70,8 +70,10 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Artisans à domicile** : devis (prix et créneau), paiement bloqué jusqu'à la fin du
   travail, code de fin de travail, 48 h de réclamation. Guide :
   [artisans à domicile](docs/exploitation/artisans-a-domicile.md).
-- **327 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), seize parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Petites annonces** : emplois, logements, véhicules, occasion ; messagerie sans numéro,
+  signalements et modération. Guide : [petites annonces](docs/exploitation/petites-annonces.md).
+- **330 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), dix-sept parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -114,7 +116,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 327 tests
+pnpm test            # 330 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

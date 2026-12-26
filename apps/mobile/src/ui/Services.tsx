@@ -3,6 +3,7 @@ import {
   Bike,
   ChevronRight,
   Gift,
+  Megaphone,
   Package,
   ShoppingBasket,
   Smartphone,
@@ -29,6 +30,7 @@ const SERVICES: Service[] = [
   { key: 'errand', label: t.services.errand, icon: ShoppingBasket, href: '/marche' },
   { key: 'parcel', label: t.services.parcel, icon: Package, href: '/envoi/nouveau' },
   { key: 'artisans', label: t.services.artisans, icon: Wrench, href: '/artisans' },
+  { key: 'listings', label: t.services.listings, icon: Megaphone, href: '/annonces' },
   { key: 'topup', label: t.services.topup, icon: Smartphone, href: '/recharges' },
   { key: 'loyalty', label: t.services.loyalty, icon: Gift, href: '/fidelite' },
 ];
