@@ -402,7 +402,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       slug: `demo-${s.key}`,
       kind: 'individual',
       city: 'Pointe-Noire',
-      pickupZoneId: LUMUMBA,
+      pickupZoneId: s.key === 'pharma' ? TIE_TIE : LUMUMBA,
       payoutPhone: s.phone,
       payoutOperator: s.operator,
       payoutAccountName: s.owner,

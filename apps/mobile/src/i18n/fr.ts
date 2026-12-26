@@ -226,6 +226,40 @@ export const fr = {
     artisans: 'Artisans à domicile',
     listings: 'Petites annonces',
     bus: 'Billets de bus',
+    pharmacies: 'Pharmacies de garde',
+  },
+  pharmacy: {
+    title: 'Pharmacies de garde',
+    intro:
+      'Les pharmacies de garde ce soir, puis celles ouvertes. Produits sans ordonnance livrés chez vous ; pour un médicament sur ordonnance, allez à la pharmacie.',
+    onDuty: 'De garde',
+    open: 'Ouverte',
+    closed: 'Fermée',
+    until: (time: string) => `De garde jusqu’à ${time}`,
+    next: (when: string) => `Prochaine garde : ${when}`,
+    products: (n: number) =>
+      n === 0 ? 'Aucun produit en ligne' : `${n} produit${n > 1 ? 's' : ''} sans ordonnance`,
+    empty: 'Aucune pharmacie dans votre ville pour l’instant.',
+    shelf: 'Produits sans ordonnance',
+    rules:
+      'Sans ordonnance seulement, 3 boîtes au plus par produit. Pendant une garde, la pharmacie accepte votre commande en 30 minutes, sinon vous êtes remboursé.',
+    emergency: 'Urgence médicale : appelez les secours ou allez aux urgences les plus proches.',
+    // Pharmacie
+    shopToggle: 'Pharmacie',
+    shopToggleHint:
+      'Vous êtes une pharmacie : déclarez vos gardes, vous apparaissez dans « Pharmacies de garde ».',
+    link: 'Mes gardes',
+    linkHint: 'Déclarez vos nuits, dimanches et jours fériés de garde.',
+    duties: 'Mes gardes à venir',
+    noDuties: 'Aucune garde déclarée.',
+    declare: 'Déclarer une garde',
+    day: 'Début de la garde',
+    from: 'De (HH:MM)',
+    to: 'À (HH:MM, le lendemain si plus tôt)',
+    note: 'Note (facultatif)',
+    notePlaceholder: 'Ex. garde du dimanche',
+    remove: 'Supprimer',
+    now: 'En cours',
   },
   bus: {
     title: 'Billets de bus',

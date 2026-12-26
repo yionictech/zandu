@@ -242,6 +242,21 @@ export default function SellerDashboard() {
             <Text style={styles.muted}>{t.stats.linkHint}</Text>
           </Card>
         </Pressable>
+        {s.shopType === 'pharmacy' ? (
+          <Pressable
+            onPress={() => router.push('/vendeur/gardes')}
+            accessibilityRole="button"
+            testID="seller-duties-link"
+          >
+            <Card highlight>
+              <View style={styles.row}>
+                <Text style={styles.cardTitle}>{t.pharmacy.link}</Text>
+                <Text style={styles.link}>{t.vendor.details}</Text>
+              </View>
+              <Text style={styles.muted}>{t.pharmacy.linkHint}</Text>
+            </Card>
+          </Pressable>
+        ) : null}
         {s.shopType === 'bus' ? (
           <Pressable
             onPress={() => router.push('/vendeur/bus')}
