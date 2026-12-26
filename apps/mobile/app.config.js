@@ -36,14 +36,23 @@ function checkStoreBuild(env) {
 }
 
 /**
- * Appels (WebRTC de LiveKit) : la version optimisée d'Android (R8) ne doit ni supprimer ni
- * renommer les classes appelées depuis le code natif.
+ * Version optimisée d'Android (R8) : ne doit ni supprimer ni renommer les classes appelées depuis
+ * le code natif (appels WebRTC de LiveKit) ou retrouvées par leur nom (Room de WorkManager).
  */
 const PROGUARD_CALLS = `
 # Appels dans l'application (LiveKit / WebRTC)
 -keep class livekit.org.webrtc.** { *; }
 -keep class livekit.org.jni_zero.** { *; }
 -dontwarn livekit.org.jni_zero.JniZeroJni
+
+# Tâches de fond Android (WorkManager, tiré par les notifications) et sa base Room : Room retrouve
+# la classe générée « WorkDatabase_Impl » par son nom. Sans ces règles, l'application se fermait
+# dès l'ouverture (« Failed to create an instance of class androidx.work.impl.WorkDatabase »).
+-keep class * extends androidx.room.RoomDatabase { <init>(); *; }
+-keep class androidx.room.** { *; }
+-keep class androidx.work.** { *; }
+-keep class kotlin.Metadata { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 `;
 const withCallsProguard = (config) =>
   withDangerousMod(config, [
@@ -51,7 +60,7 @@ const withCallsProguard = (config) =>
     (mod) => {
       const file = join(mod.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro');
       const rules = existsSync(file) ? readFileSync(file, 'utf8') : '';
-      if (!rules.includes('livekit.org.webrtc')) writeFileSync(file, rules + PROGUARD_CALLS);
+      if (!rules.includes('androidx.work')) writeFileSync(file, rules + PROGUARD_CALLS);
       return mod;
     },
   ]);
