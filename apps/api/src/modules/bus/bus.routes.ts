@@ -251,6 +251,21 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
         return reply.status(201).send(result);
       });
 
+      /** Mes billets d'une commande : place, passager, code à montrer au contrôleur. */
+      auth.get('/v1/bus/orders/:id/tickets', async (request) => {
+        const { id } = IdParam.parse(request.params);
+        const user = currentUser(request);
+        const { rows } = await ctx.pool.query(
+          `SELECT bt.seat, bt.passenger_name AS name, bt.code, bt.boarded_at AS "boardedAt"
+           FROM bus_tickets bt JOIN orders o ON o.id = bt.order_id
+           WHERE o.id = $1 AND o.buyer_id = $2 AND o.kind = 'ticket'
+             AND o.status NOT IN ('pending_payment', 'cancelled', 'refunded')
+           ORDER BY bt.seat`,
+          [id, user.id],
+        );
+        return { items: rows };
+      });
+
       /** Annuler ses billets jusqu'à 2 h avant le départ : remboursés en entier. */
       auth.post('/v1/bus/orders/:id/cancel', async (request) => {
         const { id } = IdParam.parse(request.params);

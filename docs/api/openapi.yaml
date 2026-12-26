@@ -972,6 +972,32 @@ paths:
                   total: { $ref: '#/components/schemas/Amount' }
                   seats: { type: array, items: { type: integer } }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/bus/orders/{id}/tickets:
+    get:
+      tags: [Bus]
+      summary: Mes billets d'une commande payée (place, passager, code)
+      operationId: listMyBusTickets
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK (vide tant que la commande n'est pas payée)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [seat, name, code]
+                      properties:
+                        seat: { type: integer }
+                        name: { type: string }
+                        code: { type: string }
+                        boardedAt: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Error' }
   /v1/bus/orders/{id}/cancel:
     post:
       tags: [Bus]

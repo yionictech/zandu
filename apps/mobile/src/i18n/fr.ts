@@ -225,6 +225,79 @@ export const fr = {
     topup: 'Recharges et factures',
     artisans: 'Artisans à domicile',
     listings: 'Petites annonces',
+    bus: 'Billets de bus',
+  },
+  bus: {
+    title: 'Billets de bus',
+    intro:
+      'Pointe-Noire, Brazzaville, Dolisie et l’intérieur du pays. Payez par Mobile Money, chaque passager reçoit sa place et son code par SMS.',
+    from: 'Départ',
+    to: 'Arrivée',
+    swap: 'Inverser départ et arrivée',
+    day: 'Jour du voyage',
+    days: (offset: number, label: string) =>
+      offset === 0 ? 'Aujourd’hui' : offset === 1 ? 'Demain' : label,
+    noTrips: 'Aucun départ ce jour-là sur ce trajet. Essayez un autre jour.',
+    seatsLeft: (n: number) => (n === 0 ? 'Complet' : n === 1 ? '1 place' : `${n} places`),
+    duration: (minutes: number) => {
+      const h = Math.floor(minutes / 60);
+      const m = minutes % 60;
+      return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+    },
+    perSeat: 'par place',
+    departurePoint: 'Point de départ',
+    arrival: (time: string) => `Arrivée vers ${time}`,
+    passengers: 'Passagers',
+    passenger: (n: number) => `Passager ${n}`,
+    name: 'Nom complet (comme sur la pièce d’identité)',
+    phone: 'Téléphone (reçoit le code)',
+    add: 'Ajouter un passager',
+    remove: 'Retirer',
+    total: (n: number) => `Total pour ${n} place${n > 1 ? 's' : ''}`,
+    pay: (amount: string) => `Payer ${amount}`,
+    smsNote:
+      'Chaque passager reçoit sa place et son code par SMS. Le contrôleur saisit le code à l’embarquement.',
+    rules: 'Annulation remboursée jusqu’à 2 h avant le départ. Car annulé : remboursement complet.',
+    tickets: 'Vos billets',
+    seat: (n: number) => `Place ${n}`,
+    boarded: 'Embarqué',
+    showCode: 'Code à montrer au contrôleur',
+    cancel: 'Annuler mes billets (remboursés)',
+    headline: (status: string, from: string, to: string) =>
+      status === 'cancelled' || status === 'refunded'
+        ? `Billets ${from} → ${to} annulés`
+        : status === 'delivered' || status === 'completed'
+          ? `Voyage ${from} → ${to}`
+          : status === 'pending_payment'
+            ? `Billets ${from} → ${to} à payer`
+            : `Billets ${from} → ${to} confirmés`,
+    // Compagnie
+    companyShop: 'Compagnie de transport',
+    companyShopHint:
+      'Vous vendez des billets de bus : vos départs apparaissent dans « Billets de bus ».',
+    link: 'Mes départs et passagers',
+    linkHint: 'Publiez vos départs, embarquez vos passagers avec leur code.',
+    myTrips: 'Mes départs',
+    noMyTrips: 'Aucun départ à venir. Publiez le prochain.',
+    newTrip: 'Publier un départ',
+    sold: (sold: number, seats: number) => `${sold}/${seats} vendues`,
+    boardedCount: (n: number) => `${n} embarqué${n > 1 ? 's' : ''}`,
+    status: { scheduled: 'À venir', departed: 'Parti', cancelled: 'Annulé' },
+    time: 'Heure de départ (HH:MM)',
+    durationHours: 'Durée du trajet (heures)',
+    fare: 'Prix par place (FCFA)',
+    seats: 'Nombre de places',
+    busLabel: 'Véhicule (facultatif)',
+    busPlaceholder: 'Ex. car climatisé 70 places',
+    pointPlaceholder: 'Ex. gare routière du Grand Marché',
+    publish: 'Publier le départ',
+    board: 'Embarquer',
+    code: 'Code du billet',
+    boardedOk: (seat: number, name: string) => `Place ${seat} : ${name}, embarqué(e).`,
+    noPassengers: 'Aucun billet vendu pour ce départ.',
+    cancelTrip: 'Annuler ce départ',
+    cancelReason: 'Motif envoyé aux voyageurs',
+    cancelled: (n: number) => `Départ annulé : ${n} réservation(s) remboursée(s).`,
   },
   listings: {
     title: 'Petites annonces',

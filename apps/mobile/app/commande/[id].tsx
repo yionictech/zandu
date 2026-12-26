@@ -467,6 +467,71 @@ function BookingPanel({ order }: { order: Order }) {
   );
 }
 
+/** Billets de bus : trajet, place et code de chaque passager, annulation jusqu'à 2 h avant. */
+function TicketPanel({ order, onChange }: { order: Order; onChange: () => void }) {
+  const tk = order.ticket!;
+  const tickets = useQuery({
+    queryKey: ['bus', 'tickets', order.id, order.status],
+    queryFn: async () =>
+      unwrap(await api.GET('/v1/bus/orders/{id}/tickets', { params: { path: { id: order.id } } }))
+        .items,
+  });
+  const cancel = useMutation({
+    mutationFn: async () =>
+      unwrap(await api.POST('/v1/bus/orders/{id}/cancel', { params: { path: { id: order.id } } })),
+    onSuccess: onChange,
+  });
+  const canCancel =
+    order.status === 'preparing' && Date.parse(tk.departsAt) - Date.now() > 2 * 3_600_000;
+  return (
+    <Card highlight={order.status === 'preparing'} testID="ticket-card">
+      <Eyebrow>{formatDateTime(tk.departsAt)}</Eyebrow>
+      <Text style={styles.cardTitle}>
+        {tk.fromCity} → {tk.toCity}
+      </Text>
+      <Text style={styles.body}>
+        {tk.company}
+        {tk.busLabel ? ` · ${tk.busLabel}` : ''}
+      </Text>
+      <Text style={styles.muted}>
+        {t.bus.departurePoint} : {tk.departurePoint}
+      </Text>
+      {tickets.data?.length ? (
+        <>
+          <Eyebrow color={colors.brand}>{t.bus.showCode}</Eyebrow>
+          {tickets.data.map((x) => (
+            <View key={x.seat} style={styles.row} testID="ticket-line">
+              <View style={styles.flex}>
+                <Text style={styles.body}>{t.bus.seat(x.seat)}</Text>
+                <Text style={styles.muted}>
+                  {x.name}
+                  {x.boardedAt ? ` · ${t.bus.boarded}` : ''}
+                </Text>
+              </View>
+              <Text style={styles.token} selectable testID="ticket-code">
+                {x.code}
+              </Text>
+            </View>
+          ))}
+        </>
+      ) : null}
+      {canCancel ? (
+        <>
+          <Text style={styles.muted}>{t.bus.rules}</Text>
+          <ErrorText message={cancel.error ? errorMessage(cancel.error) : null} />
+          <Button
+            label={t.bus.cancel}
+            variant="secondary"
+            onPress={() => cancel.mutate()}
+            loading={cancel.isPending}
+            testID="ticket-cancel"
+          />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
 /** Recharge ou facture : en cours, faite (code du compteur, référence) ou remboursée. */
 function ServicePanel({ order }: { order: Order }) {
   const s = order.service!;
@@ -705,9 +770,11 @@ export default function OrderScreen() {
           : t.parcel.kind;
   const summary = isParcel
     ? kindLabel
-    : o.items.length === 1
-      ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
-      : t.common.items(count);
+    : o.kind === 'ticket' && o.ticket
+      ? `${o.ticket.fromCity} → ${o.ticket.toCity}`
+      : o.items.length === 1
+        ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
+        : t.common.items(count);
   const done = o.status === 'delivered' || o.status === 'completed';
 
   return (
@@ -744,7 +811,9 @@ export default function OrderScreen() {
                 )
               : o.kind === 'booking'
                 ? t.booking.headline(o.status, o.seller.shopName)
-                : t.orders.headline(o.status, o.seller.shopName)}
+                : o.kind === 'ticket' && o.ticket
+                  ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
+                  : t.orders.headline(o.status, o.seller.shopName)}
         </Text>
         <Text style={styles.muted}>
           {isParcel ? kindLabel : o.seller.shopName} · {formatDateTime(o.createdAt)}
@@ -753,6 +822,8 @@ export default function OrderScreen() {
 
       {o.kind === 'booking' && o.booking && o.status !== 'pending_payment' ? (
         <BookingPanel order={o} />
+      ) : o.kind === 'ticket' && o.ticket && o.status !== 'pending_payment' ? (
+        <TicketPanel order={o} onChange={refresh} />
       ) : o.kind === 'service' && o.service ? (
         <ServicePanel order={o} />
       ) : o.kind === 'errand' && o.errand && o.status !== 'pending_payment' ? (
@@ -797,15 +868,17 @@ export default function OrderScreen() {
             <ReviewForm key={item.itemId} orderId={o.id} item={item} shop={o.seller.shopName} />
           ))
         : null}
-      {done && o.kind !== 'booking' ? <RiderReviewForm orderId={o.id} /> : null}
+      {done && o.kind !== 'booking' && o.kind !== 'ticket' ? (
+        <RiderReviewForm orderId={o.id} />
+      ) : null}
 
-      {o.kind === 'service' || o.kind === 'booking' ? null : (
+      {o.kind === 'service' || o.kind === 'booking' || o.kind === 'ticket' ? null : (
         <Card>
           <Timeline history={o.history} />
         </Card>
       )}
 
-      {o.kind === 'service' || o.kind === 'booking' ? null : (
+      {o.kind === 'service' || o.kind === 'booking' || o.kind === 'ticket' ? null : (
         <Card>
           <Eyebrow>{t.orders.shippedTo}</Eyebrow>
           <Text style={styles.body}>
@@ -830,7 +903,7 @@ export default function OrderScreen() {
             <Text style={styles.value}>− {formatXaf(o.discountTotal)}</Text>
           </View>
         ) : null}
-        {o.kind === 'booking' ? null : (
+        {o.kind === 'booking' || o.kind === 'ticket' ? null : (
           <View style={styles.row}>
             <Text style={styles.muted}>{t.orders.deliveryFee}</Text>
             <Text style={styles.value}>{formatXaf(o.deliveryFee)}</Text>

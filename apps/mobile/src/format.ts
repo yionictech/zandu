@@ -17,6 +17,13 @@ const dateOnly = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
 });
 
+const timeOnly = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'Africa/Brazzaville',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+/** Heure de Brazzaville, « 06:00 ». */
+export const formatTime = (iso: string): string => timeOnly.format(new Date(iso));
 export const formatDateTime = (iso: string): string => dateTime.format(new Date(iso));
 export const formatDate = (iso: string): string => dateOnly.format(new Date(iso));
 

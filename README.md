@@ -72,8 +72,10 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
   [artisans à domicile](docs/exploitation/artisans-a-domicile.md).
 - **Petites annonces** : emplois, logements, véhicules, occasion ; messagerie sans numéro,
   signalements et modération. Guide : [petites annonces](docs/exploitation/petites-annonces.md).
-- **330 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), dix-sept parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Billets de bus** : départs des compagnies, places, code par passager, embarquement au
+  code, remboursement si annulé. Guide : [billets de bus](docs/exploitation/billets-de-bus.md).
+- **335 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), dix-huit parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -116,7 +118,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 330 tests
+pnpm test            # 335 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

@@ -543,6 +543,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/bus/orders/{id}/tickets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes billets d'une commande payée (place, passager, code) */
+    get: operations['listMyBusTickets'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/bus/orders/{id}/cancel': {
     parameters: {
       query?: never;
@@ -5534,6 +5551,37 @@ export interface operations {
         };
       };
       409: components['responses']['Error'];
+    };
+  };
+  listMyBusTickets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK (vide tant que la commande n'est pas payée) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              seat: number;
+              name: string;
+              code: string;
+              /** Format: date-time */
+              boardedAt?: string | null;
+            }[];
+          };
+        };
+      };
+      401: components['responses']['Error'];
     };
   };
   cancelBusTickets: {

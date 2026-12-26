@@ -2654,6 +2654,24 @@ export class DemoApi {
       201,
     );
     this.on(
+      'GET',
+      '/v1/bus/orders/{id}/tickets',
+      ({ user, params }): Ok<'/v1/bus/orders/{id}/tickets', 'get'> => {
+        const me = user();
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.buyerId === me.id && x.kind === 'ticket',
+        );
+        if (!o || !o.paidAt || o.status === 'cancelled' || o.status === 'refunded')
+          return { items: [] };
+        return {
+          items: busTickets()
+            .filter((x) => x.orderId === o.id)
+            .sort((a, b) => a.seat - b.seat)
+            .map((x) => ({ seat: x.seat, name: x.name, code: x.code, boardedAt: x.boardedAt })),
+        };
+      },
+    );
+    this.on(
       'POST',
       '/v1/bus/orders/{id}/cancel',
       ({ user, params }): Ok<'/v1/bus/orders/{id}/cancel', 'post'> => {

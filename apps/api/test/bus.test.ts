@@ -89,6 +89,11 @@ describe('Billets de bus', () => {
     const code1 = env.notifier.lastTo('+242061112233', 'ticket_code')!.variables.code!;
     const code2 = env.notifier.lastTo('+242052223344', 'ticket_code')!.variables.code!;
     expect(code1).toMatch(/^[A-Z0-9]{6}$/);
+    const mine = await call(env, m.buyer, {
+      method: 'GET',
+      url: `/v1/bus/orders/${order.orderId}/tickets`,
+    });
+    expect(mine.body.items.map((x: { code: string }) => x.code)).toEqual([code1, code2]);
     expect(env.notifier.lastTo(company.phone, 'ticket_sold')).toBeTruthy();
     const queue = await call(env, m.admin, { method: 'GET', url: '/v1/support/deliveries' });
     expect(queue.body.items).toHaveLength(0);

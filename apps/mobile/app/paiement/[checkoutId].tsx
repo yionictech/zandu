@@ -8,7 +8,13 @@ import { Text } from '../../src/ui/Text';
 import { api, errorCode, errorMessage, newIdempotencyKey, unwrap } from '../../src/api';
 import { SIMULATOR_ENABLED } from '../../src/config';
 import { apiUrl, fetchOnServer, recetteHeaders } from '../../src/server';
-import { displayPhone, formatXaf, isValidCongoPhone, suggestOperator } from '../../src/format';
+import {
+  displayPhone,
+  formatDateTime,
+  formatXaf,
+  isValidCongoPhone,
+  suggestOperator,
+} from '../../src/format';
 import { t } from '../../src/i18n/fr';
 import { useSession } from '../../src/session';
 import { colors, font, radius, space } from '../../src/theme';
@@ -301,6 +307,21 @@ export default function PaymentScreen() {
               </Text>
               <Text style={styles.muted} numberOfLines={1}>
                 {c.orders.map((o) => o.seller.shopName).join(', ')} · {t.common.items(articleCount)}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+        {firstOrder?.kind === 'ticket' && firstOrder.ticket ? (
+          <View style={styles.product} testID="payment-ticket">
+            <View style={styles.productIcon}>
+              <PackageIcon color={colors.brand} size={22} strokeWidth={1.8} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.productTitle} numberOfLines={1}>
+                {firstOrder.ticket.fromCity} → {firstOrder.ticket.toCity}
+              </Text>
+              <Text style={styles.muted} numberOfLines={1}>
+                {firstOrder.ticket.company} · {formatDateTime(firstOrder.ticket.departsAt)}
               </Text>
             </View>
           </View>

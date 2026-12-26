@@ -608,6 +608,9 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
     expect(call(buyer, 'GET', '/v1/orders/{id}', { params: { id: booked.orderId } })).toMatchObject(
       { kind: 'ticket', status: 'preparing', total: 24_000 },
     );
+    expect(
+      call(buyer, 'GET', '/v1/bus/orders/{id}/tickets', { params: { id: booked.orderId } }).items,
+    ).toHaveLength(2);
     const busCo = login(DEMO_ACCOUNTS.bus.phone);
     const code = lastCode('+242053001122', 'ticket_code');
     expect(
