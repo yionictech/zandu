@@ -288,7 +288,7 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
           payoutAccountName: z.string().trim().min(2).max(80).optional(),
           acceptTerms: z.literal(true).optional(),
           /** « restaurant » : plats préparés, rayon Repas, acceptation en 15 minutes. */
-          shopType: z.enum(['shop', 'restaurant']).optional(),
+          shopType: z.enum(['shop', 'restaurant', 'artisan', 'pharmacy']).optional(),
         })
         .refine((b) => Object.keys(b).length > 0, 'Aucune modification')
         .refine(

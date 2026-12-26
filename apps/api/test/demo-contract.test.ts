@@ -115,11 +115,11 @@ const delivery = {
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
     const { call, login } = demo();
-    expect(call(null, 'GET', '/v1/categories')).toHaveLength(8);
+    expect(call(null, 'GET', '/v1/categories')).toHaveLength(9);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });
-    expect(all.items).toHaveLength(16);
+    expect(all.items).toHaveLength(18);
     expect(all.items[0].coverImage).toMatch(/^data:image\/jpeg;base64,/);
     const search = call(null, 'GET', '/v1/products', { query: { q: 'ecouteurs' } });
     expect(search.items.map((p: any) => p.title)).toEqual(['Écouteurs Bluetooth sans fil']);
@@ -500,7 +500,7 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   });
 
   it('restaurants, plats à options et envoi de colis, comme le serveur', () => {
-    const { call, login, api } = demo();
+    const { call, login, api, lastCode } = demo();
     const buyer = login(DEMO_ACCOUNTS.buyer.phone);
     // 9 h à Pointe-Noire : le restaurant de démonstration est ouvert.
     const restaurants = call(null, 'GET', '/v1/restaurants', { query: { city: 'Pointe-Noire' } });
@@ -549,6 +549,51 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       referredBy: true,
       canEnterCode: false,
     });
+
+    // Artisans : demande de devis, devis, paiement, travail terminé avec le code du client.
+    const artisans = call(null, 'GET', '/v1/artisans', { query: { city: 'Pointe-Noire' } });
+    expect(artisans.items[0].shopName).toBe('Malonga Services');
+    const prestation = call(null, 'GET', '/v1/products', {
+      query: { sellerId: artisans.items[0].id, limit: '50' },
+    }).items[0];
+    expect(
+      call(null, 'GET', '/v1/products/{id}', { params: { id: prestation.id } }).isService,
+    ).toBe(true);
+    const asked = call(buyer, 'POST', '/v1/bookings', {
+      body: {
+        productId: prestation.id,
+        description: 'Fuite sous l’évier',
+        zoneId: TIE_TIE,
+        landmark: 'École Saint-Pierre',
+        wantedAt: new Date(Date.parse('2026-10-30T09:00:00Z')).toISOString(),
+      },
+      expect: 201,
+    });
+    const pro = login('+242061000005');
+    call(pro, 'GET', '/v1/seller/bookings');
+    call(pro, 'POST', '/v1/seller/bookings/{id}/quote', {
+      params: { id: asked.id },
+      body: { amount: 15_000, slotAt: '2026-10-30T10:00:00Z' },
+    });
+    const accepted = call(buyer, 'POST', '/v1/bookings/{id}/accept', {
+      params: { id: asked.id },
+      expect: 201,
+    });
+    const bookingPay = call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: accepted.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    call(null, 'POST', '/dev/simulator/collections/{id}/{outcome}', {
+      params: { id: bookingPay.id, outcome: 'approve' },
+    });
+    const bookingCode = lastCode('+242066123498', 'booking_code');
+    expect(
+      call(pro, 'POST', '/v1/seller/orders/{id}/job-done', {
+        params: { id: accepted.orderId },
+        body: { code: bookingCode },
+      }).status,
+    ).toBe('delivered');
 
     // Recharges et factures : catalogue, facture d'eau, électricité prépayée avec code.
     const catalog = call(null, 'GET', '/v1/services/catalog');

@@ -403,6 +403,7 @@ export class DemoApi {
       parcel: o.parcel ?? null,
       trip: o.trip ?? null,
       service: o.service ?? null,
+      booking: o.booking ?? null,
       errand: o.errand
         ? {
             lines: o.errand.lines,
@@ -683,6 +684,31 @@ export class DemoApi {
         this.runService(o);
         continue;
       }
+      if (o.kind === 'booking') {
+        // Artisan : devis accepté, rendez-vous confirmé ; code de fin de travail par SMS.
+        o.sellerAcceptDeadline = null;
+        this.moveTo(o, 'preparing', 'booking_confirmed');
+        o.handoverCode = this.digits(6);
+        this.sms(o.shippingAddress.phone, 'booking_code', {
+          code: o.handoverCode,
+          ref: o.publicRef,
+        });
+        this.notify(
+          o.buyerId,
+          'booking_code',
+          'Code de fin de travail',
+          `Code de fin de travail ${o.publicRef} : ${o.handoverCode}. Donnez-le à l’artisan quand le travail est fini.`,
+          `/commande/${o.id}`,
+        );
+        this.notify(
+          this.shop(o.sellerId).userId,
+          'booking_confirmed',
+          'Rendez-vous confirmé',
+          `Rendez-vous ${o.publicRef} payé : le travail fini, saisissez le code du client.`,
+          `/vendeur/commande/${o.id}`,
+        );
+        continue;
+      }
       if (o.kind === 'parcel' || o.kind === 'ride' || o.kind === 'errand') {
         this.parcelPaid(o);
         continue;
@@ -901,7 +927,7 @@ export class DemoApi {
     o.completedAt = this.iso();
     this.moveTo(o, 'completed', event);
     this.rewardOrder(o);
-    if (o.kind && o.kind !== 'shop') return; // pas de vendeur : livreur et Zandu
+    if (o.kind && o.kind !== 'shop' && o.kind !== 'booking') return; // pas de vendeur
     const amount = this.sellerNet(o);
     this.state.payouts.unshift({
       id: this.deps.newId(),
@@ -1106,6 +1132,7 @@ export class DemoApi {
         description: p.description,
         options: p.options ?? null,
         isDish: this.shop(p.sellerId).shopType === 'restaurant',
+        isService: this.shop(p.sellerId).shopType === 'artisan',
         media: p.photos.map((ph) => ({ url: photoUrl(ph.url), width: 600, height: 600 })),
         shareImage: null,
         reviews: {
@@ -1862,6 +1889,271 @@ export class DemoApi {
         return { id: o.id, status: o.status };
       });
     }
+
+    // Artisans à domicile -------------------------------------------------------
+    const bookingView = (b: NonNullable<DemoState['bookings']>[number], forSeller: boolean) => {
+      const p = this.product(b.productId);
+      const zone = this.zone(b.zoneId);
+      const client = this.userById(b.buyerId);
+      return {
+        id: b.id,
+        status: b.status,
+        description: b.description,
+        wantedAt: b.wantedAt,
+        createdAt: b.createdAt,
+        quoteAmount: b.quoteAmount,
+        quoteNote: b.quoteNote,
+        slotAt: b.slotAt,
+        quotedAt: b.quotedAt,
+        declineReason: b.declineReason,
+        orderId: b.orderId,
+        product: { id: p.id, title: p.title, price: p.price },
+        artisan: { id: p.sellerId, shopName: this.shop(p.sellerId).shopName },
+        zone: zone.name,
+        city: zone.city,
+        landmark: b.landmark,
+        clientName: forSeller ? (client?.fullName?.split(' ')[0] ?? 'Client') : null,
+        orderStatus: this.state.orders.find((o) => o.id === b.orderId)?.status ?? null,
+      };
+    };
+    this.on('GET', '/v1/artisans', ({ query }): Ok<'/v1/artisans', 'get'> => {
+      const city = query.get('city');
+      return {
+        items: this.state.shops
+          .filter((s) => s.shopType === 'artisan' && s.isOpen && (!city || s.city === city))
+          .map((s) => {
+            const prestations = this.state.products.filter(
+              (p) => p.sellerId === s.id && p.status === 'published',
+            );
+            const rating = this.shopRating(s.id);
+            return {
+              id: s.id,
+              shopName: s.shopName,
+              slug: s.slug,
+              city: s.city,
+              zone: this.zone(s.pickupZoneId).name,
+              verified: s.verificationStatus === 'verified',
+              ratingAvg: rating.avg,
+              ratingCount: rating.count,
+              openingHours: s.openingHours,
+              prestations: prestations.map((p) => p.title),
+              coverImage: prestations[0]?.photos[0] ? photoUrl(prestations[0].photos[0].url) : null,
+            };
+          })
+          .filter((a) => a.prestations.length > 0),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/bookings',
+      ({ user, body }): Ok<'/v1/bookings', 'post', 201> => {
+        const me = user();
+        const p = this.product(String(body.productId));
+        if (this.shop(p.sellerId).shopType !== 'artisan' || p.status !== 'published')
+          throw conflict('product_unavailable', 'Prestation indisponible');
+        const wantedAt = String(body.wantedAt);
+        if (Date.parse(wantedAt) < this.now().getTime() - 3_600_000)
+          throw new DemoError(422, 'date_in_past', 'Choisissez une date à venir');
+        const b = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          sellerId: p.sellerId,
+          productId: p.id,
+          description: String(body.description),
+          zoneId: String(body.zoneId),
+          landmark: String(body.landmark),
+          wantedAt,
+          status: 'requested' as const,
+          quoteAmount: null,
+          quoteNote: null,
+          slotAt: null,
+          quotedAt: null,
+          declineReason: null,
+          orderId: null,
+          createdAt: this.iso(),
+        };
+        (this.state.bookings ??= []).unshift(b);
+        this.notify(
+          this.shop(p.sellerId).userId,
+          'booking_requested',
+          'Demande de devis',
+          `Nouvelle demande de devis pour « ${p.title} ».`,
+          '/vendeur/devis',
+        );
+        return bookingView(b, false);
+      },
+      201,
+    );
+    this.on('GET', '/v1/bookings', ({ user }): Ok<'/v1/bookings', 'get'> => {
+      const me = user();
+      return {
+        items: (this.state.bookings ?? [])
+          .filter((b) => b.buyerId === me.id)
+          .map((b) => bookingView(b, false)),
+      };
+    });
+    const myBooking = (ctx: Ctx) => {
+      const b = (this.state.bookings ?? []).find(
+        (x) => x.id === ctx.params.id && x.buyerId === ctx.user().id,
+      );
+      if (!b) throw notFound('Demande');
+      return b;
+    };
+    this.on('POST', '/v1/bookings/{id}/cancel', (ctx): Ok<'/v1/bookings/{id}/cancel', 'post'> => {
+      const b = myBooking(ctx);
+      if (b.status !== 'requested' && b.status !== 'quoted')
+        throw conflict('not_cancellable', 'Demande déjà traitée');
+      b.status = 'cancelled';
+      return { id: b.id, status: 'cancelled' };
+    });
+    this.on(
+      'POST',
+      '/v1/bookings/{id}/accept',
+      (ctx): Ok<'/v1/bookings/{id}/accept', 'post', 201> => {
+        const b = myBooking(ctx);
+        if (b.status !== 'quoted' || !b.quoteAmount)
+          throw conflict('no_quote', "L'artisan n'a pas encore envoyé de devis");
+        const me = ctx.user();
+        const p = this.product(b.productId);
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: b.sellerId,
+          status: 'pending_payment',
+          items: [
+            {
+              itemId: this.deps.newId(),
+              productId: p.id,
+              title: p.title,
+              categoryId: p.categoryId,
+              unitPrice: b.quoteAmount,
+              quantity: 1,
+              commission: lineCommission(b.quoteAmount, commissionRateBps(p.categoryId)),
+              reviewed: false,
+            },
+          ],
+          deliveryFee: 0,
+          courierShare: 0,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: b.zoneId,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: me.fullName ?? 'Client Zandu',
+            phone: me.phone,
+            landmark: b.landmark,
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'booking_accepted', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'booking',
+          booking: { requestId: b.id, slotAt: b.slotAt!, description: b.description },
+        };
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        b.status = 'accepted';
+        b.orderId = order.id;
+        return { checkoutId: checkout.id, orderId: order.id, total: b.quoteAmount };
+      },
+      201,
+    );
+    const sellerBooking = (ctx: Ctx) => {
+      const shop = this.shopOf(ctx.user());
+      const b = (this.state.bookings ?? []).find(
+        (x) => x.id === ctx.params.id && x.sellerId === shop.id,
+      );
+      if (!b) throw notFound('Demande');
+      return b;
+    };
+    this.on('GET', '/v1/seller/bookings', ({ user }): Ok<'/v1/seller/bookings', 'get'> => {
+      const shop = this.shopOf(user());
+      return {
+        items: (this.state.bookings ?? [])
+          .filter((b) => b.sellerId === shop.id)
+          .map((b) => bookingView(b, true)),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/seller/bookings/{id}/quote',
+      (ctx): Ok<'/v1/seller/bookings/{id}/quote', 'post'> => {
+        const b = sellerBooking(ctx);
+        if (b.status !== 'requested' && b.status !== 'quoted')
+          throw conflict('not_quotable', 'Demande déjà traitée');
+        b.status = 'quoted';
+        b.quoteAmount = Number(ctx.body.amount);
+        b.slotAt = String(ctx.body.slotAt);
+        b.quoteNote = (ctx.body.note as string) || null;
+        b.quotedAt = this.iso();
+        this.notify(
+          b.buyerId,
+          'booking_quoted',
+          'Devis reçu',
+          `Devis reçu : ${b.quoteAmount} FCFA. Acceptez et payez dans l’application.`,
+          '/devis',
+        );
+        return bookingView(b, true);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/bookings/{id}/decline',
+      (ctx): Ok<'/v1/seller/bookings/{id}/decline', 'post'> => {
+        const b = sellerBooking(ctx);
+        if (b.status !== 'requested' && b.status !== 'quoted')
+          throw conflict('not_declinable', 'Demande déjà traitée');
+        b.status = 'declined';
+        b.declineReason = String(ctx.body.reason ?? '');
+        return { id: b.id, status: 'declined' };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/orders/{id}/job-done',
+      (ctx): Ok<'/v1/seller/orders/{id}/job-done', 'post'> => {
+        const shop = this.shopOf(ctx.user());
+        const o = this.state.orders.find(
+          (x) => x.id === ctx.params.id && x.sellerId === shop.id && x.kind === 'booking',
+        );
+        if (!o) throw notFound('Commande');
+        if (o.status !== 'preparing')
+          throw conflict('invalid_transition', 'Rendez-vous pas en cours');
+        if (ctx.body.code !== o.handoverCode)
+          throw new DemoError(422, 'invalid_handover_code', 'Code du client incorrect');
+        o.deliveredAt = this.iso();
+        o.disputeWindowEndsAt = this.iso(48 * 3_600_000);
+        this.moveTo(o, 'delivered', 'job_done');
+        this.notify(
+          o.buyerId,
+          'booking_done',
+          'Travail terminé',
+          `Travail ${o.publicRef} terminé. Confirmez ou signalez un problème sous 48 h.`,
+          `/commande/${o.id}`,
+        );
+        return { id: o.id, status: o.status };
+      },
+    );
 
     // Recharges et factures -----------------------------------------------------
     const serviceError = <T>(run: () => T): T => {

@@ -462,9 +462,12 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/ProductCard'
                   - type: object
-                    required: [description, media, shareImage, reviews, options, isDish]
+                    required: [description, media, shareImage, reviews, options, isDish, isService]
                     properties:
                       isDish: { type: boolean, description: Plat d'un restaurant }
+                      isService:
+                        type: boolean
+                        description: Prestation d'un artisan, sur devis (pas d'achat direct)
                       options:
                         oneOf:
                           - type: 'null'
@@ -868,6 +871,228 @@ paths:
                         coverImage: { type: [string, 'null'], format: uri }
                         openNow: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
+
+  /v1/artisans:
+    get:
+      tags: [Catalogue]
+      summary: Artisans à domicile de la ville
+      operationId: listArtisans
+      security: []
+      parameters:
+        - { name: city, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          id,
+                          shopName,
+                          slug,
+                          city,
+                          zone,
+                          verified,
+                          ratingAvg,
+                          ratingCount,
+                          openingHours,
+                          prestations,
+                          coverImage,
+                        ]
+                      properties:
+                        id: { type: string, format: uuid }
+                        shopName: { type: string }
+                        slug: { type: string }
+                        city: { type: string }
+                        zone: { type: string }
+                        verified: { type: boolean }
+                        ratingAvg: { type: [number, 'null'] }
+                        ratingCount: { type: integer }
+                        openingHours: { type: [string, 'null'] }
+                        prestations: { type: array, items: { type: string } }
+                        coverImage: { type: [string, 'null'], format: uri }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /v1/bookings:
+    get:
+      tags: [Commandes]
+      summary: Mes demandes de devis aux artisans
+      operationId: myBookings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/BookingRequest' } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Commandes]
+      summary: Demander un devis à un artisan
+      operationId: requestBooking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, description, zoneId, landmark, wantedAt]
+              properties:
+                productId: { type: string, format: uuid }
+                description: { type: string, minLength: 5, maxLength: 1000 }
+                zoneId: { type: string, format: uuid }
+                landmark: { type: string, minLength: 5, maxLength: 300 }
+                location: { $ref: '#/components/schemas/GeoPoint' }
+                wantedAt: { type: string, format: date-time }
+                phone: { type: string }
+      responses:
+        '201':
+          description: Demande envoyée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingRequest' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /v1/bookings/{id}/accept:
+    post:
+      tags: [Commandes]
+      summary: Accepter le devis et payer
+      operationId: acceptBooking
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '201':
+          description: Commande créée, à payer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { $ref: '#/components/schemas/Amount' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/bookings/{id}/cancel:
+    post:
+      tags: [Commandes]
+      summary: Annuler une demande de devis
+      operationId: cancelBooking
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Annulée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, const: cancelled }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/seller/bookings:
+    get:
+      tags: [Vendeur]
+      summary: Demandes de devis reçues (artisan)
+      operationId: sellerBookings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/BookingRequest' } }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /v1/seller/bookings/{id}/quote:
+    post:
+      tags: [Vendeur]
+      summary: Envoyer un devis (prix et créneau)
+      operationId: quoteBooking
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, slotAt]
+              properties:
+                amount: { type: integer, minimum: 1 }
+                slotAt: { type: string, format: date-time }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Devis envoyé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingRequest' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/seller/bookings/{id}/decline:
+    post:
+      tags: [Vendeur]
+      summary: Refuser une demande de devis
+      operationId: declineBooking
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200':
+          description: Refusée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, const: declined }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/seller/orders/{id}/job-done:
+    post:
+      tags: [Vendeur]
+      summary: Travail terminé (code du client)
+      operationId: sellerJobDone
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^\d{6}$' }
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '422': { $ref: '#/components/responses/Error' }
+        '423': { $ref: '#/components/responses/Error' }
 
   /v1/services/catalog:
     get:
@@ -6089,7 +6314,7 @@ components:
         publicRef: { type: string }
         deliveryMode: { type: string, enum: [home, pickup_point] }
         recipient: { $ref: '#/components/schemas/ShippingAddress' }
-        kind: { type: string, enum: [shop, parcel, ride, errand, service] }
+        kind: { type: string, enum: [shop, parcel, ride, errand, service, booking] }
         errand:
           description: Courses au marché (liste complète pour le livreur)
           oneOf:
@@ -6313,6 +6538,7 @@ components:
           trip,
           errand,
           service,
+          booking,
         ]
       properties:
         id: { type: string, format: uuid }
@@ -6373,10 +6599,21 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride, errand, service]
+          enum: [shop, parcel, ride, errand, service, booking]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
-            course de moto-taxi ; errand = courses au marché ; service = recharge ou facture
+            course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ;
+            booking = prestation d'un artisan à domicile
+        booking:
+          description: Artisan à domicile — créneau et description du travail
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [requestId, slotAt, description]
+              properties:
+                requestId: { type: string, format: uuid }
+                slotAt: { type: string, format: date-time }
+                description: { type: string }
         service:
           description: Recharge ou facture — demande et réponse du fournisseur
           oneOf:
@@ -6402,6 +6639,59 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/ParcelContent'
+    BookingRequest:
+      type: object
+      required:
+        [
+          id,
+          status,
+          description,
+          wantedAt,
+          createdAt,
+          quoteAmount,
+          quoteNote,
+          slotAt,
+          quotedAt,
+          declineReason,
+          orderId,
+          product,
+          artisan,
+          zone,
+          city,
+          landmark,
+          clientName,
+          orderStatus,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [requested, quoted, declined, accepted, cancelled] }
+        description: { type: string }
+        wantedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        quoteAmount: { type: [integer, 'null'] }
+        quoteNote: { type: [string, 'null'] }
+        slotAt: { type: [string, 'null'], format: date-time }
+        quotedAt: { type: [string, 'null'], format: date-time }
+        declineReason: { type: [string, 'null'] }
+        orderId: { type: [string, 'null'], format: uuid }
+        product:
+          type: object
+          required: [id, title, price]
+          properties:
+            id: { type: string, format: uuid }
+            title: { type: string }
+            price: { type: integer }
+        artisan:
+          type: object
+          required: [id, shopName]
+          properties:
+            id: { type: string, format: uuid }
+            shopName: { type: string }
+        zone: { type: string }
+        city: { type: string }
+        landmark: { type: [string, 'null'] }
+        clientName: { type: [string, 'null'], description: Prénom du client (vue artisan) }
+        orderStatus: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/OrderStatus' }] }
     ServiceView:
       type: object
       required:
@@ -6445,8 +6735,10 @@ components:
         location: { $ref: '#/components/schemas/GeoPoint' }
     ShopType:
       type: string
-      enum: [shop, restaurant]
-      description: restaurant = plats préparés (rayon Repas, acceptation en 15 minutes)
+      enum: [shop, restaurant, artisan, pharmacy]
+      description: >-
+        restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
+        prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde)
     DishOptions:
       description: Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions
       type: array

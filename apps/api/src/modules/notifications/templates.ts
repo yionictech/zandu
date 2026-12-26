@@ -51,6 +51,20 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : +${v.points} points fidélité pour votre commande. 1 point = 1 FCFA de réduction.`,
   loyalty_referral_bonus: (v) =>
     `Zandu : +${v.points} points de parrainage ! Merci de faire connaître Zandu.`,
+  booking_requested: (v) =>
+    `Zandu : nouvelle demande de devis pour « ${v.title} ». Répondez dans l'application.`,
+  booking_quoted: (v) =>
+    `Zandu : devis reçu pour « ${v.title} » : ${v.amount}, le ${v.slot}. Acceptez et payez dans l'application.`,
+  booking_declined: (v) =>
+    `Zandu : l'artisan ne peut pas prendre « ${v.title} ». Essayez un autre artisan dans l'application.`,
+  booking_paid: (v) =>
+    `Zandu : rendez-vous ${v.ref} payé (${v.amount}). L'argent reste bloqué jusqu'à la fin du travail.`,
+  booking_confirmed: (v) =>
+    `Zandu : rendez-vous ${v.ref} confirmé et payé (${v.amount}). Le travail fini, saisissez le code du client.`,
+  booking_code: (v) =>
+    `Zandu : code de fin de travail ${v.ref} : ${v.code}. Donnez-le à l'artisan seulement quand le travail est fini.`,
+  booking_done: (v) =>
+    `Zandu : travail ${v.ref} terminé. Un problème ? Signalez-le dans l'application avant ${v.deadline}.`,
   service_done: (v) =>
     `Zandu : ${v.label} réglé (${v.ref}).${v.token ? ` Code à taper sur le compteur : ${v.token}` : ''}`,
   service_failed: (v) =>
@@ -115,6 +129,12 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   ride_paid: { title: 'Course payée', fallback: false },
   errand_paid: { title: 'Courses payées', fallback: false },
   service_done: { title: 'Recharge faite', fallback: false },
+  booking_requested: { title: 'Demande de devis', fallback: true },
+  booking_quoted: { title: 'Devis reçu', fallback: true },
+  booking_declined: { title: 'Demande refusée', fallback: false },
+  booking_paid: { title: 'Rendez-vous payé', fallback: false },
+  booking_confirmed: { title: 'Rendez-vous confirmé', fallback: true },
+  booking_done: { title: 'Travail terminé', fallback: false },
   service_failed: { title: 'Recharge remboursée', fallback: true },
   errand_rider_assigned: { title: 'Le livreur part au marché', fallback: false },
   errand_purchased: { title: 'Courses achetées', fallback: true },

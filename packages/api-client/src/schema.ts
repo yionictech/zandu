@@ -475,6 +475,143 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/artisans': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Artisans à domicile de la ville */
+    get: operations['listArtisans'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bookings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes demandes de devis aux artisans */
+    get: operations['myBookings'];
+    put?: never;
+    /** Demander un devis à un artisan */
+    post: operations['requestBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bookings/{id}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accepter le devis et payer */
+    post: operations['acceptBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bookings/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Annuler une demande de devis */
+    post: operations['cancelBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/bookings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Demandes de devis reçues (artisan) */
+    get: operations['sellerBookings'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/bookings/{id}/quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Envoyer un devis (prix et créneau) */
+    post: operations['quoteBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/bookings/{id}/decline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Refuser une demande de devis */
+    post: operations['declineBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/orders/{id}/job-done': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Travail terminé (code du client) */
+    post: operations['sellerJobDone'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/services/catalog': {
     parameters: {
       query?: never;
@@ -3493,7 +3630,7 @@ export interface components {
       deliveryMode: 'home' | 'pickup_point';
       recipient: components['schemas']['ShippingAddress'];
       /** @enum {string} */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -3692,10 +3829,18 @@ export interface components {
       /** @description Points fidélité utilisés pour cette commande (payés par Zandu) */
       pointsUsed: number;
       /**
-       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture
+       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile
        * @enum {string}
        */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
+      /** @description Artisan à domicile — créneau et description du travail */
+      booking: null | {
+        /** Format: uuid */
+        requestId: string;
+        /** Format: date-time */
+        slotAt: string;
+        description: string;
+      };
       /** @description Recharge ou facture — demande et réponse du fournisseur */
       service: null | components['schemas']['ServiceView'];
       /** @description Courses au marché — liste, budget, montant du ticket */
@@ -3706,6 +3851,43 @@ export interface components {
       pickupAddress: null | components['schemas']['ParcelPickup'];
       /** @description Envoi de colis — taille et contenu (null pour un achat) */
       parcel: null | components['schemas']['ParcelContent'];
+    };
+    BookingRequest: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      status: 'requested' | 'quoted' | 'declined' | 'accepted' | 'cancelled';
+      description: string;
+      /** Format: date-time */
+      wantedAt: string;
+      /** Format: date-time */
+      createdAt: string;
+      quoteAmount: number | null;
+      quoteNote: string | null;
+      /** Format: date-time */
+      slotAt: string | null;
+      /** Format: date-time */
+      quotedAt: string | null;
+      declineReason: string | null;
+      /** Format: uuid */
+      orderId: string | null;
+      product: {
+        /** Format: uuid */
+        id: string;
+        title: string;
+        price: number;
+      };
+      artisan: {
+        /** Format: uuid */
+        id: string;
+        shopName: string;
+      };
+      zone: string;
+      city: string;
+      landmark: string | null;
+      /** @description Prénom du client (vue artisan) */
+      clientName: string | null;
+      orderStatus: null | components['schemas']['OrderStatus'];
     };
     ServiceView: {
       /** @enum {string} */
@@ -3745,10 +3927,10 @@ export interface components {
       location: components['schemas']['GeoPoint'];
     };
     /**
-     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes)
+     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde)
      * @enum {string}
      */
-    ShopType: 'shop' | 'restaurant';
+    ShopType: 'shop' | 'restaurant' | 'artisan' | 'pharmacy';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -4407,6 +4589,8 @@ export interface operations {
           'application/json': components['schemas']['ProductCard'] & {
             /** @description Plat d'un restaurant */
             isDish: boolean;
+            /** @description Prestation d'un artisan, sur devis (pas d'achat direct) */
+            isService: boolean;
             options: null | components['schemas']['DishOptions'];
             description: string;
             /** @description Photos dans l'ordre d'affichage, en grande image (800 px au plus, WebP) ; l'original tant que le worker ne les a pas déclinées. */
@@ -4822,6 +5006,273 @@ export interface operations {
         };
       };
       400: components['responses']['Error'];
+    };
+  };
+  listArtisans: {
+    parameters: {
+      query?: {
+        city?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              /** Format: uuid */
+              id: string;
+              shopName: string;
+              slug: string;
+              city: string;
+              zone: string;
+              verified: boolean;
+              ratingAvg: number | null;
+              ratingCount: number;
+              openingHours: string | null;
+              prestations: string[];
+              /** Format: uri */
+              coverImage: string | null;
+            }[];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  myBookings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['BookingRequest'][];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  requestBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          productId: string;
+          description: string;
+          /** Format: uuid */
+          zoneId: string;
+          landmark: string;
+          location?: components['schemas']['GeoPoint'];
+          /** Format: date-time */
+          wantedAt: string;
+          phone?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Demande envoyée */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BookingRequest'];
+        };
+      };
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  acceptBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Commande créée, à payer */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: components['schemas']['Amount'];
+          };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  cancelBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Annulée */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            status: 'cancelled';
+          };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  sellerBookings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['BookingRequest'][];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  quoteBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          amount: number;
+          /** Format: date-time */
+          slotAt: string;
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Devis envoyé */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BookingRequest'];
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  declineBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Refusée */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            status: 'declined';
+          };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  sellerJobDone: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          code: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      422: components['responses']['Error'];
+      423: components['responses']['Error'];
     };
   };
   servicesCatalog: {

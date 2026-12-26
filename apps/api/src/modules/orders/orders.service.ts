@@ -47,7 +47,7 @@ export interface OrderRow {
   cancel_reason: string | null;
   version: number;
   created_at: Date;
-  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
   pickup_zone_id: string | null;
   pickup_address: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -55,6 +55,7 @@ export interface OrderRow {
   trip: { distanceMeters: number; etaMinutes: number } | null;
   errand: ErrandData | null;
   service: import('../services/services.routes.js').ServiceData | null;
+  booking: { requestId: string; slotAt: string; description: string } | null;
 }
 
 /** Course au marché : liste, budget, montant dépensé, ticket (clé privée), marché. */
@@ -248,7 +249,7 @@ async function runEffects(
         // F8 : reversement automatique après réception, dans la limite de la politique vendeur.
         // En « retrait à la demande » (Paramètres), l'argent reste disponible pour le vendeur.
         if (
-          order.kind === 'shop' &&
+          (order.kind === 'shop' || order.kind === 'booking') &&
           release.sellerNet > 0 &&
           (await payoutSettings(tx)).mode === 'automatic'
         ) {
@@ -324,7 +325,7 @@ export interface OrderView {
   discountTotal: number;
   couponCode: string | null;
   /** « shop » : achat dans une boutique ; « parcel » : envoi de colis entre particuliers. */
-  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
   /** Envoi de colis : où le livreur enlève le colis, et ce qu'il contient. */
   pickupAddress: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -342,6 +343,8 @@ export interface OrderView {
     hasReceipt: boolean;
     purchasedAt: string | null;
   } | null;
+  /** Artisan à domicile : créneau et description du travail. */
+  booking: { requestId: string; slotAt: string; description: string } | null;
   /** Recharge ou facture : demande et réponse du fournisseur (code du compteur, référence). */
   service: {
     type: 'airtime' | 'data' | 'bill';
@@ -433,6 +436,7 @@ function toOrderView(r: OrderViewRow): OrderView {
           purchasedAt: r.errand.purchasedAt,
         }
       : null,
+    booking: r.booking ?? null,
     service: r.service
       ? {
           type: r.service.type,

@@ -46,7 +46,7 @@ interface OrderInfo {
   buyer_phone: string;
   seller_user_id: string;
   seller_phone: string;
-  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
   recipient_phone: string;
   sender_name: string | null;
 }
@@ -124,6 +124,40 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
       template,
       variables,
     });
+    if (o.kind === 'booking') {
+      // Artisan à domicile : rendez-vous confirmé ; code à donner à l'artisan, travail fini.
+      switch (event.topic) {
+        case 'order.paid':
+          return [
+            toBuyer(o, 'booking_paid', { ref, amount: formatXaf(o.total) }),
+            toSeller(o, 'booking_confirmed', { ref, amount: formatXaf(o.items_subtotal) }),
+          ];
+        case 'order.handover_code':
+          return [toBuyer(o, 'booking_code', { ref, code: String(event.payload.code) }, 'sms')];
+        case 'order.delivered':
+          return [
+            toBuyer(o, 'booking_done', { ref, deadline: formatDate(o.dispute_window_ends_at) }),
+          ];
+        case 'order.completed':
+          return [
+            toSeller(o, 'seller_order_completed', {
+              ref,
+              amount: formatXaf(Number(event.payload.sellerNet ?? 0)),
+            }),
+          ];
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [
+            toBuyer(o, 'order_cancelled', { ref, refund }),
+            toSeller(o, 'order_cancelled', { ref, refund: '' }),
+          ];
+        }
+        case 'order.disputed':
+          return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
+        default:
+          return [];
+      }
+    }
     if (o.kind === 'service') {
       // Recharge ou facture : le résultat (et le code du compteur) arrive par SMS.
       switch (event.topic) {
@@ -364,6 +398,53 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
   }
 
   switch (event.topic) {
+    case 'booking.requested':
+    case 'booking.quoted':
+    case 'booking.declined': {
+      const { rows } = await db.query<{
+        buyer_id: string;
+        buyer_phone: string;
+        seller_user_id: string;
+        seller_phone: string;
+        title: string;
+        amount: number | null;
+        slot_at: Date | null;
+      }>(
+        `SELECT b.buyer_id, bu.phone AS buyer_phone, s.user_id AS seller_user_id,
+                su.phone AS seller_phone, p.title, b.quote_amount::int AS amount, b.slot_at
+         FROM booking_requests b JOIN users bu ON bu.id = b.buyer_id
+         JOIN seller_profiles s ON s.id = b.seller_id JOIN users su ON su.id = s.user_id
+         JOIN products p ON p.id = b.product_id WHERE b.id = $1`,
+        [event.aggregate_id],
+      );
+      const b = rows[0];
+      if (!b) return [];
+      if (event.topic === 'booking.requested')
+        return [
+          {
+            userId: b.seller_user_id,
+            recipient: b.seller_phone,
+            channel: 'whatsapp',
+            template: 'booking_requested',
+            variables: { title: b.title },
+            url: '/vendeur/devis',
+          },
+        ];
+      return [
+        {
+          userId: b.buyer_id,
+          recipient: b.buyer_phone,
+          channel: 'whatsapp',
+          template: event.topic === 'booking.quoted' ? 'booking_quoted' : 'booking_declined',
+          variables: {
+            title: b.title,
+            amount: b.amount ? formatXaf(b.amount) : '',
+            slot: formatDate(b.slot_at),
+          },
+          url: '/devis',
+        },
+      ];
+    }
     case 'loyalty.earned':
     case 'loyalty.referral_bonus': {
       // Points gagnés : une simple nouvelle sur le téléphone (et dans le centre de notifications).

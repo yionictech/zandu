@@ -58,7 +58,8 @@ export function supportRoutes(ctx: AppContext): FastifyPluginAsync {
            (SELECT count(*)::int FROM seller_profiles WHERE verification_status = 'pending_review') AS "kycPending",
            (SELECT count(*)::int FROM products WHERE status = 'pending_review') AS "productsPending",
            (SELECT count(*)::int FROM deliveries d JOIN orders o ON o.id = d.order_id
-             WHERE d.status = 'awaiting_assignment' AND o.status IN ('preparing', 'ready_for_pickup')) AS "deliveriesToAssign",
+             WHERE d.status = 'awaiting_assignment' AND o.status IN ('preparing', 'ready_for_pickup')
+               AND o.kind <> 'booking') AS "deliveriesToAssign",
            (SELECT count(*)::int FROM disputes WHERE status = 'open') AS "disputesOpen",
            (SELECT count(*)::int FROM disputes WHERE status = 'open' AND sla_due_at < $1) AS "disputesOverdue",
            (SELECT count(*)::int FROM (${ALERTS_SQL}) a) AS "alerts",
@@ -105,6 +106,7 @@ export function supportRoutes(ctx: AppContext): FastifyPluginAsync {
          JOIN delivery_zones dz ON dz.id = o.delivery_zone_id
          LEFT JOIN pickup_points pp ON pp.id = o.pickup_point_id
          WHERE d.status = 'awaiting_assignment' AND o.status IN ('preparing', 'ready_for_pickup')
+           AND o.kind <> 'booking'
          ORDER BY o.status = 'ready_for_pickup' DESC, o.paid_at
          LIMIT 200`,
       );

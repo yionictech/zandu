@@ -277,7 +277,10 @@ export async function applyCollectionSignal(
     for (const order of orders) {
       await applyOrderEvent(ctx, tx, order.id, { type: 'payment_succeeded' }, SYSTEM);
       // Envoi de colis, course : pas de vendeur à attendre, prêt pour le livreur.
-      if (order.kind !== 'shop' && order.kind !== 'service')
+      if (order.kind === 'booking')
+        // Artisan : le devis est accepté, le rendez-vous est confirmé.
+        await applyOrderEvent(ctx, tx, order.id, { type: 'booking_confirmed' }, SYSTEM);
+      else if (order.kind !== 'shop' && order.kind !== 'service')
         await applyOrderEvent(ctx, tx, order.id, { type: 'parcel_confirmed' }, SYSTEM);
     }
     return;

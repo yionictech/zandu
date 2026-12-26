@@ -48,6 +48,8 @@ export type OrderEvent =
   | { type: 'parcel_confirmed' }
   | { type: 'sender_cancelled' }
   | { type: 'service_delivered' }
+  | { type: 'booking_confirmed' }
+  | { type: 'job_done' }
   | { type: 'service_failed'; reason: string }
   | { type: 'support_cancelled'; reason: string }
   | { type: 'rider_picked_up' }
@@ -146,6 +148,10 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderEventType, TransitionDef>> 
   sender_cancelled: { from: ['ready_for_pickup'], to: ['cancelled'], actors: ['buyer'] },
   // Recharge ou facture : exécutée par le fournisseur juste après le paiement, ou remboursée.
   service_delivered: { from: ['paid'], to: ['completed'], actors: ['system'] },
+  // Artisan : rendez-vous confirmé au paiement (devis déjà accepté), puis travail terminé
+  // quand l'artisan saisit le code du client.
+  booking_confirmed: { from: ['paid'], to: ['preparing'], actors: ['system'] },
+  job_done: { from: ['preparing'], to: ['delivered'], actors: ['seller'] },
   service_failed: { from: ['paid'], to: ['cancelled'], actors: ['system'] },
   support_cancelled: {
     from: ['paid', 'preparing', 'ready_for_pickup'],
@@ -258,6 +264,15 @@ export function transitionOrder(
 
     case 'sender_cancelled':
       cancel('sender_cancelled');
+      break;
+
+    case 'booking_confirmed':
+      patch.sellerAcceptDeadline = null;
+      break;
+
+    case 'job_done':
+      patch.deliveredAt = now;
+      patch.disputeWindowEndsAt = addHours(now, policy.disputeWindowHours);
       break;
 
     case 'service_delivered':

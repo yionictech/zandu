@@ -151,7 +151,7 @@ export interface DOrder {
   delivery: DDelivery | null;
   dispute: DDispute | null;
   /** Envoi de colis entre particuliers (absent : achat en boutique). */
-  kind?: 'shop' | 'parcel' | 'ride' | 'errand' | 'service';
+  kind?: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
   pickup?: {
     name: string;
     phone: string;
@@ -165,6 +165,8 @@ export interface DOrder {
   trip?: { distanceMeters: number; etaMinutes: number } | null;
   /** Recharge ou facture. */
   service?: S['ServiceView'] | null;
+  /** Artisan à domicile. */
+  booking?: { requestId: string; slotAt: string; description: string } | null;
   serviceTotal?: number;
   serviceMargin?: number;
   /** Courses au marché. */
@@ -242,6 +244,25 @@ export interface DemoState {
   orders: DOrder[];
   payouts: DPayout[];
   uploads: Record<string, string>;
+  /** Demandes de devis aux artisans. */
+  bookings?: Array<{
+    id: string;
+    buyerId: string;
+    sellerId: string;
+    productId: string;
+    description: string;
+    zoneId: string;
+    landmark: string;
+    wantedAt: string;
+    status: S['BookingRequest']['status'];
+    quoteAmount: number | null;
+    quoteNote: string | null;
+    slotAt: string | null;
+    quotedAt: string | null;
+    declineReason: string | null;
+    orderId: string | null;
+    createdAt: string;
+  }>;
   /** Points fidélité (absents des démos enregistrées avant eux). */
   loyalty?: Array<{
     id: string;

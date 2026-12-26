@@ -47,6 +47,12 @@ export const CATEGORIES = [
     slug: 'repas',
     name: 'Repas et boissons',
   },
+  {
+    id: '10000000-0000-4000-8000-000000000009',
+    parentId: null,
+    slug: 'services-domicile',
+    name: 'Services à domicile',
+  },
 ] as const;
 
 export const CATEGORY_BY_SLUG: Record<string, string> = Object.fromEntries(

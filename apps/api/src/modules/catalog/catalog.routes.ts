@@ -108,6 +108,7 @@ export function catalogRoutes(ctx: AppContext): FastifyPluginAsync {
         media: Array<{ key: string; width: number | null; height: number | null }>;
       }>(
         `SELECT ${PRODUCT_CARD}, p.description, p.options, s.shop_type = 'restaurant' AS "isDish",
+                s.shop_type = 'artisan' AS "isService",
                 (SELECT coalesce(json_agg(json_build_object(
                           'key', ${variantKeySql('large')},
                           'width', coalesce((m.variants->'large'->>'width')::int, m.width),

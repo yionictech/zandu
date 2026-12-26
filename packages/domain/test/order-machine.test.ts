@@ -216,7 +216,8 @@ describe('transitionOrder — garde-fous', () => {
 
   it('expose la liste des transitions autorisées (miroir de la table SQL)', () => {
     const pairs = allowedStatusTransitions().map(([a, b]) => `${a}>${b}`);
-    expect(pairs).toHaveLength(19);
+    expect(pairs).toHaveLength(20);
+    expect(pairs).toContain('preparing>delivered');
     expect(pairs).toContain('paid>completed');
     expect(pairs).toContain('paid>ready_for_pickup');
     expect(pairs).toContain('disputed>refunded');
@@ -254,5 +255,18 @@ describe('transitionOrder — envoi de colis', () => {
         'support',
       ),
     ).toThrow();
+  });
+});
+
+describe('transitionOrder — artisan à domicile', () => {
+  it('rendez-vous confirmé au paiement, travail terminé par l’artisan, fenêtre de réclamation', () => {
+    const paid = order('paid', { sellerAcceptDeadline: hours(24) });
+    const confirmed = run(paid, { type: 'booking_confirmed' }, 'system');
+    expect(confirmed.to).toBe('preparing');
+    expect(confirmed.patch.sellerAcceptDeadline).toBeNull();
+    const done = run(order('preparing'), { type: 'job_done' }, 'seller');
+    expect(done.to).toBe('delivered');
+    expect(done.patch.disputeWindowEndsAt).toEqual(hours(48));
+    expect(() => run(order('preparing'), { type: 'job_done' }, 'buyer')).toThrow();
   });
 });

@@ -64,6 +64,14 @@ const SHOPS = [
     operator: 'mtn',
     categories: ['repas'],
   },
+  {
+    key: 'artisan',
+    phone: '+242061000005',
+    owner: 'Jean-Pierre Malonga',
+    name: 'Malonga Services',
+    operator: 'airtel',
+    categories: ['services-domicile'],
+  },
 ] as const;
 
 /** Plats du restaurant de démonstration, avec leurs choix. */
@@ -109,6 +117,25 @@ const PRODUCTS: Array<
     description: string,
   ]
 > = [
+  // Prestations de l'artisan (sur devis), puis plats du restaurant : les plus anciens.
+  [
+    'plomberie',
+    'artisan',
+    'services-domicile',
+    'Plomberie : fuite, robinet, évier',
+    10000,
+    99,
+    'Déplacement et main-d’œuvre ; pièces en plus, sur devis.',
+  ],
+  [
+    'coiffure',
+    'artisan',
+    'services-domicile',
+    'Coiffure à domicile (tresses)',
+    8000,
+    99,
+    'Tresses, nattes, mèches ; durée selon la coiffure.',
+  ],
   // Plats du restaurant d'abord : les plus anciens, l'accueil montre les nouveautés des boutiques.
   ['poulet-dg', 'resto', 'repas', 'Poulet DG', 4000, 40, 'Poulet, plantain mûr, légumes sautés.'],
   [
@@ -301,6 +328,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
           ? Array.from({ length: 7 }, () => ({ open: '07:00', close: '23:00' }))
           : [null, ...Array.from({ length: 6 }, () => ({ open: '08:00', close: '19:00' }))],
       ...(s.key === 'resto' ? { shopType: 'restaurant' as const } : {}),
+      ...(s.key === 'artisan' ? { shopType: 'artisan' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
       kycDocuments: [],
