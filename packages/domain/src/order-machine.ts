@@ -50,6 +50,8 @@ export type OrderEvent =
   | { type: 'service_delivered' }
   | { type: 'booking_confirmed' }
   | { type: 'job_done' }
+  | { type: 'trip_departed' }
+  | { type: 'ticket_cancelled'; reason: string }
   | { type: 'service_failed'; reason: string }
   | { type: 'support_cancelled'; reason: string }
   | { type: 'rider_picked_up' }
@@ -152,6 +154,14 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderEventType, TransitionDef>> 
   // quand l'artisan saisit le code du client.
   booking_confirmed: { from: ['paid'], to: ['preparing'], actors: ['system'] },
   job_done: { from: ['preparing'], to: ['delivered'], actors: ['seller'] },
+  // Billet de bus : confirmé au paiement (booking_confirmed), « remis » au départ du car, puis
+  // 48 h de réclamation ; annulable (remboursé) jusqu'à 2 h avant, ou si la compagnie annule.
+  trip_departed: { from: ['preparing'], to: ['delivered'], actors: ['system'] },
+  ticket_cancelled: {
+    from: ['preparing'],
+    to: ['cancelled'],
+    actors: ['buyer', 'seller', 'system'],
+  },
   service_failed: { from: ['paid'], to: ['cancelled'], actors: ['system'] },
   support_cancelled: {
     from: ['paid', 'preparing', 'ready_for_pickup'],
@@ -273,6 +283,15 @@ export function transitionOrder(
     case 'job_done':
       patch.deliveredAt = now;
       patch.disputeWindowEndsAt = addHours(now, policy.disputeWindowHours);
+      break;
+
+    case 'trip_departed':
+      patch.deliveredAt = now;
+      patch.disputeWindowEndsAt = addHours(now, policy.disputeWindowHours);
+      break;
+
+    case 'ticket_cancelled':
+      cancel(`ticket_cancelled: ${event.reason}`);
       break;
 
     case 'service_delivered':

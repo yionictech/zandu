@@ -475,6 +475,160 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/bus/cities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Villes desservies */
+    get: operations['listBusCities'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bus/trips': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Départs d'une ville à une autre, un jour donné */
+    get: operations['searchBusTrips'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bus/trips/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un départ */
+    get: operations['getBusTrip'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bus/bookings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Réserver des places (un code par passager, envoyé par SMS au paiement) */
+    post: operations['bookBusSeats'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bus/orders/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Annuler ses billets (remboursés) jusqu'à 2 h avant le départ */
+    post: operations['cancelBusTickets'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/bus/trips': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Départs de ma compagnie */
+    get: operations['listCompanyTrips'];
+    put?: never;
+    /** Publier un départ */
+    post: operations['createCompanyTrip'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/bus/trips/{id}/passengers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Liste des passagers d'un départ (sans codes ni numéros) */
+    get: operations['listTripPassengers'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/bus/trips/{id}/board': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Embarquer un passager avec son code */
+    post: operations['boardPassenger'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/bus/trips/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Annuler un départ (chaque voyageur est remboursé) */
+    post: operations['cancelCompanyTrip'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/listings': {
     parameters: {
       query?: never;
@@ -3802,7 +3956,7 @@ export interface components {
       deliveryMode: 'home' | 'pickup_point';
       recipient: components['schemas']['ShippingAddress'];
       /** @enum {string} */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -4001,10 +4155,23 @@ export interface components {
       /** @description Points fidélité utilisés pour cette commande (payés par Zandu) */
       pointsUsed: number;
       /**
-       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile
+       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile ; ticket = billets de bus
        * @enum {string}
        */
-      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
+      kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
+      /** @description Billets de bus — trajet figé au moment de l'achat */
+      ticket?: null | {
+        /** Format: uuid */
+        tripId: string;
+        company: string;
+        fromCity: string;
+        toCity: string;
+        /** Format: date-time */
+        departsAt: string;
+        durationMinutes: number;
+        departurePoint: string;
+        busLabel?: string | null;
+      };
       /** @description Artisan à domicile — créneau et description du travail */
       booking: null | {
         /** Format: uuid */
@@ -4031,6 +4198,35 @@ export interface components {
      * @enum {string}
      */
     ListingKind: 'job' | 'housing' | 'vehicle' | 'item';
+    BusTrip: {
+      /** Format: uuid */
+      id: string;
+      company: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+        ratingAvg?: number | null;
+        ratingCount: number;
+      };
+      fromCity: string;
+      toCity: string;
+      /** Format: date-time */
+      departsAt: string;
+      /** Format: date-time */
+      arrivesAt: string;
+      durationMinutes: number;
+      fare: components['schemas']['Amount'];
+      seats: number;
+      seatsLeft: number;
+      busLabel?: string | null;
+      departurePoint: string;
+      /** @enum {string} */
+      status: 'scheduled' | 'departed' | 'cancelled';
+    };
+    CompanyTrip: components['schemas']['BusTrip'] & {
+      sold: number;
+      boarded: number;
+    };
     Listing: {
       /** Format: uuid */
       id: string;
@@ -4146,10 +4342,10 @@ export interface components {
       location: components['schemas']['GeoPoint'];
     };
     /**
-     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde)
+     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus)
      * @enum {string}
      */
-    ShopType: 'shop' | 'restaurant' | 'artisan' | 'pharmacy';
+    ShopType: 'shop' | 'restaurant' | 'artisan' | 'pharmacy' | 'bus';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -5225,6 +5421,304 @@ export interface operations {
         };
       };
       400: components['responses']['Error'];
+    };
+  };
+  listBusCities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: string[];
+          };
+        };
+      };
+      429: components['responses']['Error'];
+    };
+  };
+  searchBusTrips: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+        /** @description Jour à Brazzaville (AAAA-MM-JJ) */
+        date: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['BusTrip'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  getBusTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BusTrip'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  bookBusSeats: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          tripId: string;
+          passengers: {
+            name: string;
+            phone: string;
+          }[];
+        };
+      };
+    };
+    responses: {
+      /** @description Places tenues, commande à payer */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: components['schemas']['Amount'];
+            seats: number[];
+          };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  cancelBusTickets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Annulés */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            status: components['schemas']['OrderStatus'];
+          };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  listCompanyTrips: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['CompanyTrip'][];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  createCompanyTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          fromCity: string;
+          toCity: string;
+          /** Format: date-time */
+          departsAt: string;
+          durationMinutes: number;
+          fare: number;
+          seats: number;
+          busLabel?: string;
+          departurePoint: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Publié */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompanyTrip'];
+        };
+      };
+      422: components['responses']['Error'];
+    };
+  };
+  listTripPassengers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            trip: components['schemas']['CompanyTrip'];
+            items: {
+              seat: number;
+              name: string;
+              ref: string;
+              /** Format: date-time */
+              boardedAt?: string | null;
+            }[];
+          };
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  boardPassenger: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          code: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Embarqué */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            seat: number;
+            name: string;
+            boarded: boolean;
+          };
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  cancelCompanyTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Annulé */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            refundedOrders: number;
+          };
+        };
+      };
+      409: components['responses']['Error'];
     };
   };
   listListings: {

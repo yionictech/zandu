@@ -17,6 +17,7 @@ import { processRefunds } from '../modules/payments/refunds.service.js';
 import { processPayouts, sweepSellerBalances } from '../modules/payouts/payouts.service.js';
 import { reconcileStatements } from '../modules/reconciliation/reconciliation.service.js';
 import { endSales } from '../modules/seller/promotions.routes.js';
+import { runBusDepartures } from '../modules/bus/bus.routes.js';
 import { runServices } from '../modules/services/services.routes.js';
 
 /** Échéances de commande : vendeur silencieux (annulation + remboursement), fin de la fenêtre de litige. */
@@ -57,6 +58,8 @@ export const SWEEPERS: ReadonlyArray<[string, (ctx: AppContext) => Promise<numbe
   ['expireCheckouts', expireCheckouts],
   // Recharges et factures payées : exécutées aussitôt (avant les échéances de commande).
   ['runServices', runServices],
+  // Cars partis : billets « remis » (avant les échéances, qui comptent les 48 h).
+  ['runBusDepartures', runBusDepartures],
   ['orderDeadlines', orderDeadlines],
   ['processRefunds', processRefunds],
   ['sweepSellerBalances', sweepSellerBalances],

@@ -46,7 +46,7 @@ interface OrderInfo {
   buyer_phone: string;
   seller_user_id: string;
   seller_phone: string;
-  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
   recipient_phone: string;
   sender_name: string | null;
 }
@@ -151,6 +151,58 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
             toBuyer(o, 'order_cancelled', { ref, refund }),
             toSeller(o, 'order_cancelled', { ref, refund: '' }),
           ];
+        }
+        case 'order.disputed':
+          return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
+        default:
+          return [];
+      }
+    }
+    if (o.kind === 'ticket') {
+      // Billet de bus : un SMS par passager avec sa place et son code d'embarquement.
+      switch (event.topic) {
+        case 'order.paid': {
+          const { rows } = await db.query<{
+            name: string;
+            phone: string;
+            seat: number;
+            code: string;
+            trip: string;
+          }>(
+            `SELECT bt.passenger_name AS name, bt.passenger_phone AS phone, bt.seat, bt.code,
+                    format('%s → %s, %s', o.ticket->>'fromCity', o.ticket->>'toCity',
+                      to_char((o.ticket->>'departsAt')::timestamptz AT TIME ZONE 'Africa/Brazzaville',
+                              'DD/MM à HH24"h"MI')) AS trip
+             FROM bus_tickets bt JOIN orders o ON o.id = bt.order_id
+             WHERE bt.order_id = $1 ORDER BY bt.seat`,
+            [event.aggregate_id],
+          );
+          return [
+            toBuyer(o, 'ticket_paid', {
+              ref,
+              amount: formatXaf(o.total),
+              count: String(rows.length),
+            }),
+            toSeller(o, 'ticket_sold', { ref, amount: formatXaf(o.items_subtotal) }),
+            ...rows.map((t): Message => ({
+              userId: null,
+              recipient: t.phone,
+              channel: 'sms',
+              template: 'ticket_code',
+              variables: { name: t.name, trip: t.trip, seat: String(t.seat), code: t.code },
+            })),
+          ];
+        }
+        case 'order.completed':
+          return [
+            toSeller(o, 'seller_order_completed', {
+              ref,
+              amount: formatXaf(Number(event.payload.sellerNet ?? 0)),
+            }),
+          ];
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [toBuyer(o, 'ticket_cancelled', { ref, refund }, 'sms')];
         }
         case 'order.disputed':
           return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];

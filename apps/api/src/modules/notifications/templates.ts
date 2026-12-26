@@ -66,6 +66,13 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : code de fin de travail ${v.ref} : ${v.code}. Donnez-le à l'artisan seulement quand le travail est fini.`,
   booking_done: (v) =>
     `Zandu : travail ${v.ref} terminé. Un problème ? Signalez-le dans l'application avant ${v.deadline}.`,
+  ticket_paid: (v) =>
+    `Zandu : ${v.count} billet(s) de bus ${v.ref} payé(s) (${v.amount}). Chaque passager reçoit son code par SMS.`,
+  ticket_sold: (v) => `Zandu : billets ${v.ref} vendus (${v.amount}). Voir la liste des passagers.`,
+  ticket_code: (v) =>
+    `Zandu : ${v.name}, billet ${v.trip}, place ${v.seat}. Code à montrer au contrôleur : ${v.code}`,
+  ticket_cancelled: (v) =>
+    `Zandu : billets ${v.ref} annulés.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
   service_done: (v) =>
     `Zandu : ${v.label} réglé (${v.ref}).${v.token ? ` Code à taper sur le compteur : ${v.token}` : ''}`,
   service_failed: (v) =>
@@ -138,6 +145,9 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   booking_confirmed: { title: 'Rendez-vous confirmé', fallback: true },
   booking_done: { title: 'Travail terminé', fallback: false },
   service_failed: { title: 'Recharge remboursée', fallback: true },
+  ticket_paid: { title: 'Billets payés', fallback: false },
+  ticket_sold: { title: 'Billets vendus', fallback: false },
+  ticket_cancelled: { title: 'Billets annulés', fallback: false },
   errand_rider_assigned: { title: 'Le livreur part au marché', fallback: false },
   errand_purchased: { title: 'Courses achetées', fallback: true },
   ride_driver_coming: { title: 'Votre conducteur arrive', fallback: true },

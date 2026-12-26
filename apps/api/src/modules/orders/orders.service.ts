@@ -1,3 +1,4 @@
+import type { TicketData } from '../bus/bus.routes.js';
 import {
   releaseEscrow,
   splitRefund,
@@ -47,7 +48,7 @@ export interface OrderRow {
   cancel_reason: string | null;
   version: number;
   created_at: Date;
-  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
   pickup_zone_id: string | null;
   pickup_address: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -56,6 +57,7 @@ export interface OrderRow {
   errand: ErrandData | null;
   service: import('../services/services.routes.js').ServiceData | null;
   booking: { requestId: string; slotAt: string; description: string; landmark?: string } | null;
+  ticket: TicketData | null;
 }
 
 /** Course au marché : liste, budget, montant dépensé, ticket (clé privée), marché. */
@@ -191,7 +193,8 @@ async function runEffects(
 
       case 'create_delivery': {
         // Recharge ou facture : rien à livrer.
-        if (order.kind === 'service') break;
+        // Billet de bus : le contrôleur lit le code de chaque passager, pas de livraison.
+        if (order.kind === 'service' || order.kind === 'ticket') break;
         const code = randomDigits(6);
         await tx.query('INSERT INTO deliveries (order_id, handover_code_hash) VALUES ($1, $2)', [
           order.id,
@@ -249,7 +252,7 @@ async function runEffects(
         // F8 : reversement automatique après réception, dans la limite de la politique vendeur.
         // En « retrait à la demande » (Paramètres), l'argent reste disponible pour le vendeur.
         if (
-          (order.kind === 'shop' || order.kind === 'booking') &&
+          (order.kind === 'shop' || order.kind === 'booking' || order.kind === 'ticket') &&
           release.sellerNet > 0 &&
           (await payoutSettings(tx)).mode === 'automatic'
         ) {
@@ -325,7 +328,7 @@ export interface OrderView {
   discountTotal: number;
   couponCode: string | null;
   /** « shop » : achat dans une boutique ; « parcel » : envoi de colis entre particuliers. */
-  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
+  kind: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
   /** Envoi de colis : où le livreur enlève le colis, et ce qu'il contient. */
   pickupAddress: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -345,6 +348,7 @@ export interface OrderView {
   } | null;
   /** Artisan à domicile : créneau et description du travail. */
   booking: { requestId: string; slotAt: string; description: string; landmark?: string } | null;
+  ticket: TicketData | null;
   /** Recharge ou facture : demande et réponse du fournisseur (code du compteur, référence). */
   service: {
     type: 'airtime' | 'data' | 'bill';
@@ -437,6 +441,7 @@ function toOrderView(r: OrderViewRow): OrderView {
         }
       : null,
     booking: r.booking ?? null,
+    ticket: r.ticket ?? null,
     service: r.service
       ? {
           type: r.service.type,

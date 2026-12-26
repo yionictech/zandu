@@ -39,6 +39,8 @@ tags:
     description: Connexion par code SMS et sessions révocables
   - name: Annonces
     description: Petites annonces entre particuliers, contact par la messagerie Zandu
+  - name: Bus
+    description: Billets de bus interurbains, places et code d'embarquement
   - name: Catalogue
     description: Catégories, recherche, fiches produit, zones de livraison (public)
   - name: Vendeur
@@ -874,6 +876,247 @@ paths:
                         openNow: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
 
+  /v1/bus/cities:
+    get:
+      tags: [Bus]
+      summary: Villes desservies
+      operationId: listBusCities
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { type: string } }
+        '429': { $ref: '#/components/responses/Error' }
+  /v1/bus/trips:
+    get:
+      tags: [Bus]
+      summary: Départs d'une ville à une autre, un jour donné
+      operationId: searchBusTrips
+      security: []
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string } }
+        - { name: to, in: query, required: true, schema: { type: string } }
+        - {
+            name: date,
+            in: query,
+            required: true,
+            description: Jour à Brazzaville (AAAA-MM-JJ),
+            schema: { type: string, format: date },
+          }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/BusTrip' } }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/bus/trips/{id}:
+    get:
+      tags: [Bus]
+      summary: Un départ
+      operationId: getBusTrip
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BusTrip' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/bus/bookings:
+    post:
+      tags: [Bus]
+      summary: Réserver des places (un code par passager, envoyé par SMS au paiement)
+      operationId: bookBusSeats
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tripId, passengers]
+              properties:
+                tripId: { type: string, format: uuid }
+                passengers:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  items:
+                    type: object
+                    required: [name, phone]
+                    properties:
+                      name: { type: string, minLength: 2, maxLength: 80 }
+                      phone: { type: string }
+      responses:
+        '201':
+          description: Places tenues, commande à payer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total, seats]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { $ref: '#/components/schemas/Amount' }
+                  seats: { type: array, items: { type: integer } }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/bus/orders/{id}/cancel:
+    post:
+      tags: [Bus]
+      summary: Annuler ses billets (remboursés) jusqu'à 2 h avant le départ
+      operationId: cancelBusTickets
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Annulés
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { $ref: '#/components/schemas/OrderStatus' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/bus/trips:
+    get:
+      tags: [Bus]
+      summary: Départs de ma compagnie
+      operationId: listCompanyTrips
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/CompanyTrip' } }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Bus]
+      summary: Publier un départ
+      operationId: createCompanyTrip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromCity, toCity, departsAt, durationMinutes, fare, seats, departurePoint]
+              properties:
+                fromCity: { type: string }
+                toCity: { type: string }
+                departsAt: { type: string, format: date-time }
+                durationMinutes: { type: integer, minimum: 30, maximum: 2880 }
+                fare: { type: integer, minimum: 1000, maximum: 100000 }
+                seats: { type: integer, minimum: 8, maximum: 90 }
+                busLabel: { type: string, maxLength: 60 }
+                departurePoint: { type: string, minLength: 3, maxLength: 200 }
+      responses:
+        '201':
+          description: Publié
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyTrip' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/seller/bus/trips/{id}/passengers:
+    get:
+      tags: [Bus]
+      summary: Liste des passagers d'un départ (sans codes ni numéros)
+      operationId: listTripPassengers
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trip, items]
+                properties:
+                  trip: { $ref: '#/components/schemas/CompanyTrip' }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [seat, name, ref]
+                      properties:
+                        seat: { type: integer }
+                        name: { type: string }
+                        ref: { type: string }
+                        boardedAt: { type: [string, 'null'], format: date-time }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/seller/bus/trips/{id}/board:
+    post:
+      tags: [Bus]
+      summary: Embarquer un passager avec son code
+      operationId: boardPassenger
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[A-Za-z0-9]{6}$' }
+      responses:
+        '200':
+          description: Embarqué
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [seat, name, boarded]
+                properties:
+                  seat: { type: integer }
+                  name: { type: string }
+                  boarded: { type: boolean }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/bus/trips/{id}/cancel:
+    post:
+      tags: [Bus]
+      summary: Annuler un départ (chaque voyageur est remboursé)
+      operationId: cancelCompanyTrip
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200':
+          description: Annulé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, refundedOrders]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string }
+                  refundedOrders: { type: integer }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/listings:
     get:
       tags: [Annonces]
@@ -6614,7 +6857,7 @@ components:
         publicRef: { type: string }
         deliveryMode: { type: string, enum: [home, pickup_point] }
         recipient: { $ref: '#/components/schemas/ShippingAddress' }
-        kind: { type: string, enum: [shop, parcel, ride, errand, service, booking] }
+        kind: { type: string, enum: [shop, parcel, ride, errand, service, booking, ticket] }
         errand:
           description: Courses au marché (liste complète pour le livreur)
           oneOf:
@@ -6899,11 +7142,27 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride, errand, service, booking]
+          enum: [shop, parcel, ride, errand, service, booking, ticket]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
             course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ;
-            booking = prestation d'un artisan à domicile
+            booking = prestation d'un artisan à domicile ; ticket = billets de bus
+        ticket:
+          description: Billets de bus — trajet figé au moment de l'achat
+          oneOf:
+            - type: 'null'
+            - type: object
+              required:
+                [tripId, company, fromCity, toCity, departsAt, durationMinutes, departurePoint]
+              properties:
+                tripId: { type: string, format: uuid }
+                company: { type: string }
+                fromCity: { type: string }
+                toCity: { type: string }
+                departsAt: { type: string, format: date-time }
+                durationMinutes: { type: integer }
+                departurePoint: { type: string }
+                busLabel: { type: [string, 'null'] }
         booking:
           description: Artisan à domicile — créneau et description du travail
           oneOf:
@@ -6944,6 +7203,52 @@ components:
       type: string
       enum: [job, housing, vehicle, item]
       description: job = emploi ; housing = logement ; vehicle = véhicule ; item = objet d'occasion
+    BusTrip:
+      type: object
+      required:
+        [
+          id,
+          company,
+          fromCity,
+          toCity,
+          departsAt,
+          arrivesAt,
+          durationMinutes,
+          fare,
+          seats,
+          seatsLeft,
+          departurePoint,
+          status,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        company:
+          type: object
+          required: [id, name, ratingCount]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            ratingAvg: { type: [number, 'null'] }
+            ratingCount: { type: integer }
+        fromCity: { type: string }
+        toCity: { type: string }
+        departsAt: { type: string, format: date-time }
+        arrivesAt: { type: string, format: date-time }
+        durationMinutes: { type: integer }
+        fare: { $ref: '#/components/schemas/Amount' }
+        seats: { type: integer }
+        seatsLeft: { type: integer }
+        busLabel: { type: [string, 'null'] }
+        departurePoint: { type: string }
+        status: { type: string, enum: [scheduled, departed, cancelled] }
+    CompanyTrip:
+      allOf:
+        - $ref: '#/components/schemas/BusTrip'
+        - type: object
+          required: [sold, boarded]
+          properties:
+            sold: { type: integer }
+            boarded: { type: integer }
     Listing:
       type: object
       required:
@@ -7092,10 +7397,11 @@ components:
         location: { $ref: '#/components/schemas/GeoPoint' }
     ShopType:
       type: string
-      enum: [shop, restaurant, artisan, pharmacy]
+      enum: [shop, restaurant, artisan, pharmacy, bus]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
-        prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde)
+        prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =
+        compagnie de transport (billets de bus)
     DishOptions:
       description: Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions
       type: array

@@ -270,3 +270,19 @@ describe('transitionOrder — artisan à domicile', () => {
     expect(() => run(order('preparing'), { type: 'job_done' }, 'buyer')).toThrow();
   });
 });
+
+describe('transitionOrder — billet de bus', () => {
+  it('départ du car : remis, 48 h de réclamation ; annulation remboursée', () => {
+    const left = run(order('preparing'), { type: 'trip_departed' }, 'system');
+    expect(left.to).toBe('delivered');
+    expect(left.patch.disputeWindowEndsAt).toEqual(hours(48));
+    const cancelled = run(
+      order('preparing'),
+      { type: 'ticket_cancelled', reason: 'client' },
+      'buyer',
+    );
+    expect(cancelled.to).toBe('cancelled');
+    expect(cancelled.effects).toContainEqual(expect.objectContaining({ type: 'refund_buyer' }));
+    expect(() => run(order('preparing'), { type: 'trip_departed' }, 'buyer')).toThrow();
+  });
+});
