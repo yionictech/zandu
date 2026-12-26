@@ -1,7 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
 import {
   Bike,
-  ChevronRight,
   Gift,
   Megaphone,
   Bus,
@@ -11,6 +10,7 @@ import {
   Package,
   ShoppingBasket,
   Smartphone,
+  Ticket,
   UtensilsCrossed,
   Wrench,
   type LucideIcon,
@@ -38,6 +38,7 @@ const SERVICES: Service[] = [
   { key: 'gaz', label: t.services.refill, icon: Flame, href: '/gaz' },
   { key: 'pharmacies', label: t.services.pharmacies, icon: Cross, href: '/pharmacies' },
   { key: 'bus', label: t.services.bus, icon: Bus, href: '/bus' },
+  { key: 'evenements', label: t.services.events, icon: Ticket, href: '/evenements' },
   { key: 'listings', label: t.services.listings, icon: Megaphone, href: '/annonces' },
   { key: 'topup', label: t.services.topup, icon: Smartphone, href: '/recharges' },
   { key: 'loyalty', label: t.services.loyalty, icon: Gift, href: '/fidelite' },
@@ -59,10 +60,10 @@ export function ServicesRow() {
           <View style={styles.icon}>
             <Icon color={colors.onBrand} size={20} strokeWidth={2} />
           </View>
-          <Text style={styles.label} numberOfLines={1}>
+          {/* Deux lignes : « Courses au marché » reste lisible sur un petit téléphone. */}
+          <Text style={styles.label} numberOfLines={2}>
             {label}
           </Text>
-          <ChevronRight color={colors.muted} size={18} />
         </Pressable>
       ))}
     </View>
@@ -78,7 +79,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.sm,
     minHeight: 56,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.sm,
+    paddingVertical: 6,
     borderRadius: radius.lg,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -92,5 +94,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { flex: 1, color: colors.text, fontWeight: '700', fontSize: font.small },
+  label: {
+    flex: 1,
+    color: colors.text,
+    fontWeight: '700',
+    fontSize: font.small,
+    lineHeight: font.small * 1.25,
+  },
 });

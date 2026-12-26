@@ -81,8 +81,10 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
   avec rappel et « commander maintenant ». Guide : [gaz et eau](docs/exploitation/gaz-et-eau.md).
 - **Pressing à domicile** : prix à la pièce, créneau de collecte, linge collecté puis rapporté,
   code de retour, 48 h pour signaler une pièce abîmée. Guide : [pressing](docs/exploitation/pressing.md).
-- **348 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), vingt et un parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Billetterie d'événements** : agenda par ville, billets à QR code, contrôle à l'entrée (un seul
+  passage), remboursement si l'événement est annulé. Guide : [billetterie](docs/exploitation/billetterie.md).
+- **353 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), vingt-deux parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -125,7 +127,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 348 tests
+pnpm test            # 353 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 
