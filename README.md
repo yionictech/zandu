@@ -77,8 +77,10 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Pharmacies de garde** : gardes déclarées par les pharmacies, liste « de garde maintenant »,
   produits sans ordonnance, 30 minutes pour accepter. Guide :
   [pharmacies de garde](docs/exploitation/pharmacies-de-garde.md).
-- **339 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), dix-neuf parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Gaz et eau** : bouteilles en échange ou en consigne, bidons et packs d'eau, abonnements
+  avec rappel et « commander maintenant ». Guide : [gaz et eau](docs/exploitation/gaz-et-eau.md).
+- **343 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), vingt parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -121,7 +123,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 339 tests
+pnpm test            # 343 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 
