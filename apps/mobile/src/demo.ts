@@ -4,7 +4,8 @@ import {
   createDemoState,
   DEMO_ACCOUNTS,
   DemoApi,
-  type DemoState,
+  reusableDemo,
+  stampDemo,
   type EngineDeps,
 } from '@zandu/demo';
 import { randomUUID } from 'expo-crypto';
@@ -20,8 +21,10 @@ const deps: EngineDeps = { now: () => new Date(), newId: () => randomUUID(), ran
 let engine: DemoApi | null = null;
 let saving: ReturnType<typeof setTimeout> | null = null;
 
+const freshState = () => stampDemo(createDemoState(deps));
+
 function api(): DemoApi {
-  engine ??= new DemoApi(createDemoState(deps), deps);
+  engine ??= new DemoApi(freshState(), deps);
   return engine;
 }
 
@@ -30,10 +33,13 @@ export async function loadDemo(): Promise<void> {
   if (!DEMO) return;
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    const saved = raw ? (JSON.parse(raw) as DemoState) : null;
-    engine = new DemoApi(saved?.version === 1 ? saved : createDemoState(deps), deps);
+    const fresh = freshState();
+    // Données d'une version plus ancienne de l'application : on repart de zéro.
+    const saved = raw ? reusableDemo(JSON.parse(raw), fresh) : null;
+    engine = new DemoApi(saved ?? fresh, deps);
+    if (!saved) await AsyncStorage.setItem(KEY, JSON.stringify(engine.state));
   } catch {
-    engine = new DemoApi(createDemoState(deps), deps);
+    engine = new DemoApi(freshState(), deps);
   }
 }
 
@@ -49,7 +55,7 @@ function save(now = false): void {
 
 /** Remet toutes les données de démonstration dans leur état de départ. */
 export async function resetDemo(): Promise<void> {
-  engine = new DemoApi(createDemoState(deps), deps);
+  engine = new DemoApi(freshState(), deps);
   await AsyncStorage.setItem(KEY, JSON.stringify(engine.state)).catch(() => undefined);
 }
 

@@ -77,3 +77,52 @@ jobs:
           name: zandu-recette-apk
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
+
+  # Essai sur émulateur (x86_64, même code et mêmes réglages) : l'application doit s'ouvrir, et
+  # se rouvrir, sans se fermer. Le journal Android est gardé en artefact « essai-apk ».
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_SERVER_PICKER: ${{ inputs.serveur_a_saisir && '1' || '' }}
+      EXPO_PUBLIC_DEMO: ${{ inputs.demo && '1' || '' }}
+      EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: pnpm install --frozen-lockfile
+      - name: Projet Android natif (Expo prebuild)
+        run: pnpm --filter @zandu/mobile exec expo prebuild --platform android --no-install
+      - name: Compilation de l'APK d'essai (x86_64)
+        working-directory: apps/mobile/android
+        env:
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_SIMULATOR: '1'
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      - name: Accélération de l'émulateur (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Lancement sur émulateur Android 14
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: ./scripts/essai-apk-emulateur.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk ${{ inputs.demo && 'cg.zandu.app.demo' || 'cg.zandu.app' }} essai-apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-apk
+          path: essai-apk
+          retention-days: 14

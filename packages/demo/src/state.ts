@@ -242,6 +242,8 @@ export interface DMessage {
 
 export interface DemoState {
   version: 1;
+  /** Empreinte des données de départ (fingerprint.ts). */
+  fingerprint?: string;
   users: DUser[];
   sessions: Record<string, string>;
   challenges: Array<{ id: string; phone: string; code: string; createdAt: string }>;
