@@ -553,7 +553,7 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
     // Petites annonces : liste, détail, publication, conversation sans numéro.
     const annonces = call(null, 'GET', '/v1/listings', { query: { city: 'Pointe-Noire' } });
     expect(annonces.items.length).toBeGreaterThanOrEqual(4);
-    const studio = annonces.items.find((l) => l.kind === 'housing')!;
+    const studio = annonces.items.find((l: { kind: string }) => l.kind === 'housing')!;
     expect(call(null, 'GET', '/v1/listings/{id}', { params: { id: studio.id } }).pricePeriod).toBe(
       'month',
     );
