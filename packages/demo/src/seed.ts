@@ -35,6 +35,12 @@ export const DEMO_ACCOUNTS = {
     label: 'artisan',
     detail: 'Jean-Pierre Malonga · Malonga Services (plomberie, coiffure)',
   },
+  bus: {
+    phone: '+242061000006',
+    name: 'Patrick Ngoma',
+    label: 'compagnie de bus',
+    detail: 'Patrick Ngoma · Trans-Kouilou Express (billets de bus)',
+  },
 } as const;
 
 const SHOPS = [
@@ -77,6 +83,14 @@ const SHOPS = [
     name: 'Malonga Services',
     operator: 'airtel',
     categories: ['services-domicile'],
+  },
+  {
+    key: 'bus',
+    phone: '+242061000006',
+    owner: 'Patrick Ngoma',
+    name: 'Trans-Kouilou Express',
+    operator: 'mtn',
+    categories: [],
   },
 ] as const;
 
@@ -335,6 +349,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
           : [null, ...Array.from({ length: 6 }, () => ({ open: '08:00', close: '19:00' }))],
       ...(s.key === 'resto' ? { shopType: 'restaurant' as const } : {}),
       ...(s.key === 'artisan' ? { shopType: 'artisan' as const } : {}),
+      ...(s.key === 'bus' ? { shopType: 'bus' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
       kycDocuments: [],
@@ -532,6 +547,40 @@ export function createDemoState(deps: EngineDeps): DemoState {
       zoneId: TIE_TIE,
       photos: ['demo-photo:ventilateur-16'],
     }),
+  ];
+
+  // Billets de bus : horaires réguliers de la compagnie (départs créés jour par jour).
+  const gare = 'Gare routière du Grand Marché, Pointe-Noire';
+  const mikalou = 'Agence de Mikalou, Brazzaville';
+  const schedule = (
+    fromCity: string,
+    toCity: string,
+    time: string,
+    durationMinutes: number,
+    fare: number,
+    departurePoint: string,
+    seats = 70,
+  ) => ({
+    sellerId: shopIds.bus!,
+    fromCity,
+    toCity,
+    time,
+    durationMinutes,
+    fare,
+    seats,
+    busLabel: seats > 30 ? 'Car climatisé 70 places' : 'Minibus 18 places',
+    departurePoint,
+  });
+  state.busSchedules = [
+    schedule('Pointe-Noire', 'Brazzaville', '06:00', 600, 12_000, gare),
+    schedule('Pointe-Noire', 'Brazzaville', '14:00', 600, 12_000, gare),
+    schedule('Brazzaville', 'Pointe-Noire', '06:30', 600, 12_000, mikalou),
+    schedule('Brazzaville', 'Pointe-Noire', '15:00', 600, 12_000, mikalou),
+    schedule('Pointe-Noire', 'Dolisie', '07:00', 240, 6_000, gare, 18),
+    schedule('Pointe-Noire', 'Dolisie', '13:00', 240, 6_000, gare, 18),
+    schedule('Dolisie', 'Pointe-Noire', '08:00', 240, 6_000, 'Gare routière de Dolisie', 18),
+    schedule('Brazzaville', 'Dolisie', '07:00', 420, 9_000, mikalou),
+    schedule('Dolisie', 'Brazzaville', '07:30', 420, 9_000, 'Gare routière de Dolisie'),
   ];
 
   // Les sessions ouvertes pour construire l'historique ne servent plus.

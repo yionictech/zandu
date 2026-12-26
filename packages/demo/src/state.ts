@@ -151,7 +151,11 @@ export interface DOrder {
   delivery: DDelivery | null;
   dispute: DDispute | null;
   /** Envoi de colis entre particuliers (absent : achat en boutique). */
-  kind?: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking';
+  kind?: 'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket';
+  /** Billets de bus : trajet figé, montant et commission (pas de lignes produit). */
+  ticket?: S['OrderCore']['ticket'];
+  ticketTotal?: number;
+  ticketCommission?: number;
   pickup?: {
     name: string;
     phone: string;
@@ -273,6 +277,43 @@ export interface DemoState {
     senderId: string;
     body: string;
     createdAt: string;
+  }>;
+  /** Billets de bus : horaires réguliers des compagnies (départs créés à la demande). */
+  busSchedules?: Array<{
+    sellerId: string;
+    fromCity: string;
+    toCity: string;
+    /** Heure de Brazzaville, « HH:MM ». */
+    time: string;
+    durationMinutes: number;
+    fare: number;
+    seats: number;
+    busLabel: string | null;
+    departurePoint: string;
+  }>;
+  busTrips?: Array<{
+    id: string;
+    sellerId: string;
+    fromCity: string;
+    toCity: string;
+    departsAt: string;
+    durationMinutes: number;
+    fare: number;
+    seats: number;
+    busLabel: string | null;
+    departurePoint: string;
+    status: 'scheduled' | 'departed' | 'cancelled';
+    cancelReason: string | null;
+  }>;
+  busTickets?: Array<{
+    id: string;
+    orderId: string;
+    tripId: string;
+    seat: number;
+    name: string;
+    phone: string;
+    code: string;
+    boardedAt: string | null;
   }>;
   /** Demandes de devis aux artisans. */
   bookings?: Array<{

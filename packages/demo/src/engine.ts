@@ -28,6 +28,9 @@ import {
   parseCongoMobile,
   resolveDishOptions,
   titleWithOptions,
+  BUS,
+  freeSeats,
+  ticketCode,
 } from '@zandu/domain';
 import {
   CATEGORIES,
@@ -100,6 +103,7 @@ const conflict = (code: string, message: string) => new DemoError(409, code, mes
 export const AUTO_PIN_MS = 5_000;
 const PAYMENT_TTL_MS = 10 * 60_000;
 const ACCEPT_HOURS = 24;
+const TRANSPORT_CATEGORY = '10000000-0000-4000-8000-000000000010';
 const DISPUTE_WINDOW_HOURS = 48;
 const ABSENT_WAIT_MINUTES = 10;
 const HANDOVER_MAX_ATTEMPTS = 5;
@@ -255,6 +259,18 @@ export class DemoApi {
       )
         this.complete(o, 'dispute_window_elapsed');
     }
+    // Cars partis (heure + 30 min) : billets « remis », 48 h de réclamation.
+    for (const t of this.state.busTrips ?? []) {
+      if (t.status !== 'scheduled') continue;
+      if (now < Date.parse(t.departsAt) + BUS.departedAfterMinutes * 60_000) continue;
+      t.status = 'departed';
+      for (const o of this.state.orders) {
+        if (o.kind !== 'ticket' || o.ticket?.tripId !== t.id || o.status !== 'preparing') continue;
+        o.deliveredAt = this.iso();
+        o.disputeWindowEndsAt = this.iso(DISPUTE_WINDOW_HOURS * 3_600_000);
+        this.moveTo(o, 'delivered', 'trip_departed');
+      }
+    }
     for (const s of this.state.shops) {
       if (s.verificationStatus !== 'pending_review') continue;
       const last = s.kycDocuments.at(-1);
@@ -339,10 +355,12 @@ export class DemoApi {
   private subtotal(o: DOrder): number {
     if (o.errand) return o.errand.budget; // courses au marché : le budget payé
     if (o.service) return o.serviceTotal ?? 0; // recharge ou facture : le montant payé
+    if (o.ticket) return o.ticketTotal ?? 0; // billets de bus : places × prix
     return o.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0);
   }
   private commission(o: DOrder): number {
     if (o.service) return o.serviceMargin ?? 0;
+    if (o.ticket) return o.ticketCommission ?? 0;
     return o.items.reduce((n, i) => n + i.commission, 0);
   }
   private sellerNet(o: DOrder): number {
@@ -404,6 +422,7 @@ export class DemoApi {
       trip: o.trip ?? null,
       service: o.service ?? null,
       booking: o.booking ?? null,
+      ticket: o.ticket ?? null,
       errand: o.errand
         ? {
             lines: o.errand.lines,
@@ -684,6 +703,10 @@ export class DemoApi {
         this.runService(o);
         continue;
       }
+      if (o.kind === 'ticket') {
+        this.ticketsPaid(o);
+        continue;
+      }
       if (o.kind === 'booking') {
         // Artisan : devis accepté, rendez-vous confirmé ; code de fin de travail par SMS.
         o.sellerAcceptDeadline = null;
@@ -828,6 +851,42 @@ export class DemoApi {
   }
 
   /** Envoi payé : prêt à enlever, la course part au livreur de démonstration. */
+  /** Billets payés : places confirmées, un code par passager (SMS), compagnie prévenue. */
+  private ticketsPaid(o: DOrder): void {
+    o.sellerAcceptDeadline = null;
+    this.moveTo(o, 'preparing', 'booking_confirmed');
+    const tickets = (this.state.busTickets ?? []).filter((t) => t.orderId === o.id);
+    const t = o.ticket!;
+    const when = new Intl.DateTimeFormat('fr-FR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Africa/Brazzaville',
+    }).format(new Date(t.departsAt));
+    for (const x of tickets)
+      this.sms(x.phone, 'ticket_code', {
+        name: x.name,
+        trip: `${t.fromCity} → ${t.toCity}, ${when}`,
+        seat: String(x.seat),
+        code: x.code,
+      });
+    this.notify(
+      o.buyerId,
+      'ticket_paid',
+      'Billets payés',
+      `${tickets.length} billet(s) ${t.fromCity} → ${t.toCity} payé(s). Codes : ${tickets.map((x) => `place ${x.seat} ${x.code}`).join(', ')}.`,
+      `/commande/${o.id}`,
+    );
+    this.notify(
+      this.shop(o.sellerId).userId,
+      'ticket_sold',
+      'Billets vendus',
+      `Billets ${o.publicRef} vendus (${this.subtotal(o)} FCFA).`,
+      '/vendeur/bus',
+    );
+  }
+
   private parcelPaid(o: DOrder): void {
     o.sellerAcceptDeadline = null;
     this.moveTo(o, 'ready_for_pickup', 'parcel_confirmed');
@@ -927,7 +986,7 @@ export class DemoApi {
     o.completedAt = this.iso();
     this.moveTo(o, 'completed', event);
     this.rewardOrder(o);
-    if (o.kind && o.kind !== 'shop' && o.kind !== 'booking') return; // pas de vendeur
+    if (o.kind && o.kind !== 'shop' && o.kind !== 'booking' && o.kind !== 'ticket') return; // pas de vendeur
     const amount = this.sellerNet(o);
     this.state.payouts.unshift({
       id: this.deps.newId(),
@@ -2370,6 +2429,354 @@ export class DemoApi {
           `/commande/${o.id}`,
         );
         return { id: o.id, status: o.status };
+      },
+    );
+
+    // Billets de bus ---------------------------------------------------------------
+    const busTrips = () => (this.state.busTrips ??= []);
+    const busTickets = () => (this.state.busTickets ??= []);
+    type Trip = NonNullable<DemoState['busTrips']>[number];
+    const live = (t: Trip) =>
+      busTickets().filter((x) => {
+        const o = this.state.orders.find((y) => y.id === x.orderId);
+        return x.tripId === t.id && o && o.status !== 'cancelled' && o.status !== 'refunded';
+      });
+    const tripView = (t: Trip): S['BusTrip'] => {
+      const shop = this.shop(t.sellerId);
+      const rating = this.shopRating(shop.id);
+      return {
+        id: t.id,
+        company: {
+          id: shop.id,
+          name: shop.shopName,
+          ratingAvg: rating.avg,
+          ratingCount: rating.count,
+        },
+        fromCity: t.fromCity,
+        toCity: t.toCity,
+        departsAt: t.departsAt,
+        arrivesAt: new Date(Date.parse(t.departsAt) + t.durationMinutes * 60_000).toISOString(),
+        durationMinutes: t.durationMinutes,
+        fare: t.fare,
+        seats: t.seats,
+        seatsLeft: Math.max(0, t.seats - live(t).length),
+        busLabel: t.busLabel,
+        departurePoint: t.departurePoint,
+        status: t.status,
+      };
+    };
+    const companyView = (t: Trip): S['CompanyTrip'] => ({
+      ...tripView(t),
+      sold: live(t).length,
+      boarded: busTickets().filter((x) => x.tripId === t.id && x.boardedAt).length,
+    });
+    /** Horaires réguliers : les départs d'un jour sont créés la première fois qu'on les cherche. */
+    const materialize = (date: string) => {
+      for (const s of this.state.busSchedules ?? []) {
+        const departsAt = new Date(`${date}T${s.time}:00+01:00`).toISOString();
+        const exists = busTrips().some(
+          (t) =>
+            t.sellerId === s.sellerId &&
+            t.fromCity === s.fromCity &&
+            t.toCity === s.toCity &&
+            t.departsAt === departsAt,
+        );
+        if (exists) continue;
+        busTrips().push({
+          id: this.deps.newId(),
+          sellerId: s.sellerId,
+          fromCity: s.fromCity,
+          toCity: s.toCity,
+          departsAt,
+          durationMinutes: s.durationMinutes,
+          fare: s.fare,
+          seats: s.seats,
+          busLabel: s.busLabel,
+          departurePoint: s.departurePoint,
+          status: Date.parse(departsAt) < this.now().getTime() ? 'departed' : 'scheduled',
+          cancelReason: null,
+        });
+      }
+    };
+    const company = (user: DUser) => {
+      const shop = this.shopOf(user);
+      if (shop.shopType !== 'bus')
+        throw new DemoError(403, 'not_a_bus_company', 'Réservé aux compagnies de transport');
+      return shop;
+    };
+    const ownTrip = (ctx: Ctx) => {
+      const shop = company(ctx.user());
+      const t = busTrips().find((x) => x.id === ctx.params.id && x.sellerId === shop.id);
+      if (!t) throw notFound('Départ');
+      return t;
+    };
+
+    this.on('GET', '/v1/bus/cities', (): Ok<'/v1/bus/cities', 'get'> => ({
+      items: [...BUS.cities],
+    }));
+    this.on('GET', '/v1/bus/trips', ({ query }): Ok<'/v1/bus/trips', 'get'> => {
+      const from = query.get('from');
+      const to = query.get('to');
+      const date = query.get('date') ?? '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+        throw new DemoError(400, 'validation_failed', 'Date invalide');
+      materialize(date);
+      const start = Date.parse(`${date}T00:00:00+01:00`);
+      const now = this.now().getTime();
+      return {
+        items: busTrips()
+          .filter((t) => {
+            const at = Date.parse(t.departsAt);
+            return (
+              t.fromCity === from &&
+              t.toCity === to &&
+              t.status === 'scheduled' &&
+              at >= Math.max(start, now) &&
+              at < start + 86_400_000 &&
+              this.shop(t.sellerId).isOpen
+            );
+          })
+          .sort((a, b) => a.departsAt.localeCompare(b.departsAt))
+          .map(tripView),
+      };
+    });
+    this.on('GET', '/v1/bus/trips/{id}', ({ params }): Ok<'/v1/bus/trips/{id}', 'get'> => {
+      const t = busTrips().find((x) => x.id === params.id);
+      if (!t) throw notFound('Départ');
+      return tripView(t);
+    });
+    this.on(
+      'POST',
+      '/v1/bus/bookings',
+      ({ user, body }): Ok<'/v1/bus/bookings', 'post', 201> => {
+        const me = user();
+        const t = busTrips().find((x) => x.id === body.tripId);
+        if (!t) throw notFound('Départ');
+        if (t.status !== 'scheduled' || Date.parse(t.departsAt) <= this.now().getTime())
+          throw conflict('trip_unavailable', 'Ce départ n’est plus en vente');
+        if (this.shop(t.sellerId).userId === me.id)
+          throw conflict('own_trip', 'Vous ne pouvez pas acheter vos propres billets');
+        const raw = (body.passengers as Array<{ name: string; phone: string }>) ?? [];
+        if (!raw.length || raw.length > BUS.maxSeatsPerBooking)
+          throw new DemoError(400, 'validation_failed', `1 à ${BUS.maxSeatsPerBooking} passagers`);
+        const passengers = raw.map((p) => {
+          if (String(p.name ?? '').trim().length < 2)
+            throw new DemoError(400, 'validation_failed', 'Nom du passager trop court');
+          try {
+            return { name: p.name.trim(), phone: parseCongoMobile(p.phone).e164 };
+          } catch {
+            throw new DemoError(400, 'validation_failed', `Numéro invalide : ${p.phone}`);
+          }
+        });
+        const seats = freeSeats(
+          t.seats,
+          live(t).map((x) => x.seat),
+          passengers.length,
+        );
+        if (seats.length < passengers.length)
+          throw new DemoError(409, 'not_enough_seats', 'Plus assez de places', {
+            seatsLeft: seats.length,
+          });
+        const total = t.fare * passengers.length;
+        const shop = this.shop(t.sellerId);
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: shop.id,
+          status: 'pending_payment',
+          items: [],
+          deliveryFee: 0,
+          courierShare: 0,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: shop.pickupZoneId,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: passengers[0]!.name,
+            phone: passengers[0]!.phone,
+            landmark: t.departurePoint,
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'ticket_booked', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'ticket',
+          ticket: {
+            tripId: t.id,
+            company: shop.shopName,
+            fromCity: t.fromCity,
+            toCity: t.toCity,
+            departsAt: t.departsAt,
+            durationMinutes: t.durationMinutes,
+            departurePoint: t.departurePoint,
+            busLabel: t.busLabel,
+          },
+          ticketTotal: total,
+          ticketCommission: lineCommission(total, commissionRateBps(TRANSPORT_CATEGORY)),
+        };
+        const random = (n: number) => Math.floor(this.deps.random() * n);
+        passengers.forEach((p, i) =>
+          busTickets().push({
+            id: this.deps.newId(),
+            orderId: order.id,
+            tripId: t.id,
+            seat: seats[i]!,
+            name: p.name,
+            phone: p.phone,
+            code: ticketCode(random),
+            boardedAt: null,
+          }),
+        );
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        return { checkoutId: checkout.id, orderId: order.id, total, seats };
+      },
+      201,
+    );
+    this.on(
+      'POST',
+      '/v1/bus/orders/{id}/cancel',
+      ({ user, params }): Ok<'/v1/bus/orders/{id}/cancel', 'post'> => {
+        const me = user();
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.buyerId === me.id && x.kind === 'ticket',
+        );
+        if (!o) throw notFound('Commande');
+        if (o.status !== 'preparing')
+          throw conflict('invalid_transition', 'Billets non annulables');
+        if (
+          Date.parse(o.ticket!.departsAt) - this.now().getTime() <
+          BUS.cancelUntilHours * 3_600_000
+        )
+          throw conflict(
+            'too_late_to_cancel',
+            `Annulation possible jusqu'à ${BUS.cancelUntilHours} h avant le départ`,
+          );
+        this.cancel(o, 'ticket_cancelled', 'Annulés par le voyageur', true);
+        return { id: o.id, status: o.status };
+      },
+    );
+    this.on('GET', '/v1/seller/bus/trips', ({ user }): Ok<'/v1/seller/bus/trips', 'get'> => {
+      const shop = company(user());
+      const today = new Date(this.now().getTime() + 3_600_000).toISOString().slice(0, 10);
+      for (let d = 0; d < 3; d++)
+        materialize(
+          new Date(Date.parse(`${today}T12:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10),
+        );
+      const since = this.now().getTime() - 2 * 86_400_000;
+      return {
+        items: busTrips()
+          .filter((t) => t.sellerId === shop.id && Date.parse(t.departsAt) > since)
+          .sort((a, b) => a.departsAt.localeCompare(b.departsAt))
+          .map(companyView),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/seller/bus/trips',
+      ({ user, body }): Ok<'/v1/seller/bus/trips', 'post', 201> => {
+        const shop = company(user());
+        const b = body as S['BusTrip'] & { departsAt: string };
+        if (b.fromCity === b.toCity)
+          throw new DemoError(400, 'validation_failed', 'Villes identiques');
+        if (Date.parse(b.departsAt) <= this.now().getTime())
+          throw new DemoError(422, 'date_in_past', 'Choisissez une heure à venir');
+        const t: Trip = {
+          id: this.deps.newId(),
+          sellerId: shop.id,
+          fromCity: String(b.fromCity),
+          toCity: String(b.toCity),
+          departsAt: new Date(b.departsAt).toISOString(),
+          durationMinutes: Number(b.durationMinutes),
+          fare: Number(b.fare),
+          seats: Number(b.seats),
+          busLabel: b.busLabel || null,
+          departurePoint: String(b.departurePoint),
+          status: 'scheduled',
+          cancelReason: null,
+        };
+        busTrips().push(t);
+        return companyView(t);
+      },
+      201,
+    );
+    this.on(
+      'GET',
+      '/v1/seller/bus/trips/{id}/passengers',
+      (ctx): Ok<'/v1/seller/bus/trips/{id}/passengers', 'get'> => {
+        const t = ownTrip(ctx);
+        return {
+          trip: companyView(t),
+          items: live(t)
+            .filter((x) => this.state.orders.find((o) => o.id === x.orderId)?.paidAt)
+            .sort((a, b) => a.seat - b.seat)
+            .map((x) => ({
+              seat: x.seat,
+              name: x.name,
+              ref: this.state.orders.find((o) => o.id === x.orderId)!.publicRef,
+              boardedAt: x.boardedAt,
+            })),
+        };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/bus/trips/{id}/board',
+      (ctx): Ok<'/v1/seller/bus/trips/{id}/board', 'post'> => {
+        const t = ownTrip(ctx);
+        const code = String(ctx.body.code ?? '')
+          .trim()
+          .toUpperCase();
+        const x = live(t).find(
+          (y) => y.code === code && this.state.orders.find((o) => o.id === y.orderId)?.paidAt,
+        );
+        if (!x) throw new DemoError(404, 'ticket_not_found', 'Billet inconnu pour ce départ');
+        if (x.boardedAt)
+          throw new DemoError(409, 'already_boarded', `Place ${x.seat} déjà embarquée`, {
+            seat: x.seat,
+          });
+        x.boardedAt = this.iso();
+        return { seat: x.seat, name: x.name, boarded: true };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/bus/trips/{id}/cancel',
+      (ctx): Ok<'/v1/seller/bus/trips/{id}/cancel', 'post'> => {
+        const t = ownTrip(ctx);
+        if (t.status !== 'scheduled')
+          throw conflict('trip_not_cancellable', 'Départ déjà parti ou annulé');
+        const reason = String(ctx.body.reason ?? '');
+        t.status = 'cancelled';
+        t.cancelReason = reason;
+        let refunded = 0;
+        for (const o of this.state.orders) {
+          if (o.kind !== 'ticket' || o.ticket?.tripId !== t.id || o.status !== 'preparing')
+            continue;
+          this.cancel(o, 'ticket_cancelled', `Départ annulé : ${reason}`, true);
+          refunded++;
+        }
+        return { id: t.id, status: 'cancelled', refundedOrders: refunded };
       },
     );
 

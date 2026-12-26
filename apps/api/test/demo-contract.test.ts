@@ -500,7 +500,7 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   });
 
   it('restaurants, plats à options et envoi de colis, comme le serveur', () => {
-    const { call, login, api, lastCode } = demo();
+    const { call, login, api, lastCode, advance } = demo();
     const buyer = login(DEMO_ACCOUNTS.buyer.phone);
     // 9 h à Pointe-Noire : le restaurant de démonstration est ouvert.
     const restaurants = call(null, 'GET', '/v1/restaurants', { query: { city: 'Pointe-Noire' } });
@@ -581,6 +581,58 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       body: { reason: 'done' },
     });
     expect(call(buyer, 'GET', '/v1/me/listings').items[0]!.status).toBe('closed');
+
+    // Billets de bus : recherche, deux places, paiement, codes, embarquement, départ.
+    expect(call(null, 'GET', '/v1/bus/cities').items).toContain('Dolisie');
+    const trips = call(null, 'GET', '/v1/bus/trips', {
+      query: { from: 'Pointe-Noire', to: 'Brazzaville', date: '2026-10-30' },
+    }).items;
+    expect(trips).toHaveLength(2);
+    const booked = call(buyer, 'POST', '/v1/bus/bookings', {
+      body: {
+        tripId: trips[0].id,
+        passengers: [
+          { name: 'Prisca Nkounkou', phone: '06 612 34 98' },
+          { name: 'Grâce Nkounkou', phone: '05 300 11 22' },
+        ],
+      },
+      expect: 201,
+    });
+    expect(booked.seats).toEqual([1, 2]);
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: booked.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(AUTO_PIN_MS + 1);
+    expect(call(buyer, 'GET', '/v1/orders/{id}', { params: { id: booked.orderId } })).toMatchObject(
+      { kind: 'ticket', status: 'preparing', total: 24_000 },
+    );
+    const busCo = login(DEMO_ACCOUNTS.bus.phone);
+    const code = lastCode('+242053001122', 'ticket_code');
+    expect(
+      call(busCo, 'POST', '/v1/seller/bus/trips/{id}/board', {
+        params: { id: trips[0].id },
+        body: { code },
+      }).seat,
+    ).toBe(2);
+    expect(
+      call(busCo, 'GET', '/v1/seller/bus/trips/{id}/passengers', { params: { id: trips[0].id } })
+        .items,
+    ).toHaveLength(2);
+    expect(call(busCo, 'GET', '/v1/seller/bus/trips').items.length).toBeGreaterThan(0);
+    call(busCo, 'POST', '/v1/seller/bus/trips', {
+      body: {
+        fromCity: 'Pointe-Noire',
+        toCity: 'Nkayi',
+        departsAt: '2026-10-31T06:00:00.000Z',
+        durationMinutes: 300,
+        fare: 7_000,
+        seats: 18,
+        departurePoint: 'Gare routière du Grand Marché',
+      },
+      expect: 201,
+    });
 
     // Artisans : demande de devis, devis, paiement, travail terminé avec le code du client.
     const artisans = call(null, 'GET', '/v1/artisans', { query: { city: 'Pointe-Noire' } });
@@ -737,5 +789,10 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
     ).toMatchObject({
       status: 'refunded',
     });
+    // Le car est parti : billets « remis » (48 h de réclamation).
+    advance(2 * 86_400_000);
+    expect(call(buyer, 'GET', '/v1/orders/{id}', { params: { id: booked.orderId } }).status).toBe(
+      'delivered',
+    );
   });
 });
