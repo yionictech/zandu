@@ -1,5 +1,5 @@
 import { DemoApi, DEMO_RIDER_PHONE, type EngineDeps } from './engine.js';
-import { CATEGORY_BY_SLUG, LUMUMBA, TIE_TIE } from './reference.js';
+import { CATEGORY_BY_SLUG, LUMUMBA, MVOUMVOU, TIE_TIE } from './reference.js';
 import type { components } from '@zandu/api-client';
 import type { DemoState, DShop, DUser } from './state.js';
 
@@ -114,6 +114,14 @@ const SHOPS = [
     operator: 'airtel',
     categories: ['sante'],
   },
+  {
+    key: 'depot',
+    phone: '+242061000009',
+    owner: 'Rodrigue Ibara',
+    name: 'Dépôt Gaz et Eau de Mvoumvou',
+    operator: 'mtn',
+    categories: ['gaz', 'eau'],
+  },
 ] as const;
 
 /** Plats du restaurant de démonstration, avec leurs choix. */
@@ -133,7 +141,18 @@ const ACCOMPAGNEMENT = {
     { label: 'Frites', extra: 500 },
   ],
 };
+const bottle = (deposit: number, name = 'Bouteille'): S['DishOptions'][number] => ({
+  name,
+  choices: [
+    { label: 'Échange', extra: 0 },
+    { label: 'Consigne', extra: deposit },
+  ],
+});
 const DISH_OPTIONS: Record<string, S['DishOptions']> = {
+  // Gaz et eau : « Échange » (le livreur reprend la vide) ou « Consigne » (première bouteille).
+  'gaz-6kg': [bottle(12_000)],
+  'gaz-12kg': [bottle(18_000)],
+  'bidon-eau-19l': [bottle(3_000, 'Bidon')],
   'poulet-dg': [TAILLE, ACCOMPAGNEMENT],
   'poisson-braise': [TAILLE, ACCOMPAGNEMENT],
   'saka-saka': [ACCOMPAGNEMENT],
@@ -159,7 +178,43 @@ const PRODUCTS: Array<
     description: string,
   ]
 > = [
-  // Pharmacies : produits sans ordonnance (les plus anciens, l'accueil montre les nouveautés).
+  // Dépôt gaz et eau, puis pharmacies (les plus anciens, l'accueil montre les nouveautés).
+  [
+    'gaz-6kg',
+    'depot',
+    'gaz',
+    'Gaz butane 6 kg',
+    3500,
+    30,
+    'Recharge livrée chez vous. Échange : le livreur reprend votre bouteille vide. Consigne : première bouteille.',
+  ],
+  [
+    'gaz-12kg',
+    'depot',
+    'gaz',
+    'Gaz butane 12,5 kg',
+    6500,
+    30,
+    'La bouteille de la cuisine familiale. Échange de la vide ou consigne pour une première bouteille.',
+  ],
+  [
+    'bidon-eau-19l',
+    'depot',
+    'eau',
+    'Bidon d’eau minérale 19 L',
+    2500,
+    40,
+    'Pour fontaine. Le livreur reprend le bidon vide (échange) ; sinon consigne du bidon.',
+  ],
+  [
+    'pack-eau',
+    'depot',
+    'eau',
+    'Pack d’eau minérale 6 × 1,5 L',
+    2000,
+    60,
+    'Eau minérale en bouteilles, livrée fraîche si possible.',
+  ],
   [
     'paracetamol-500',
     'pharma',
@@ -402,7 +457,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       slug: `demo-${s.key}`,
       kind: 'individual',
       city: 'Pointe-Noire',
-      pickupZoneId: s.key === 'pharma' ? TIE_TIE : LUMUMBA,
+      pickupZoneId: s.key === 'pharma' ? TIE_TIE : s.key === 'depot' ? MVOUMVOU : LUMUMBA,
       payoutPhone: s.phone,
       payoutOperator: s.operator,
       payoutAccountName: s.owner,

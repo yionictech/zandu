@@ -115,11 +115,11 @@ const delivery = {
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
     const { call, login } = demo();
-    expect(call(null, 'GET', '/v1/categories')).toHaveLength(10);
+    expect(call(null, 'GET', '/v1/categories')).toHaveLength(13);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });
-    expect(all.items).toHaveLength(23);
+    expect(all.items).toHaveLength(27);
     expect(all.items[0].coverImage).toMatch(/^data:image\/jpeg;base64,/);
     const search = call(null, 'GET', '/v1/products', { query: { q: 'ecouteurs' } });
     expect(search.items.map((p: any) => p.title)).toEqual(['Écouteurs Bluetooth sans fil']);
@@ -607,6 +607,36 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       expect: 422,
     });
     advance(-10 * 3_600_000);
+
+    // Gaz et eau : bouteille en consigne, abonnement, rappel, recommande en un geste.
+    const gasItems = call(null, 'GET', '/v1/products', {
+      query: { categoryId: '10000000-0000-4000-8000-000000000013', limit: '50' },
+    }).items;
+    expect(gasItems).toHaveLength(2);
+    const big = gasItems.find((p: { title: string }) => p.title.includes('12,5'));
+    const { mode: _home, ...refillDelivery } = delivery;
+    const sub = call(buyer, 'POST', '/v1/refills/subscriptions', {
+      body: {
+        productId: big.id,
+        options: ['Consigne'],
+        quantity: 1,
+        everyDays: 14,
+        firstAt: new Date(advance(0) + 3_600_000).toISOString(),
+        delivery: refillDelivery,
+      },
+      expect: 201,
+    });
+    expect(sub).toMatchObject({ due: false, everyDays: 14 });
+    advance(2 * 3_600_000);
+    expect(call(buyer, 'GET', '/v1/refills/subscriptions').items[0].due).toBe(true);
+    const refillCheckout = call(buyer, 'POST', '/v1/refills/subscriptions/{id}/order', {
+      params: { id: sub.id },
+      expect: 201,
+    });
+    expect(refillCheckout.orders[0].items[0].unitPrice).toBe(24_500);
+    expect(call(buyer, 'GET', '/v1/refills/subscriptions').items[0].due).toBe(false);
+    call(buyer, 'DELETE', '/v1/refills/subscriptions/{id}', { params: { id: sub.id } });
+    advance(-2 * 3_600_000);
 
     // Billets de bus : recherche, deux places, paiement, codes, embarquement, départ.
     expect(call(null, 'GET', '/v1/bus/cities').items).toContain('Dolisie');

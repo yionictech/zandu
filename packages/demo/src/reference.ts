@@ -59,17 +59,36 @@ export const CATEGORIES = [
     slug: 'sante',
     name: 'Santé et pharmacie',
   },
+  {
+    id: '10000000-0000-4000-8000-000000000012',
+    parentId: null,
+    slug: 'gaz-eau',
+    name: 'Gaz et eau',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000013',
+    parentId: '10000000-0000-4000-8000-000000000012',
+    slug: 'gaz',
+    name: 'Gaz',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000014',
+    parentId: '10000000-0000-4000-8000-000000000012',
+    slug: 'eau',
+    name: 'Eau',
+  },
 ] as const;
 
 export const CATEGORY_BY_SLUG: Record<string, string> = Object.fromEntries(
   CATEGORIES.map((c) => [c.slug, c.id]),
 );
 
-/** Commission : 10 % par défaut, 8 % électronique, 12 % mode et beauté (en points de base). */
+/** Commission : 10 % par défaut, 8 % électronique, 12 % mode et beauté, 5 % gaz et eau (points de base). */
 const RATES: Record<string, number> = {
   '10000000-0000-4000-8000-000000000001': 800,
   '10000000-0000-4000-8000-000000000004': 1200,
   '10000000-0000-4000-8000-000000000005': 1200,
+  '10000000-0000-4000-8000-000000000012': 500,
 };
 export const DEFAULT_RATE_BPS = 1000;
 
@@ -104,6 +123,7 @@ export const ZONES = [
 
 export const LUMUMBA = '20000000-0000-4000-8000-000000000001';
 export const TIE_TIE = '20000000-0000-4000-8000-000000000003';
+export const MVOUMVOU = '20000000-0000-4000-8000-000000000002';
 
 export const PICKUP_POINTS = [
   {

@@ -315,6 +315,26 @@ export interface DemoState {
     code: string;
     boardedAt: string | null;
   }>;
+  /** Gaz et eau : abonnements de recharge (rappel à l'échéance, le client paie chaque fois). */
+  refillSubscriptions?: Array<{
+    id: string;
+    buyerId: string;
+    productId: string;
+    options: string[];
+    quantity: number;
+    everyDays: number;
+    delivery: {
+      zoneId: string;
+      recipientName: string;
+      phone: string;
+      landmark: string;
+      location?: { lat: number; lng: number; accuracy?: number };
+    };
+    nextAt: string;
+    remindedAt: string | null;
+    lastOrderAt: string | null;
+    active: boolean;
+  }>;
   /** Pharmacies de garde : tours déclarés, et relais de nuit de la démonstration. */
   pharmacyDuties?: Array<{
     id: string;

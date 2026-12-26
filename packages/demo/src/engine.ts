@@ -35,6 +35,10 @@ import {
   PHARMACY,
   freeSeats,
   ticketCode,
+  nextRefillAt,
+  REFILL,
+  refillReminderDue,
+  validFirstRefill,
 } from '@zandu/domain';
 import {
   CATEGORIES,
@@ -269,6 +273,22 @@ export class DemoApi {
         now > Date.parse(o.disputeWindowEndsAt)
       )
         this.complete(o, 'dispute_window_elapsed');
+    }
+    // Gaz et eau : un rappel par échéance d'abonnement.
+    for (const r of this.state.refillSubscriptions ?? []) {
+      if (!r.active) continue;
+      const due = new Date(r.nextAt);
+      if (!refillReminderDue(due, r.remindedAt ? new Date(r.remindedAt) : null, new Date(now)))
+        continue;
+      r.remindedAt = r.nextAt;
+      const p = this.state.products.find((x) => x.id === r.productId);
+      this.notify(
+        r.buyerId,
+        'refill_due',
+        'Gaz et eau : pensez à recommander',
+        `C'est le moment de recommander « ${p?.title ?? 'votre recharge'} ». Touchez pour commander en un geste.`,
+        `/gaz?due=${r.id}`,
+      );
     }
     // Cars partis (heure + 30 min) : billets « remis », 48 h de réclamation.
     for (const t of this.state.busTrips ?? []) {
@@ -2485,6 +2505,138 @@ export class DemoApi {
         );
         return { id: o.id, status: o.status };
       },
+    );
+
+    // Gaz et eau : abonnements de recharge ---------------------------------------------
+    const GAS_WATER = '10000000-0000-4000-8000-000000000012';
+    const refills = () => (this.state.refillSubscriptions ??= []);
+    const refillView = (r: NonNullable<DemoState['refillSubscriptions']>[number]) => {
+      const p = this.state.products.find((x) => x.id === r.productId)!;
+      const shop = this.state.shops.find((s) => s.id === p.sellerId)!;
+      return {
+        id: r.id,
+        productId: p.id,
+        title: p.title,
+        shopName: shop.shopName,
+        unitPrice: p.price,
+        coverImage: p.photos[0] ? photoUrl(p.photos[0].url) : null,
+        options: r.options,
+        quantity: r.quantity,
+        everyDays: r.everyDays as 7 | 14 | 21 | 30,
+        landmark: r.delivery.landmark,
+        nextAt: r.nextAt,
+        lastOrderAt: r.lastOrderAt,
+        due: r.active && Date.parse(r.nextAt) <= this.now().getTime(),
+        active: r.active,
+      };
+    };
+    this.on(
+      'GET',
+      '/v1/refills/subscriptions',
+      ({ user }): Ok<'/v1/refills/subscriptions', 'get'> => {
+        const me = user().id;
+        return {
+          items: refills()
+            .filter((r) => r.buyerId === me && r.active)
+            .sort((a, b) => a.nextAt.localeCompare(b.nextAt))
+            .map(refillView),
+        };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/refills/subscriptions',
+      ({ user, body }): Ok<'/v1/refills/subscriptions', 'post', 201> => {
+        const me = user();
+        const b = body as {
+          productId: string;
+          options?: string[];
+          quantity: number;
+          everyDays: number;
+          firstAt: string;
+          delivery: NonNullable<DemoState['refillSubscriptions']>[number]['delivery'];
+        };
+        const now = this.now();
+        if (!(REFILL.everyDays as readonly number[]).includes(b.everyDays))
+          throw new DemoError(400, 'validation_error', 'Fréquence : 7, 14, 21 ou 30 jours');
+        if (!(b.quantity >= 1 && b.quantity <= REFILL.maxQuantity))
+          throw new DemoError(400, 'validation_error', `Quantité : 1 à ${REFILL.maxQuantity}`);
+        if (!validFirstRefill(new Date(b.firstAt), now))
+          throw new DemoError(
+            422,
+            'refill_first_date',
+            `Première recharge dans les ${REFILL.firstWithinDays} jours`,
+          );
+        const p = this.state.products.find((x) => x.id === b.productId && x.status === 'published');
+        const cat = p && CATEGORIES.find((c) => c.id === p.categoryId);
+        if (!p || !cat || (cat.id !== GAS_WATER && cat.parentId !== GAS_WATER))
+          throw new DemoError(
+            422,
+            'not_a_refill',
+            'Abonnement possible pour le gaz et l’eau seulement',
+          );
+        dishChoices(p, b.options);
+        if (refills().filter((r) => r.buyerId === me.id && r.active).length >= 5)
+          throw new DemoError(422, 'refill_limit', 'Cinq abonnements au plus');
+        const sub = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          productId: p.id,
+          options: b.options ?? [],
+          quantity: b.quantity,
+          everyDays: b.everyDays,
+          delivery: b.delivery,
+          nextAt: new Date(b.firstAt).toISOString(),
+          remindedAt: null,
+          lastOrderAt: null,
+          active: true,
+        };
+        refills().push(sub);
+        return refillView(sub);
+      },
+      201,
+    );
+    this.on(
+      'DELETE',
+      '/v1/refills/subscriptions/{id}',
+      ({ user, params }): Ok<'/v1/refills/subscriptions/{id}', 'delete'> => {
+        const r = refills().find((x) => x.id === params.id && x.buyerId === user().id && x.active);
+        if (!r) throw new DemoError(404, 'not_found', 'Abonnement introuvable');
+        r.active = false;
+        return { id: r.id, active: false };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/refills/subscriptions/{id}/order',
+      (ctx): Ok<'/v1/refills/subscriptions/{id}/order', 'post', 201> => {
+        const r = refills().find(
+          (x) => x.id === ctx.params.id && x.buyerId === ctx.user().id && x.active,
+        );
+        if (!r) throw new DemoError(404, 'not_found', 'Abonnement introuvable');
+        const route = this.routes.find(
+          (x) => x.method === 'POST' && x.pattern.test('/v1/checkouts'),
+        )!;
+        const checkout = route.run({
+          ...ctx,
+          params: {},
+          body: {
+            items: [
+              {
+                productId: r.productId,
+                quantity: r.quantity,
+                ...(r.options.length ? { options: r.options } : {}),
+              },
+            ],
+            delivery: { mode: 'home', ...r.delivery },
+          },
+        }) as Ok<'/v1/checkouts', 'post', 201>;
+        const now = this.now();
+        r.nextAt = nextRefillAt(now, r.everyDays).toISOString();
+        r.lastOrderAt = now.toISOString();
+        return checkout;
+      },
+      201,
     );
 
     // Pharmacies de garde ---------------------------------------------------------
