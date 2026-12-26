@@ -577,6 +577,28 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
     }
     case 'alert.support':
       return support(String(p.message));
+    case 'refill.due': {
+      // Abonnement gaz et eau : « c'est le moment de recommander », notification puis SMS.
+      const { rows } = await db.query<{ title: string }>(
+        `SELECT p.title FROM refill_subscriptions r JOIN products p ON p.id = r.product_id
+         WHERE r.id = $1 AND r.active`,
+        [event.aggregate_id],
+      );
+      const buyer = await db.query<{ phone: string }>('SELECT phone FROM users WHERE id = $1', [
+        p.buyerId,
+      ]);
+      if (!rows[0] || !buyer.rows[0]) return [];
+      return [
+        {
+          userId: String(p.buyerId),
+          recipient: buyer.rows[0].phone,
+          channel: 'push' as const,
+          template: 'refill_due',
+          variables: { title: rows[0].title },
+          url: `/gaz?due=${event.aggregate_id}`,
+        },
+      ];
+    }
     case 'listing.message': {
       // Petite annonce : notification sur le téléphone du destinataire (pas de numéro montré).
       const { rows } = await db.query<{ body: string; title: string; sender: string | null }>(

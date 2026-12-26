@@ -12,15 +12,23 @@ INSERT INTO categories (id, parent_id, slug, name, position) VALUES
   ('10000000-0000-4000-8000-000000000008', NULL, 'repas', 'Repas et boissons', 6),
   ('10000000-0000-4000-8000-000000000009', NULL, 'services-domicile', 'Services à domicile', 7),
   ('10000000-0000-4000-8000-000000000010', NULL, 'transport', 'Transport', 8),
-  ('10000000-0000-4000-8000-000000000011', NULL, 'sante', 'Santé et pharmacie', 9)
+  ('10000000-0000-4000-8000-000000000011', NULL, 'sante', 'Santé et pharmacie', 9),
+  ('10000000-0000-4000-8000-000000000012', NULL, 'gaz-eau', 'Gaz et eau', 10),
+  ('10000000-0000-4000-8000-000000000013', '10000000-0000-4000-8000-000000000012', 'gaz', 'Gaz', 1),
+  ('10000000-0000-4000-8000-000000000014', '10000000-0000-4000-8000-000000000012', 'eau', 'Eau', 2)
 ON CONFLICT DO NOTHING;
 
--- Commission : 10 % par défaut, 8 % électronique (faible marge), 12 % mode et beauté.
+-- Commission : 10 % par défaut, 8 % électronique (faible marge), 12 % mode et beauté, 5 % gaz et eau.
 INSERT INTO commission_rules (scope, category_id, rate_bps, valid_from, note) VALUES
   ('default',  NULL,                                   1000, '2026-01-01', 'Taux par défaut'),
   ('category', '10000000-0000-4000-8000-000000000001',  800, '2026-01-01', 'Électronique'),
   ('category', '10000000-0000-4000-8000-000000000004', 1200, '2026-01-01', 'Mode'),
   ('category', '10000000-0000-4000-8000-000000000005', 1200, '2026-01-01', 'Beauté');
+-- 5 % gaz et eau (déjà posé par la migration 0033 sur une base existante).
+INSERT INTO commission_rules (scope, category_id, rate_bps, valid_from, note)
+SELECT 'category', '10000000-0000-4000-8000-000000000012', 500, '2026-01-01', 'Gaz et eau'
+WHERE NOT EXISTS (SELECT 1 FROM commission_rules
+                  WHERE category_id = '10000000-0000-4000-8000-000000000012');
 
 -- Arrondissements de Pointe-Noire et de Brazzaville.
 INSERT INTO delivery_zones (id, city, name) VALUES

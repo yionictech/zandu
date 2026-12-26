@@ -45,6 +45,8 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : votre paiement de ${v.amount} est arrivé après l'expiration de la commande. Il vous est remboursé automatiquement.`,
   incoming_call: (v) =>
     `Zandu : ${v.caller} vous appelle (commande ${v.ref}). Touchez pour répondre.`,
+  refill_due: (v) =>
+    `Zandu : c'est le moment de recommander « ${v.title} ». Ouvrez l'application pour commander en un geste ; vous payez par Mobile Money.`,
   listing_message: (v) => `Zandu : ${v.author} (annonce « ${v.title} ») : ${v.preview}`,
   order_message: (v) => `Zandu : ${v.author} (commande ${v.ref}) : ${v.preview}`,
   support_alert: (v) => `[Zandu support] ${v.message}`,
@@ -118,6 +120,7 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
 export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   order_message: { title: 'Nouveau message', fallback: false },
   listing_message: { title: 'Message sur votre annonce', fallback: false },
+  refill_due: { title: 'Gaz et eau : pensez à recommander', fallback: true },
   incoming_call: { title: 'Appel entrant', fallback: false },
   seller_new_order: { title: 'Nouvelle commande', fallback: true },
   seller_dispute_opened: { title: 'Litige ouvert', fallback: true },

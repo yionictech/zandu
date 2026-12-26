@@ -698,6 +698,64 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/refills/subscriptions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes abonnements actifs (échus en tête) */
+    get: operations['listRefillSubscriptions'];
+    put?: never;
+    /**
+     * S'abonner à une recharge de gaz ou d'eau
+     * @description Rappel (notification puis SMS) à chaque échéance ; le client recommande en un geste et paie lui-même. 422 not_a_refill (hors rayon Gaz et eau), options_required, refill_first_date (première échéance au-delà de 30 jours) ou refill_limit (5 au plus).
+     */
+    post: operations['createRefillSubscription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/refills/subscriptions/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Arrêter un abonnement */
+    delete: operations['stopRefillSubscription'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/refills/subscriptions/{id}/order': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Recommander (même produit, mêmes choix, même adresse)
+     * @description Crée le panier à payer ; la prochaine échéance part d'aujourd'hui.
+     */
+    post: operations['orderRefill'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/listings': {
     parameters: {
       query?: never;
@@ -4326,6 +4384,29 @@ export interface components {
       endsAt: string;
       note?: string | null;
     };
+    RefillSubscription: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      productId: string;
+      title: string;
+      shopName: string;
+      /** @description Prix de base (sans la consigne éventuelle) */
+      unitPrice: number;
+      coverImage: string | null;
+      options: string[];
+      quantity: number;
+      /** @enum {integer} */
+      everyDays: 7 | 14 | 21 | 30;
+      landmark: string;
+      /** Format: date-time */
+      nextAt: string;
+      /** Format: date-time */
+      lastOrderAt: string | null;
+      /** @description Échéance atteinte : à recommander */
+      due: boolean;
+      active: boolean;
+    };
     Listing: {
       /** Format: uuid */
       id: string;
@@ -5949,6 +6030,127 @@ export interface operations {
         content?: never;
       };
       404: components['responses']['Error'];
+    };
+  };
+  listRefillSubscriptions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['RefillSubscription'][];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  createRefillSubscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          productId: string;
+          /** @description Une proposition par choix (« Échange » ou « Consigne ») */
+          options?: string[];
+          quantity: number;
+          /** @enum {integer} */
+          everyDays: 7 | 14 | 21 | 30;
+          /** Format: date-time */
+          firstAt: string;
+          delivery: {
+            /** Format: uuid */
+            zoneId: string;
+            recipientName: string;
+            phone: string;
+            landmark: string;
+            location?: components['schemas']['GeoPoint'];
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description Créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RefillSubscription'];
+        };
+      };
+      400: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  stopRefillSubscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Arrêté */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            active: boolean;
+          };
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  orderRefill: {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Panier créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Checkout'];
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
     };
   };
   listListings: {

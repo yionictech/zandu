@@ -43,6 +43,8 @@ tags:
     description: Billets de bus interurbains, places et code d'embarquement
   - name: Pharmacies
     description: Pharmacies de garde et leurs tours de garde (produits sans ordonnance)
+  - name: Gaz et eau
+    description: Abonnements de recharge (le catalogue des dépôts est le rayon « Gaz et eau »)
   - name: Catalogue
     description: Catégories, recherche, fiches produit, zones de livraison (public)
   - name: Vendeur
@@ -1211,6 +1213,100 @@ paths:
       responses:
         '204': { description: Supprimée }
         '404': { $ref: '#/components/responses/Error' }
+  /v1/refills/subscriptions:
+    get:
+      tags: [Gaz et eau]
+      summary: Mes abonnements actifs (échus en tête)
+      operationId: listRefillSubscriptions
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/RefillSubscription' } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Gaz et eau]
+      summary: S'abonner à une recharge de gaz ou d'eau
+      description: >-
+        Rappel (notification puis SMS) à chaque échéance ; le client recommande en un geste et
+        paie lui-même. 422 not_a_refill (hors rayon Gaz et eau), options_required,
+        refill_first_date (première échéance au-delà de 30 jours) ou refill_limit (5 au plus).
+      operationId: createRefillSubscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, quantity, everyDays, firstAt, delivery]
+              properties:
+                productId: { type: string, format: uuid }
+                options:
+                  description: Une proposition par choix (« Échange » ou « Consigne »)
+                  type: array
+                  maxItems: 3
+                  items: { type: string, minLength: 1, maxLength: 40 }
+                quantity: { type: integer, minimum: 1, maximum: 4 }
+                everyDays: { type: integer, enum: [7, 14, 21, 30] }
+                firstAt: { type: string, format: date-time }
+                delivery:
+                  type: object
+                  required: [zoneId, recipientName, phone, landmark]
+                  properties:
+                    zoneId: { type: string, format: uuid }
+                    recipientName: { type: string, minLength: 2, maxLength: 80 }
+                    phone: { type: string }
+                    landmark: { type: string, minLength: 5, maxLength: 300 }
+                    location: { $ref: '#/components/schemas/GeoPoint' }
+      responses:
+        '201':
+          description: Créé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefillSubscription' }
+        '400': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/refills/subscriptions/{id}:
+    delete:
+      tags: [Gaz et eau]
+      summary: Arrêter un abonnement
+      operationId: stopRefillSubscription
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Arrêté
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, active]
+                properties:
+                  id: { type: string, format: uuid }
+                  active: { type: boolean }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/refills/subscriptions/{id}/order:
+    post:
+      tags: [Gaz et eau]
+      summary: Recommander (même produit, mêmes choix, même adresse)
+      description: Crée le panier à payer ; la prochaine échéance part d'aujourd'hui.
+      operationId: orderRefill
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '201':
+          description: Panier créé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Checkout' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /v1/listings:
     get:
       tags: [Annonces]
@@ -7371,6 +7467,40 @@ components:
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         note: { type: [string, 'null'] }
+    RefillSubscription:
+      type: object
+      required:
+        [
+          id,
+          productId,
+          title,
+          shopName,
+          unitPrice,
+          coverImage,
+          options,
+          quantity,
+          everyDays,
+          landmark,
+          nextAt,
+          lastOrderAt,
+          due,
+          active,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        title: { type: string }
+        shopName: { type: string }
+        unitPrice: { type: integer, description: 'Prix de base (sans la consigne éventuelle)' }
+        coverImage: { type: [string, 'null'] }
+        options: { type: array, items: { type: string } }
+        quantity: { type: integer }
+        everyDays: { type: integer, enum: [7, 14, 21, 30] }
+        landmark: { type: string }
+        nextAt: { type: string, format: date-time }
+        lastOrderAt: { type: [string, 'null'], format: date-time }
+        due: { type: boolean, description: 'Échéance atteinte : à recommander' }
+        active: { type: boolean }
     Listing:
       type: object
       required:
