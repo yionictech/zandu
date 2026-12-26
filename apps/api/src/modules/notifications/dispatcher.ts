@@ -525,6 +525,33 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
     }
     case 'alert.support':
       return support(String(p.message));
+    case 'listing.message': {
+      // Petite annonce : notification sur le téléphone du destinataire (pas de numéro montré).
+      const { rows } = await db.query<{ body: string; title: string; sender: string | null }>(
+        `SELECT m.body, l.title, u.full_name AS sender
+         FROM listing_messages m JOIN listings l ON l.id = m.listing_id
+         JOIN users u ON u.id = m.sender_id WHERE m.id = $1`,
+        [p.messageId],
+      );
+      const m = rows[0];
+      if (!m) return [];
+      const preview = m.body.length > 120 ? `${m.body.slice(0, 117)}…` : m.body;
+      return [
+        {
+          userId: String(p.recipientId),
+          recipient: '',
+          channel: 'push' as const,
+          template: 'listing_message',
+          variables: {
+            author: (m.sender ?? 'Particulier').trim().split(/\s+/)[0]!,
+            title: m.title,
+            preview,
+          },
+          url: `/annonces/${event.aggregate_id}/messages?buyerId=${String(p.buyerId)}`,
+          pushOnly: true,
+        },
+      ];
+    }
     case 'staff.access': {
       // Par SMS : un changement d'accès doit arriver même sans WhatsApp ni données mobiles.
       const { rows } = await db.query<{ phone: string }>('SELECT phone FROM users WHERE id = $1', [

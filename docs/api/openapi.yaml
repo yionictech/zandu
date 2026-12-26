@@ -37,6 +37,8 @@ security:
 tags:
   - name: Authentification
     description: Connexion par code SMS et sessions révocables
+  - name: Annonces
+    description: Petites annonces entre particuliers, contact par la messagerie Zandu
   - name: Catalogue
     description: Catégories, recherche, fiches produit, zones de livraison (public)
   - name: Vendeur
@@ -871,6 +873,303 @@ paths:
                         coverImage: { type: [string, 'null'], format: uri }
                         openNow: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
+
+  /v1/listings:
+    get:
+      tags: [Annonces]
+      summary: Petites annonces en ligne
+      operationId: listListings
+      security: []
+      parameters:
+        - {
+            name: kind,
+            in: query,
+            required: false,
+            schema: { $ref: '#/components/schemas/ListingKind' },
+          }
+        - { name: city, in: query, required: false, schema: { type: string } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 80 } }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 50 },
+          }
+        - { name: before, in: query, required: false, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Listing' } }
+        '400': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Annonces]
+      summary: Publier une petite annonce (30 jours)
+      operationId: createListing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, title, description, zoneId]
+              properties:
+                kind: { $ref: '#/components/schemas/ListingKind' }
+                title: { type: string, minLength: 5, maxLength: 120 }
+                description: { type: string, minLength: 10, maxLength: 3000 }
+                price: { type: integer, minimum: 1 }
+                pricePeriod: { type: string, enum: [once, month] }
+                zoneId: { type: string, format: uuid }
+                photoUploadIds:
+                  type: array
+                  maxItems: 6
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Publiée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Listing' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /v1/listings/{id}:
+    get:
+      tags: [Annonces]
+      summary: Une petite annonce
+      operationId: getListing
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Listing' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/me/listings:
+    get:
+      tags: [Annonces]
+      summary: Mes annonces
+      operationId: myListings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Listing' } }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /v1/listings/{id}/close:
+    post:
+      tags: [Annonces]
+      summary: Fermer mon annonce (vendu, loué, pourvu, ou retirée)
+      operationId: closeListing
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [done, cancelled] }
+      responses:
+        '200':
+          description: Fermée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Listing' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/listings/{id}/renew:
+    post:
+      tags: [Annonces]
+      summary: Remettre mon annonce en ligne pour 30 jours
+      operationId: renewListing
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: En ligne
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Listing' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/listings/{id}/report:
+    post:
+      tags: [Annonces]
+      summary: Signaler une annonce (arnaque, contenu interdit)
+      operationId: reportListing
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200':
+          description: Signalée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, reported]
+                properties:
+                  id: { type: string, format: uuid }
+                  reported: { type: boolean, const: true }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/listings/{id}/messages:
+    get:
+      tags: [Annonces]
+      summary: Conversation d'une annonce (sans numéros)
+      operationId: listingMessages
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - name: buyerId
+          in: query
+          required: false
+          description: L'auteur de l'annonce précise la personne intéressée
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [listing, with, items]
+                properties:
+                  listing: { $ref: '#/components/schemas/Listing' }
+                  with:
+                    type: object
+                    required: [name]
+                    properties:
+                      name: { type: string }
+                  items: { type: array, items: { $ref: '#/components/schemas/ListingMessage' } }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Annonces]
+      summary: Écrire sur une annonce
+      operationId: sendListingMessage
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 2000 }
+                buyerId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Envoyé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingMessage' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /v1/me/listing-conversations:
+    get:
+      tags: [Annonces]
+      summary: Mes conversations d'annonces
+      operationId: myListingConversations
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [listingId, buyerId, title, asOwner, withName, lastMessage, lastAt]
+                      properties:
+                        listingId: { type: string, format: uuid }
+                        buyerId: { type: string, format: uuid }
+                        title: { type: string }
+                        asOwner: { type: boolean }
+                        withName: { type: string }
+                        lastMessage: { type: string }
+                        lastAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /v1/support/listings:
+    get:
+      tags: [Support]
+      summary: Annonces signalées
+      operationId: supportListings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Listing'
+                        - type: object
+                          required: [reasons]
+                          properties:
+                            reasons: { type: array, items: { type: string } }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /v1/support/listings/{id}/moderate:
+    post:
+      tags: [Support]
+      summary: Retirer ou rétablir une annonce signalée
+      operationId: moderateListing
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [remove, restore] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [active, removed] }
+        '404': { $ref: '#/components/responses/Error' }
 
   /v1/artisans:
     get:
@@ -3691,6 +3990,7 @@ paths:
                         dispute_evidence,
                         message_photo,
                         errand_receipt,
+                        listing_photo,
                       ],
                   }
                 contentType: { type: string, examples: [image/jpeg] }
@@ -6640,6 +6940,62 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/ParcelContent'
+    ListingKind:
+      type: string
+      enum: [job, housing, vehicle, item]
+      description: job = emploi ; housing = logement ; vehicle = véhicule ; item = objet d'occasion
+    Listing:
+      type: object
+      required:
+        [
+          id,
+          kind,
+          title,
+          description,
+          price,
+          pricePeriod,
+          photos,
+          zone,
+          zoneId,
+          city,
+          owner,
+          status,
+          expiresAt,
+          createdAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/ListingKind' }
+        title: { type: string }
+        description: { type: string }
+        price:
+          type: [integer, 'null']
+          description: 'Prix, loyer ou salaire (null : à débattre)'
+        pricePeriod: { type: string, enum: [once, month] }
+        photos: { type: array, items: { type: string, format: uri } }
+        zone: { type: string }
+        zoneId: { type: string, format: uuid }
+        city: { type: string }
+        owner:
+          type: object
+          required: [name, since]
+          description: Prénom seulement, jamais le numéro
+          properties:
+            name: { type: string }
+            since: { type: string, format: date-time }
+        status: { type: string, enum: [active, closed, hidden, removed] }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        closeReason: { type: [string, 'null'], description: Vue de l'auteur }
+        reportCount: { type: integer, description: Vue de l'auteur et du support }
+    ListingMessage:
+      type: object
+      required: [id, body, mine, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        body: { type: string }
+        mine: { type: boolean }
+        createdAt: { type: string, format: date-time }
     BookingRequest:
       type: object
       required:

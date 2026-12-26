@@ -550,6 +550,38 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       canEnterCode: false,
     });
 
+    // Petites annonces : liste, détail, publication, conversation sans numéro.
+    const annonces = call(null, 'GET', '/v1/listings', { query: { city: 'Pointe-Noire' } });
+    expect(annonces.items.length).toBeGreaterThanOrEqual(4);
+    const studio = annonces.items.find((l) => l.kind === 'housing')!;
+    expect(call(null, 'GET', '/v1/listings/{id}', { params: { id: studio.id } }).pricePeriod).toBe(
+      'month',
+    );
+    call(buyer, 'POST', '/v1/listings/{id}/messages', {
+      params: { id: studio.id },
+      body: { body: 'Bonjour, encore libre ?' },
+      expect: 201,
+    });
+    expect(
+      call(buyer, 'GET', '/v1/listings/{id}/messages', { params: { id: studio.id } }).items,
+    ).toHaveLength(1);
+    expect(call(buyer, 'GET', '/v1/me/listing-conversations').items[0]!.asOwner).toBe(false);
+    const mine = call(buyer, 'POST', '/v1/listings', {
+      body: {
+        kind: 'item',
+        title: 'Table en bois massif',
+        description: 'Table six places, très bon état, à venir chercher.',
+        price: 35_000,
+        zoneId: TIE_TIE,
+      },
+      expect: 201,
+    });
+    call(buyer, 'POST', '/v1/listings/{id}/close', {
+      params: { id: mine.id },
+      body: { reason: 'done' },
+    });
+    expect(call(buyer, 'GET', '/v1/me/listings').items[0]!.status).toBe('closed');
+
     // Artisans : demande de devis, devis, paiement, travail terminé avec le code du client.
     const artisans = call(null, 'GET', '/v1/artisans', { query: { city: 'Pointe-Noire' } });
     expect(artisans.items[0].shopName).toBe('Malonga Services');

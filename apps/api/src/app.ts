@@ -17,6 +17,7 @@ import { rideRoutes } from './modules/rides/rides.routes.js';
 import { errandRoutes } from './modules/errands/errands.routes.js';
 import { serviceRoutes } from './modules/services/services.routes.js';
 import { bookingRoutes } from './modules/bookings/bookings.routes.js';
+import { listingRoutes } from './modules/listings/listings.routes.js';
 import { promotionRoutes } from './modules/seller/promotions.routes.js';
 import { productViewRoutes, sellerStatsRoutes } from './modules/seller/stats.routes.js';
 import { riderReviewRoutes } from './modules/orders/rider-reviews.routes.js';
@@ -118,6 +119,7 @@ export async function buildApp(
   await app.register(errandRoutes(ctx));
   await app.register(serviceRoutes(ctx));
   await app.register(bookingRoutes(ctx));
+  await app.register(listingRoutes(ctx));
   await app.register(supportMessageRoutes(ctx));
 
   const messaging =

@@ -45,6 +45,7 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : votre paiement de ${v.amount} est arrivé après l'expiration de la commande. Il vous est remboursé automatiquement.`,
   incoming_call: (v) =>
     `Zandu : ${v.caller} vous appelle (commande ${v.ref}). Touchez pour répondre.`,
+  listing_message: (v) => `Zandu : ${v.author} (annonce « ${v.title} ») : ${v.preview}`,
   order_message: (v) => `Zandu : ${v.author} (commande ${v.ref}) : ${v.preview}`,
   support_alert: (v) => `[Zandu support] ${v.message}`,
   loyalty_earned: (v) =>
@@ -109,6 +110,7 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
  */
 export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   order_message: { title: 'Nouveau message', fallback: false },
+  listing_message: { title: 'Message sur votre annonce', fallback: false },
   incoming_call: { title: 'Appel entrant', fallback: false },
   seller_new_order: { title: 'Nouvelle commande', fallback: true },
   seller_dispute_opened: { title: 'Litige ouvert', fallback: true },
@@ -160,6 +162,7 @@ export const INBOX_HIDDEN = [
   'staff_access',
   'support_alert',
   'order_message',
+  'listing_message',
   'incoming_call',
 ];
 export const INBOX: Record<string, { title: string; body?: string }> = {

@@ -475,6 +475,178 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/listings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Petites annonces en ligne */
+    get: operations['listListings'];
+    put?: never;
+    /** Publier une petite annonce (30 jours) */
+    post: operations['createListing'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Une petite annonce */
+    get: operations['getListing'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/listings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes annonces */
+    get: operations['myListings'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/{id}/close': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Fermer mon annonce (vendu, loué, pourvu, ou retirée) */
+    post: operations['closeListing'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/{id}/renew': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Remettre mon annonce en ligne pour 30 jours */
+    post: operations['renewListing'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/{id}/report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Signaler une annonce (arnaque, contenu interdit) */
+    post: operations['reportListing'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/{id}/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Conversation d'une annonce (sans numéros) */
+    get: operations['listingMessages'];
+    put?: never;
+    /** Écrire sur une annonce */
+    post: operations['sendListingMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/listing-conversations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes conversations d'annonces */
+    get: operations['myListingConversations'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/support/listings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Annonces signalées */
+    get: operations['supportListings'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/support/listings/{id}/moderate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retirer ou rétablir une annonce signalée */
+    post: operations['moderateListing'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/artisans': {
     parameters: {
       query?: never;
@@ -3854,6 +4026,51 @@ export interface components {
       /** @description Envoi de colis — taille et contenu (null pour un achat) */
       parcel: null | components['schemas']['ParcelContent'];
     };
+    /**
+     * @description job = emploi ; housing = logement ; vehicle = véhicule ; item = objet d'occasion
+     * @enum {string}
+     */
+    ListingKind: 'job' | 'housing' | 'vehicle' | 'item';
+    Listing: {
+      /** Format: uuid */
+      id: string;
+      kind: components['schemas']['ListingKind'];
+      title: string;
+      description: string;
+      /** @description Prix, loyer ou salaire (null : à débattre) */
+      price: number | null;
+      /** @enum {string} */
+      pricePeriod: 'once' | 'month';
+      photos: string[];
+      zone: string;
+      /** Format: uuid */
+      zoneId: string;
+      city: string;
+      /** @description Prénom seulement, jamais le numéro */
+      owner: {
+        name: string;
+        /** Format: date-time */
+        since: string;
+      };
+      /** @enum {string} */
+      status: 'active' | 'closed' | 'hidden' | 'removed';
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** @description Vue de l'auteur */
+      closeReason?: string | null;
+      /** @description Vue de l'auteur et du support */
+      reportCount?: number;
+    };
+    ListingMessage: {
+      /** Format: uuid */
+      id: string;
+      body: string;
+      mine: boolean;
+      /** Format: date-time */
+      createdAt: string;
+    };
     BookingRequest: {
       /** Format: uuid */
       id: string;
@@ -5008,6 +5225,363 @@ export interface operations {
         };
       };
       400: components['responses']['Error'];
+    };
+  };
+  listListings: {
+    parameters: {
+      query?: {
+        kind?: components['schemas']['ListingKind'];
+        city?: string;
+        q?: string;
+        limit?: number;
+        before?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Listing'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  createListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          kind: components['schemas']['ListingKind'];
+          title: string;
+          description: string;
+          price?: number;
+          /** @enum {string} */
+          pricePeriod?: 'once' | 'month';
+          /** Format: uuid */
+          zoneId: string;
+          photoUploadIds?: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description Publiée */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Listing'];
+        };
+      };
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  getListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Listing'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  myListings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Listing'][];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  closeListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          reason: 'done' | 'cancelled';
+        };
+      };
+    };
+    responses: {
+      /** @description Fermée */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Listing'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  renewListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description En ligne */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Listing'];
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  reportListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Signalée */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            reported: true;
+          };
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  listingMessages: {
+    parameters: {
+      query?: {
+        /** @description L'auteur de l'annonce précise la personne intéressée */
+        buyerId?: string;
+      };
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            listing: components['schemas']['Listing'];
+            with: {
+              name: string;
+            };
+            items: components['schemas']['ListingMessage'][];
+          };
+        };
+      };
+      404: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  sendListingMessage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          body: string;
+          /** Format: uuid */
+          buyerId?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Envoyé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListingMessage'];
+        };
+      };
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  myListingConversations: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              /** Format: uuid */
+              listingId: string;
+              /** Format: uuid */
+              buyerId: string;
+              title: string;
+              asOwner: boolean;
+              withName: string;
+              lastMessage: string;
+              /** Format: date-time */
+              lastAt: string;
+            }[];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  supportListings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: (components['schemas']['Listing'] & {
+              reasons: string[];
+            })[];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  moderateListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          action: 'remove' | 'restore';
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: 'active' | 'removed';
+          };
+        };
+      };
+      404: components['responses']['Error'];
     };
   };
   listArtisans: {
@@ -8233,7 +8807,8 @@ export interface operations {
             | 'kyc_document'
             | 'dispute_evidence'
             | 'message_photo'
-            | 'errand_receipt';
+            | 'errand_receipt'
+            | 'listing_photo';
           /** @example image/jpeg */
           contentType: string;
           sizeBytes: number;

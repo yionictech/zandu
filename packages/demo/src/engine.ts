@@ -1892,6 +1892,217 @@ export class DemoApi {
       });
     }
 
+    // Petites annonces -----------------------------------------------------------
+    type DListing = NonNullable<DemoState['listings']>[number];
+    const LIFETIME = 30 * 24 * 3_600_000;
+    const firstName = (full: string | null | undefined) =>
+      (full ?? 'Particulier').trim().split(/\s+/)[0]!;
+    const listingView = (l: DListing, forOwner = false) => {
+      const zone = this.zone(l.zoneId);
+      const owner = this.userById(l.userId);
+      return {
+        id: l.id,
+        kind: l.kind,
+        title: l.title,
+        description: l.description,
+        price: l.price,
+        pricePeriod: l.pricePeriod,
+        photos: l.photos.map(photoUrl),
+        zone: zone.name,
+        zoneId: zone.id,
+        city: zone.city,
+        owner: { name: firstName(owner?.fullName), since: l.createdAt },
+        status: l.status,
+        expiresAt: l.expiresAt,
+        createdAt: l.createdAt,
+        ...(forOwner ? { closeReason: l.closeReason, reportCount: l.reporters.length } : {}),
+      };
+    };
+    const listings = () => (this.state.listings ??= []);
+    const listingMessages = () => (this.state.listingMessages ??= []);
+    const findListing = (id: string) => {
+      const l = listings().find((x) => x.id === id);
+      if (!l || l.status === 'removed') throw notFound('Annonce');
+      return l;
+    };
+    this.on('GET', '/v1/listings', ({ query }): Ok<'/v1/listings', 'get'> => {
+      const kind = query.get('kind');
+      const city = query.get('city');
+      const q = query.get('q')?.toLowerCase();
+      const now = this.now().getTime();
+      return {
+        items: listings()
+          .filter(
+            (l) =>
+              l.status === 'active' &&
+              Date.parse(l.expiresAt) > now &&
+              (!kind || l.kind === kind) &&
+              (!city || this.zone(l.zoneId).city === city) &&
+              (!q || `${l.title} ${l.description}`.toLowerCase().includes(q)),
+          )
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, Number(query.get('limit') ?? 30))
+          .map((l) => listingView(l)),
+      };
+    });
+    this.on('GET', '/v1/listings/{id}', ({ params }): Ok<'/v1/listings/{id}', 'get'> => {
+      const l = findListing(params.id!);
+      if (l.status === 'hidden') throw notFound('Annonce');
+      return listingView(l);
+    });
+    this.on(
+      'POST',
+      '/v1/listings',
+      ({ user, body }): Ok<'/v1/listings', 'post', 201> => {
+        const me = user();
+        const active = listings().filter(
+          (l) => l.userId === me.id && (l.status === 'active' || l.status === 'hidden'),
+        );
+        if (active.length >= 10)
+          throw conflict('too_many_listings', '10 annonces en ligne au plus : fermez-en une');
+        const l: DListing = {
+          id: this.deps.newId(),
+          userId: me.id,
+          kind: body.kind as DListing['kind'],
+          title: String(body.title).trim(),
+          description: String(body.description).trim(),
+          price: body.price ? Number(body.price) : null,
+          pricePeriod: body.pricePeriod === 'month' ? 'month' : 'once',
+          zoneId: String(body.zoneId),
+          photos: ((body.photoUploadIds as string[] | undefined) ?? [])
+            .map((id) => this.state.uploads[id])
+            .filter((u): u is string => !!u),
+          status: 'active',
+          closeReason: null,
+          reporters: [],
+          expiresAt: this.iso(LIFETIME),
+          createdAt: this.iso(),
+        };
+        listings().unshift(l);
+        return listingView(l, true);
+      },
+      201,
+    );
+    this.on('GET', '/v1/me/listings', ({ user }): Ok<'/v1/me/listings', 'get'> => {
+      const me = user();
+      return {
+        items: listings()
+          .filter((l) => l.userId === me.id && l.status !== 'removed')
+          .map((l) => listingView(l, true)),
+      };
+    });
+    const myListing = (ctx: Ctx) => {
+      const l = findListing(ctx.params.id!);
+      if (l.userId !== ctx.user().id) throw notFound('Annonce');
+      return l;
+    };
+    this.on('POST', '/v1/listings/{id}/close', (ctx): Ok<'/v1/listings/{id}/close', 'post'> => {
+      const l = myListing(ctx);
+      l.status = 'closed';
+      l.closeReason = ctx.body.reason === 'cancelled' ? 'cancelled' : 'done';
+      return listingView(l, true);
+    });
+    this.on('POST', '/v1/listings/{id}/renew', (ctx): Ok<'/v1/listings/{id}/renew', 'post'> => {
+      const l = myListing(ctx);
+      if (l.status === 'hidden')
+        throw conflict('listing_hidden', "Annonce en cours d'examen par le support");
+      l.status = 'active';
+      l.closeReason = null;
+      l.expiresAt = this.iso(LIFETIME);
+      return listingView(l, true);
+    });
+    this.on('POST', '/v1/listings/{id}/report', (ctx): Ok<'/v1/listings/{id}/report', 'post'> => {
+      const me = ctx.user();
+      const l = findListing(ctx.params.id!);
+      if (l.status !== 'active') throw notFound('Annonce');
+      if (l.userId === me.id)
+        throw conflict('own_listing', 'Vous ne pouvez pas signaler votre annonce');
+      if (!l.reporters.includes(me.id)) l.reporters.push(me.id);
+      if (l.reporters.length >= 3) l.status = 'hidden';
+      return { id: l.id, reported: true };
+    });
+    const thread = (ctx: Ctx, buyerId: string | null | undefined) => {
+      const me = ctx.user();
+      const l = findListing(ctx.params.id!);
+      if (l.userId === me.id) {
+        if (!buyerId) throw new DemoError(422, 'buyer_required', 'Précisez la conversation');
+        return { l, me, buyerId, recipientId: buyerId };
+      }
+      return { l, me, buyerId: me.id, recipientId: l.userId };
+    };
+    this.on('GET', '/v1/listings/{id}/messages', (ctx): Ok<'/v1/listings/{id}/messages', 'get'> => {
+      const th = thread(ctx, ctx.query.get('buyerId'));
+      return {
+        listing: listingView(th.l),
+        with: { name: firstName(this.userById(th.recipientId)?.fullName) },
+        items: listingMessages()
+          .filter((m) => m.listingId === th.l.id && m.buyerId === th.buyerId)
+          .map((m) => ({
+            id: m.id,
+            body: m.body,
+            mine: m.senderId === th.me.id,
+            createdAt: m.createdAt,
+          })),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/listings/{id}/messages',
+      (ctx): Ok<'/v1/listings/{id}/messages', 'post', 201> => {
+        const th = thread(ctx, ctx.body.buyerId as string | undefined);
+        if (th.l.status !== 'active' && th.l.userId !== th.me.id)
+          throw conflict('listing_closed', "L'annonce n'est plus en ligne");
+        const m = {
+          id: this.deps.newId(),
+          listingId: th.l.id,
+          buyerId: th.buyerId,
+          senderId: th.me.id,
+          body: String(ctx.body.body).trim(),
+          createdAt: this.iso(),
+        };
+        listingMessages().push(m);
+        this.notify(
+          th.recipientId,
+          'listing_message',
+          'Message sur une annonce',
+          `${firstName(th.me.fullName)} (« ${th.l.title} ») : ${m.body.slice(0, 120)}`,
+          `/annonces/${th.l.id}/messages?buyerId=${th.buyerId}`,
+        );
+        return { id: m.id, body: m.body, mine: true, createdAt: m.createdAt };
+      },
+      201,
+    );
+    this.on(
+      'GET',
+      '/v1/me/listing-conversations',
+      ({ user }): Ok<'/v1/me/listing-conversations', 'get'> => {
+        const me = user();
+        const last = new Map<string, NonNullable<DemoState['listingMessages']>[number]>();
+        for (const m of listingMessages()) {
+          const l = listings().find((x) => x.id === m.listingId);
+          if (!l || l.status === 'removed' || (m.buyerId !== me.id && l.userId !== me.id)) continue;
+          last.set(`${m.listingId}:${m.buyerId}`, m);
+        }
+        return {
+          items: [...last.values()]
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .map((m) => {
+              const l = listings().find((x) => x.id === m.listingId)!;
+              const asOwner = l.userId === me.id;
+              return {
+                listingId: l.id,
+                buyerId: m.buyerId,
+                title: l.title,
+                asOwner,
+                withName: firstName(this.userById(asOwner ? m.buyerId : l.userId)?.fullName),
+                lastMessage: m.body,
+                lastAt: m.createdAt,
+              };
+            }),
+        };
+      },
+    );
+
     // Artisans à domicile -------------------------------------------------------
     const bookingView = (b: NonNullable<DemoState['bookings']>[number], forSeller: boolean) => {
       const p = this.product(b.productId);

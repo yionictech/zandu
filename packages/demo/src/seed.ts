@@ -472,6 +472,68 @@ export function createDemoState(deps: EngineDeps): DemoState {
     home(buyer.name, buyer.phone),
   );
 
+  // Petites annonces de particuliers.
+  const vendeurScooter = user('+242069876543', 'Patrick Bouanga', ['buyer']);
+  const at = (hoursAgo: number) => new Date(real().getTime() - hoursAgo * 3_600_000).toISOString();
+  const listing = (
+    userId: string,
+    hoursAgo: number,
+    l: Pick<
+      NonNullable<DemoState['listings']>[number],
+      'kind' | 'title' | 'description' | 'price' | 'pricePeriod' | 'zoneId' | 'photos'
+    >,
+  ) => ({
+    id: deps.newId(),
+    userId,
+    ...l,
+    status: 'active' as const,
+    closeReason: null,
+    reporters: [],
+    expiresAt: new Date(Date.parse(at(hoursAgo)) + 30 * 86_400_000).toISOString(),
+    createdAt: at(hoursAgo),
+  });
+  state.listings = [
+    listing(autre.id, 2, {
+      kind: 'housing',
+      title: 'Studio meublé à Tié-Tié, près du marché',
+      description:
+        'Studio avec douche intérieure, eau et électricité, cour fermée. Libre tout de suite. Caution de deux mois.',
+      price: 60_000,
+      pricePeriod: 'month',
+      zoneId: TIE_TIE,
+      photos: ['demo-photo:studio-tie-tie'],
+    }),
+    listing(vendeurScooter.id, 5, {
+      kind: 'vehicle',
+      title: 'Scooter 125 cm³ en bon état',
+      description: 'Scooter de 2022, 18 000 km, papiers à jour, vidange faite. Visible à Lumumba.',
+      price: 450_000,
+      pricePeriod: 'once',
+      zoneId: LUMUMBA,
+      photos: ['demo-photo:scooter-occasion'],
+    }),
+    listing(state.users.find((u) => u.phone === DEMO_ACCOUNTS.seller.phone)!.id, 20, {
+      kind: 'job',
+      title: 'Vendeuse en boutique d’électroménager',
+      description:
+        'Mama Grâce Électro cherche une vendeuse sérieuse, du lundi au samedi, 8 h - 18 h. Expérience de la vente appréciée.',
+      price: 80_000,
+      pricePeriod: 'month',
+      zoneId: LUMUMBA,
+      photos: [],
+    }),
+    listing(autre.id, 30, {
+      kind: 'item',
+      title: 'Ventilateur sur pied, peu servi',
+      description:
+        'Ventilateur 16 pouces, trois vitesses, acheté il y a six mois. Cause déménagement.',
+      price: 12_000,
+      pricePeriod: 'once',
+      zoneId: TIE_TIE,
+      photos: ['demo-photo:ventilateur-16'],
+    }),
+  ];
+
   // Les sessions ouvertes pour construire l'historique ne servent plus.
   state.sessions = {};
   state.messages = [];

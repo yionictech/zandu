@@ -249,6 +249,31 @@ export interface DemoState {
   orders: DOrder[];
   payouts: DPayout[];
   uploads: Record<string, string>;
+  /** Petites annonces (photos : URL ou « demo-photo:… »). */
+  listings?: Array<{
+    id: string;
+    userId: string;
+    kind: S['ListingKind'];
+    title: string;
+    description: string;
+    price: number | null;
+    pricePeriod: 'once' | 'month';
+    zoneId: string;
+    photos: string[];
+    status: 'active' | 'closed' | 'hidden' | 'removed';
+    closeReason: string | null;
+    reporters: string[];
+    expiresAt: string;
+    createdAt: string;
+  }>;
+  listingMessages?: Array<{
+    id: string;
+    listingId: string;
+    buyerId: string;
+    senderId: string;
+    body: string;
+    createdAt: string;
+  }>;
   /** Demandes de devis aux artisans. */
   bookings?: Array<{
     id: string;
