@@ -16,6 +16,7 @@ import { loyaltyRoutes } from './modules/loyalty/loyalty.routes.js';
 import { rideRoutes } from './modules/rides/rides.routes.js';
 import { errandRoutes } from './modules/errands/errands.routes.js';
 import { serviceRoutes } from './modules/services/services.routes.js';
+import { pharmacyRoutes } from './modules/pharmacies/pharmacies.routes.js';
 import { busRoutes } from './modules/bus/bus.routes.js';
 import { bookingRoutes } from './modules/bookings/bookings.routes.js';
 import { listingRoutes } from './modules/listings/listings.routes.js';
@@ -121,6 +122,7 @@ export async function buildApp(
   await app.register(serviceRoutes(ctx));
   await app.register(bookingRoutes(ctx));
   await app.register(busRoutes(ctx));
+  await app.register(pharmacyRoutes(ctx));
   await app.register(listingRoutes(ctx));
   await app.register(supportMessageRoutes(ctx));
 

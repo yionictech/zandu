@@ -16,3 +16,4 @@ export * from './rides.js';
 export * from './errands.js';
 export * from './digital-services.js';
 export * from './bus.js';
+export * from './pharmacy.js';

@@ -1,3 +1,4 @@
+import { PHARMACY } from '@zandu/domain';
 import {
   allocatePoints,
   DomainError,
@@ -123,6 +124,14 @@ export async function createCheckout(
           'product_unavailable',
           "Un produit du panier n'est plus disponible",
           { productId },
+        );
+      }
+      if (p.shop_type === 'pharmacy' && quantity > PHARMACY.maxQuantityPerLine) {
+        throw new HttpError(
+          422,
+          'pharmacy_quantity_limit',
+          `Pharmacie : ${PHARMACY.maxQuantityPerLine} boîtes au plus par produit`,
+          { productId, max: PHARMACY.maxQuantityPerLine },
         );
       }
       if (p.shop_type === 'artisan') {

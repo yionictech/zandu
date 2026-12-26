@@ -1,3 +1,5 @@
+import { PHARMACY } from '@zandu/domain';
+import { isOnDuty } from '../pharmacies/pharmacies.routes.js';
 import type { OrderPolicy, WeeklyHours } from '@zandu/domain';
 import type { AppContext } from '../../context.js';
 import type { Db } from '../../db/pool.js';
@@ -66,6 +68,15 @@ export async function acceptanceRules(
   if (type[0]?.shop_type === 'restaurant')
     return {
       policy: { ...ctx.config.orderPolicy, sellerAcceptanceHours: RESTAURANT_ACCEPT_MINUTES / 60 },
+      sellerHours: null,
+    };
+  // Pharmacie de garde : jour et nuit, 30 minutes pour accepter, sinon remboursé.
+  if (type[0]?.shop_type === 'pharmacy' && (await isOnDuty(db, sellerId, ctx.clock.now())))
+    return {
+      policy: {
+        ...ctx.config.orderPolicy,
+        sellerAcceptanceHours: PHARMACY.acceptMinutesOnDuty / 60,
+      },
       sellerHours: null,
     };
   const policy =

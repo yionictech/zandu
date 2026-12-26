@@ -41,6 +41,8 @@ tags:
     description: Petites annonces entre particuliers, contact par la messagerie Zandu
   - name: Bus
     description: Billets de bus interurbains, places et code d'embarquement
+  - name: Pharmacies
+    description: Pharmacies de garde et leurs tours de garde (produits sans ordonnance)
   - name: Catalogue
     description: Catégories, recherche, fiches produit, zones de livraison (public)
   - name: Vendeur
@@ -1143,6 +1145,72 @@ paths:
                   status: { type: string }
                   refundedOrders: { type: integer }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/pharmacies:
+    get:
+      tags: [Pharmacies]
+      summary: Pharmacies (de garde maintenant en tête, puis ouvertes)
+      operationId: listPharmacies
+      security: []
+      parameters:
+        - { name: city, in: query, required: false, schema: { type: string, maxLength: 60 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PharmacyCard' } }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/seller/pharmacy/duties:
+    get:
+      tags: [Pharmacies]
+      summary: Mes tours de garde à venir
+      operationId: listPharmacyDuties
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PharmacyDuty' } }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Pharmacies]
+      summary: Déclarer une garde (7 jours au plus, 60 jours à l'avance au plus)
+      operationId: createPharmacyDuty
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startsAt, endsAt]
+              properties:
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+                note: { type: string, maxLength: 200 }
+      responses:
+        '201':
+          description: Déclarée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PharmacyDuty' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/seller/pharmacy/duties/{id}:
+    delete:
+      tags: [Pharmacies]
+      summary: Supprimer une garde
+      operationId: deletePharmacyDuty
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Supprimée }
+        '404': { $ref: '#/components/responses/Error' }
   /v1/listings:
     get:
       tags: [Annonces]
@@ -7275,6 +7343,34 @@ components:
           properties:
             sold: { type: integer }
             boarded: { type: integer }
+    PharmacyCard:
+      type: object
+      required:
+        [id, shopName, slug, city, zone, verified, ratingCount, onDuty, openNow, productCount]
+      properties:
+        id: { type: string, format: uuid }
+        shopName: { type: string }
+        slug: { type: string }
+        city: { type: string }
+        zone: { type: string }
+        verified: { type: boolean }
+        ratingAvg: { type: [number, 'null'] }
+        ratingCount: { type: integer }
+        openingHours: { type: [string, 'null'] }
+        onDuty: { type: boolean, description: De garde en ce moment }
+        dutyEndsAt: { type: [string, 'null'], format: date-time }
+        nextDutyAt: { type: [string, 'null'], format: date-time }
+        openNow: { type: boolean }
+        productCount: { type: integer }
+        coverImage: { type: [string, 'null'] }
+    PharmacyDuty:
+      type: object
+      required: [id, startsAt, endsAt]
+      properties:
+        id: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        note: { type: [string, 'null'] }
     Listing:
       type: object
       required:

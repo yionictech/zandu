@@ -646,6 +646,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/pharmacies': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Pharmacies (de garde maintenant en tête, puis ouvertes) */
+    get: operations['listPharmacies'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/pharmacy/duties': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes tours de garde à venir */
+    get: operations['listPharmacyDuties'];
+    put?: never;
+    /** Déclarer une garde (7 jours au plus, 60 jours à l'avance au plus) */
+    post: operations['createPharmacyDuty'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/pharmacy/duties/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Supprimer une garde */
+    delete: operations['deletePharmacyDuty'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/listings': {
     parameters: {
       query?: never;
@@ -4244,6 +4296,36 @@ export interface components {
       sold: number;
       boarded: number;
     };
+    PharmacyCard: {
+      /** Format: uuid */
+      id: string;
+      shopName: string;
+      slug: string;
+      city: string;
+      zone: string;
+      verified: boolean;
+      ratingAvg?: number | null;
+      ratingCount: number;
+      openingHours?: string | null;
+      /** @description De garde en ce moment */
+      onDuty: boolean;
+      /** Format: date-time */
+      dutyEndsAt?: string | null;
+      /** Format: date-time */
+      nextDutyAt?: string | null;
+      openNow: boolean;
+      productCount: number;
+      coverImage?: string | null;
+    };
+    PharmacyDuty: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      startsAt: string;
+      /** Format: date-time */
+      endsAt: string;
+      note?: string | null;
+    };
     Listing: {
       /** Format: uuid */
       id: string;
@@ -5767,6 +5849,106 @@ export interface operations {
         };
       };
       409: components['responses']['Error'];
+    };
+  };
+  listPharmacies: {
+    parameters: {
+      query?: {
+        city?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['PharmacyCard'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  listPharmacyDuties: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['PharmacyDuty'][];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  createPharmacyDuty: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: date-time */
+          startsAt: string;
+          /** Format: date-time */
+          endsAt: string;
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Déclarée */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PharmacyDuty'];
+        };
+      };
+      422: components['responses']['Error'];
+    };
+  };
+  deletePharmacyDuty: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Supprimée */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components['responses']['Error'];
     };
   };
   listListings: {
