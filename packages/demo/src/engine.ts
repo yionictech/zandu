@@ -29,6 +29,10 @@ import {
   resolveDishOptions,
   titleWithOptions,
   BUS,
+  checkDuty,
+  currentDuty,
+  nextDuty,
+  PHARMACY,
   freeSeats,
   ticketCode,
 } from '@zandu/domain';
@@ -103,6 +107,13 @@ const conflict = (code: string, message: string) => new DemoError(409, code, mes
 export const AUTO_PIN_MS = 5_000;
 const PAYMENT_TTL_MS = 10 * 60_000;
 const ACCEPT_HOURS = 24;
+const DUTY_ERRORS: Record<string, string> = {
+  invalid_period: 'La fin doit venir après le début',
+  too_long: `Une garde dure au plus ${PHARMACY.maxDutyHours / 24} jours`,
+  in_past: 'Cette garde est déjà terminée',
+  too_far: `Gardes déclarées au plus ${PHARMACY.horizonDays} jours à l'avance`,
+  overlap: 'Cette garde chevauche une garde déjà déclarée',
+};
 const TRANSPORT_CATEGORY = '10000000-0000-4000-8000-000000000010';
 const DISPUTE_WINDOW_HOURS = 48;
 const ABSENT_WAIT_MINUTES = 10;
@@ -691,8 +702,14 @@ export class DemoApi {
       const o = this.state.orders.find((x) => x.id === id)!;
       o.paidAt = this.iso();
       // Restaurant : 15 minutes pour accepter (comme sur le serveur).
+      // Pharmacie de garde : 30 minutes, jour et nuit.
+      const type = this.shop(o.sellerId).shopType;
       o.sellerAcceptDeadline = this.iso(
-        this.shop(o.sellerId).shopType === 'restaurant' ? 15 * 60_000 : ACCEPT_HOURS * 3_600_000,
+        type === 'restaurant'
+          ? 15 * 60_000
+          : type === 'pharmacy' && this.onDuty(o.sellerId)
+            ? PHARMACY.acceptMinutesOnDuty * 60_000
+            : ACCEPT_HOURS * 3_600_000,
       );
       for (const item of o.items) {
         const p = this.state.products.find((x) => x.id === item.productId);
@@ -884,6 +901,32 @@ export class DemoApi {
       'Billets vendus',
       `Billets ${o.publicRef} vendus (${this.subtotal(o)} FCFA).`,
       '/vendeur/bus',
+    );
+  }
+
+  /** Relais de nuit de la démonstration : chaque soir 19 h → 8 h, à tour de rôle. */
+  private ensurePharmacyRotation(): void {
+    const rotation = this.state.pharmacyRotation ?? [];
+    if (!rotation.length) return;
+    const duties = (this.state.pharmacyDuties ??= []);
+    const today = Math.floor((this.now().getTime() + 3_600_000) / 86_400_000);
+    for (let day = today - 1; day <= today + 6; day++) {
+      const date = new Date(day * 86_400_000).toISOString().slice(0, 10);
+      const startsAt = new Date(`${date}T19:00:00+01:00`).toISOString();
+      const sellerId = rotation[((day % rotation.length) + rotation.length) % rotation.length]!;
+      if (duties.some((d) => d.sellerId === sellerId && d.startsAt === startsAt)) continue;
+      // Une garde déclarée à la main sur ce créneau prime sur le relais.
+      const endsAt = new Date(Date.parse(startsAt) + 13 * 3_600_000).toISOString();
+      if (duties.some((d) => d.sellerId === sellerId && d.startsAt < endsAt && startsAt < d.endsAt))
+        continue;
+      duties.push({ id: this.deps.newId(), sellerId, startsAt, endsAt, note: 'Garde de nuit' });
+    }
+  }
+  private onDuty(sellerId: string): boolean {
+    this.ensurePharmacyRotation();
+    const now = this.now().getTime();
+    return (this.state.pharmacyDuties ?? []).some(
+      (d) => d.sellerId === sellerId && Date.parse(d.startsAt) <= now && now < Date.parse(d.endsAt),
     );
   }
 
@@ -1640,6 +1683,18 @@ export class DemoApi {
             throw conflict('product_unavailable', `« ${product.title} » n’est plus en vente`);
           if (shop.shopType === 'artisan')
             throw conflict('quote_required', 'Une prestation se réserve sur devis');
+          if (
+            shop.shopType === 'pharmacy' &&
+            lines
+              .filter((l) => l.productId === product.id)
+              .reduce((n, l) => n + Number(l.quantity), 0) > PHARMACY.maxQuantityPerLine
+          )
+            throw new DemoError(
+              422,
+              'pharmacy_quantity_limit',
+              `Pharmacie : ${PHARMACY.maxQuantityPerLine} boîtes au plus par produit`,
+              { productId: product.id, max: PHARMACY.maxQuantityPerLine },
+            );
           if (!shop.isOpen) throw conflict('shop_closed', 'Cette boutique est en congé');
           if (shop.userId === buyer.id)
             throw conflict('own_product', 'Vous ne pouvez pas acheter vos propres produits');
@@ -2431,6 +2486,118 @@ export class DemoApi {
         return { id: o.id, status: o.status };
       },
     );
+
+    // Pharmacies de garde ---------------------------------------------------------
+    const duties = () => (this.state.pharmacyDuties ??= []);
+    type Duty = NonNullable<DemoState['pharmacyDuties']>[number];
+    const dutyView = (d: Duty): S['PharmacyDuty'] => ({
+      id: d.id,
+      startsAt: d.startsAt,
+      endsAt: d.endsAt,
+      note: d.note,
+    });
+    const period = (d: Duty) => ({ startsAt: new Date(d.startsAt), endsAt: new Date(d.endsAt) });
+    const pharmacyOf = (user: DUser) => {
+      const shop = this.shopOf(user);
+      if (shop.shopType !== 'pharmacy')
+        throw new DemoError(403, 'not_a_pharmacy', 'Réservé aux pharmacies');
+      return shop;
+    };
+    this.on('GET', '/v1/pharmacies', ({ query }): Ok<'/v1/pharmacies', 'get'> => {
+      this.ensurePharmacyRotation();
+      const city = query.get('city');
+      const now = this.now();
+      const items = this.state.shops
+        .filter(
+          (s) =>
+            s.shopType === 'pharmacy' &&
+            s.isOpen &&
+            s.verificationStatus !== 'suspended' &&
+            (!city || s.city === city),
+        )
+        .map((s): S['PharmacyCard'] => {
+          const mine = duties()
+            .filter((d) => d.sellerId === s.id)
+            .map((d) => ({ ...d, ...period(d) }));
+          const current = currentDuty(mine, now);
+          const next = nextDuty(mine, now);
+          const rating = this.shopRating(s.id);
+          const products = this.state.products.filter(
+            (p) => p.sellerId === s.id && p.status === 'published' && p.stock > 0,
+          );
+          return {
+            id: s.id,
+            shopName: s.shopName,
+            slug: s.slug,
+            city: s.city,
+            zone: this.zone(s.pickupZoneId).name,
+            verified: s.verificationStatus === 'verified',
+            ratingAvg: rating.avg,
+            ratingCount: rating.count,
+            openingHours: s.openingHours ?? null,
+            onDuty: !!current,
+            dutyEndsAt: current ? current.endsAt.toISOString() : null,
+            nextDutyAt: next ? next.startsAt.toISOString() : null,
+            openNow: !!current || isOpenAt(s.weeklyHours ?? null, now),
+            productCount: products.length,
+            coverImage: products[0]?.photos[0] ? photoUrl(products[0].photos[0].url) : null,
+          };
+        })
+        .sort(
+          (a, b) =>
+            Number(b.onDuty) - Number(a.onDuty) ||
+            Number(b.openNow) - Number(a.openNow) ||
+            a.shopName.localeCompare(b.shopName, 'fr'),
+        );
+      return { items };
+    });
+    this.on(
+      'GET',
+      '/v1/seller/pharmacy/duties',
+      ({ user }): Ok<'/v1/seller/pharmacy/duties', 'get'> => {
+        const shop = pharmacyOf(user());
+        this.ensurePharmacyRotation();
+        const now = this.now().getTime();
+        return {
+          items: duties()
+            .filter((d) => d.sellerId === shop.id && Date.parse(d.endsAt) > now)
+            .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+            .map(dutyView),
+        };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/pharmacy/duties',
+      ({ user, body }): Ok<'/v1/seller/pharmacy/duties', 'post', 201> => {
+        const shop = pharmacyOf(user());
+        const startsAt = new Date(String(body.startsAt));
+        const endsAt = new Date(String(body.endsAt));
+        const now = this.now();
+        const existing = duties()
+          .filter((d) => d.sellerId === shop.id && Date.parse(d.endsAt) > now.getTime())
+          .map(period);
+        const verdict = checkDuty({ startsAt, endsAt }, existing, now);
+        if (verdict !== 'ok') throw new DemoError(422, `duty_${verdict}`, DUTY_ERRORS[verdict]!);
+        const d: Duty = {
+          id: this.deps.newId(),
+          sellerId: shop.id,
+          startsAt: startsAt.toISOString(),
+          endsAt: endsAt.toISOString(),
+          note: (body.note as string) || null,
+        };
+        duties().push(d);
+        return dutyView(d);
+      },
+      201,
+    );
+    this.on('DELETE', '/v1/seller/pharmacy/duties/{id}', ({ user, params }) => {
+      const shop = pharmacyOf(user());
+      const i = duties().findIndex((d) => d.id === params.id && d.sellerId === shop.id);
+      if (i < 0) throw notFound('Garde');
+      duties().splice(i, 1);
+      return undefined;
+    });
 
     // Billets de bus ---------------------------------------------------------------
     const busTrips = () => (this.state.busTrips ??= []);

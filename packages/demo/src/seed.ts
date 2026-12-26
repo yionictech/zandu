@@ -41,6 +41,12 @@ export const DEMO_ACCOUNTS = {
     label: 'compagnie de bus',
     detail: 'Patrick Ngoma · Trans-Kouilou Express (billets de bus)',
   },
+  pharmacy: {
+    phone: '+242061000007',
+    name: 'Dr Estelle Moukoko',
+    label: 'pharmacienne',
+    detail: 'Dr Estelle Moukoko · Pharmacie de Tié-Tié (gardes)',
+  },
 } as const;
 
 const SHOPS = [
@@ -92,6 +98,22 @@ const SHOPS = [
     operator: 'mtn',
     categories: [],
   },
+  {
+    key: 'pharma',
+    phone: '+242061000007',
+    owner: 'Estelle Moukoko',
+    name: 'Pharmacie de Tié-Tié',
+    operator: 'mtn',
+    categories: ['sante'],
+  },
+  {
+    key: 'pharma2',
+    phone: '+242061000008',
+    owner: 'Hervé Batantou',
+    name: 'Pharmacie du Rond-Point Lumumba',
+    operator: 'airtel',
+    categories: ['sante'],
+  },
 ] as const;
 
 /** Plats du restaurant de démonstration, avec leurs choix. */
@@ -137,6 +159,52 @@ const PRODUCTS: Array<
     description: string,
   ]
 > = [
+  // Pharmacies : produits sans ordonnance (les plus anciens, l'accueil montre les nouveautés).
+  [
+    'paracetamol-500',
+    'pharma',
+    'sante',
+    'Paracétamol 500 mg, boîte de 16',
+    1500,
+    60,
+    'Douleurs et fièvre. Sans ordonnance. Lire la notice ; demandez conseil au pharmacien.',
+  ],
+  [
+    'sels-rehydratation',
+    'pharma',
+    'sante',
+    'Sels de réhydratation orale (SRO), 10 sachets',
+    1200,
+    40,
+    'Diarrhée, déshydratation. Un sachet dans un litre d’eau potable.',
+  ],
+  [
+    'moustiquaire-impregnee',
+    'pharma',
+    'sante',
+    'Moustiquaire imprégnée 2 places',
+    6000,
+    15,
+    'Contre le paludisme. Lit de 2 places, longue durée.',
+  ],
+  [
+    'gel-hydroalcoolique',
+    'pharma2',
+    'sante',
+    'Gel hydroalcoolique 100 ml',
+    1000,
+    50,
+    'Mains propres sans eau ni savon.',
+  ],
+  [
+    'thermometre',
+    'pharma2',
+    'sante',
+    'Thermomètre électronique',
+    3500,
+    12,
+    'Mesure en 60 secondes, bip à la fin.',
+  ],
   // Prestations de l'artisan (sur devis), puis plats du restaurant : les plus anciens.
   [
     'plomberie',
@@ -350,6 +418,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'resto' ? { shopType: 'restaurant' as const } : {}),
       ...(s.key === 'artisan' ? { shopType: 'artisan' as const } : {}),
       ...(s.key === 'bus' ? { shopType: 'bus' as const } : {}),
+      ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
       kycDocuments: [],
@@ -582,6 +651,10 @@ export function createDemoState(deps: EngineDeps): DemoState {
     schedule('Brazzaville', 'Dolisie', '07:00', 420, 9_000, mikalou),
     schedule('Dolisie', 'Brazzaville', '07:30', 420, 9_000, 'Gare routière de Dolisie'),
   ];
+
+  // Pharmacies de garde : les deux pharmacies se relaient chaque nuit (19 h → 8 h).
+  state.pharmacyRotation = [shopIds.pharma!, shopIds.pharma2!];
+  state.pharmacyDuties = [];
 
   // Les sessions ouvertes pour construire l'historique ne servent plus.
   state.sessions = {};

@@ -315,6 +315,15 @@ export interface DemoState {
     code: string;
     boardedAt: string | null;
   }>;
+  /** Pharmacies de garde : tours déclarés, et relais de nuit de la démonstration. */
+  pharmacyDuties?: Array<{
+    id: string;
+    sellerId: string;
+    startsAt: string;
+    endsAt: string;
+    note: string | null;
+  }>;
+  pharmacyRotation?: string[];
   /** Demandes de devis aux artisans. */
   bookings?: Array<{
     id: string;
