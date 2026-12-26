@@ -467,6 +467,57 @@ function BookingPanel({ order }: { order: Order }) {
   );
 }
 
+/** Pressing : étapes du linge (collecte, au pressing, en route, rendu), code de retour. */
+function LaundryPanel({ order }: { order: Order }) {
+  const l = order.laundry!;
+  const returned = order.status === 'delivered' || order.status === 'completed';
+  const step = returned
+    ? 'returned'
+    : l.readyAt
+      ? 'on_the_way'
+      : l.collectedAt
+        ? 'collected'
+        : 'to_collect';
+  const steps = ['to_collect', 'collected', 'on_the_way', 'returned'];
+  const waiting = order.status === 'preparing';
+  return (
+    <Card highlight={waiting} testID="laundry-card">
+      <Eyebrow>{t.laundry.collectAt(formatDateTime(l.collectAt))}</Eyebrow>
+      <View style={styles.laundrySteps}>
+        {steps.map((s, i) => {
+          const reached = steps.indexOf(step) >= i;
+          return (
+            <View key={s} style={styles.laundryStep}>
+              <View style={[styles.laundryDot, reached && styles.laundryDotOn]} />
+              <Text
+                style={[styles.muted, reached && styles.body]}
+                testID={s === step ? 'laundry-step' : undefined}
+              >
+                {t.laundry.steps[s]}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <Text style={styles.muted}>
+        {t.laundry.count(l.pieces)} · {l.landmark}
+      </Text>
+      {l.note ? <Text style={styles.muted}>{l.note}</Text> : null}
+      {waiting ? (
+        <>
+          <Note icon={Lock}>{t.laundry.code}</Note>
+          {SERVER_PICKER || DEMO ? (
+            <RecipientTestCode
+              phone={String(order.shippingAddress.phone)}
+              template="laundry_code"
+            />
+          ) : null}
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
 /** Billets de bus : trajet, place et code de chaque passager, annulation jusqu'à 2 h avant. */
 function TicketPanel({ order, onChange }: { order: Order; onChange: () => void }) {
   const tk = order.ticket!;
@@ -811,9 +862,11 @@ export default function OrderScreen() {
                 )
               : o.kind === 'booking'
                 ? t.booking.headline(o.status, o.seller.shopName)
-                : o.kind === 'ticket' && o.ticket
-                  ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
-                  : t.orders.headline(o.status, o.seller.shopName)}
+                : o.kind === 'laundry'
+                  ? t.laundry.headline(o.status, o.seller.shopName)
+                  : o.kind === 'ticket' && o.ticket
+                    ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
+                    : t.orders.headline(o.status, o.seller.shopName)}
         </Text>
         <Text style={styles.muted}>
           {isParcel ? kindLabel : o.seller.shopName} · {formatDateTime(o.createdAt)}
@@ -822,6 +875,8 @@ export default function OrderScreen() {
 
       {o.kind === 'booking' && o.booking && o.status !== 'pending_payment' ? (
         <BookingPanel order={o} />
+      ) : o.kind === 'laundry' && o.laundry && o.status !== 'pending_payment' ? (
+        <LaundryPanel order={o} />
       ) : o.kind === 'ticket' && o.ticket && o.status !== 'pending_payment' ? (
         <TicketPanel order={o} onChange={refresh} />
       ) : o.kind === 'service' && o.service ? (
@@ -868,17 +923,23 @@ export default function OrderScreen() {
             <ReviewForm key={item.itemId} orderId={o.id} item={item} shop={o.seller.shopName} />
           ))
         : null}
-      {done && o.kind !== 'booking' && o.kind !== 'ticket' ? (
+      {done && o.kind !== 'booking' && o.kind !== 'ticket' && o.kind !== 'laundry' ? (
         <RiderReviewForm orderId={o.id} />
       ) : null}
 
-      {o.kind === 'service' || o.kind === 'booking' || o.kind === 'ticket' ? null : (
+      {o.kind === 'service' ||
+      o.kind === 'booking' ||
+      o.kind === 'ticket' ||
+      o.kind === 'laundry' ? null : (
         <Card>
           <Timeline history={o.history} />
         </Card>
       )}
 
-      {o.kind === 'service' || o.kind === 'booking' || o.kind === 'ticket' ? null : (
+      {o.kind === 'service' ||
+      o.kind === 'booking' ||
+      o.kind === 'ticket' ||
+      o.kind === 'laundry' ? null : (
         <Card>
           <Eyebrow>{t.orders.shippedTo}</Eyebrow>
           <Text style={styles.body}>
@@ -952,6 +1013,10 @@ export default function OrderScreen() {
 }
 
 const styles = StyleSheet.create({
+  laundrySteps: { gap: 6, paddingVertical: 4 },
+  laundryStep: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  laundryDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.border },
+  laundryDotOn: { backgroundColor: colors.brand },
   eta: { fontSize: font.title, fontWeight: '800', color: colors.text },
   token: { fontSize: 24, fontWeight: '800', color: colors.brand, letterSpacing: 1 },
   riderRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },

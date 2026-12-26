@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Bike, Bus, Cross, ShoppingBag, Store, Wrench } from 'lucide-react-native';
+import { Bike, Bus, Cross, Shirt, ShoppingBag, Store, Wrench } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { queryClient } from '../api';
@@ -22,6 +22,7 @@ const ROLES: Array<{
   { role: 'artisan', icon: Wrench, home: '/vendeur' },
   { role: 'bus', icon: Bus, home: '/vendeur/bus' },
   { role: 'pharmacy', icon: Cross, home: '/vendeur/gardes' },
+  { role: 'pressing', icon: Shirt, home: '/vendeur' },
 ];
 
 /**

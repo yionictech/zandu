@@ -228,6 +228,56 @@ export const fr = {
     bus: 'Billets de bus',
     pharmacies: 'Pharmacies de garde',
     refill: 'Gaz et eau',
+    pressing: 'Pressing à domicile',
+  },
+  laundry: {
+    title: 'Pressing à domicile',
+    intro:
+      'Le coursier du pressing vient chercher votre linge et le rapporte propre et repassé. Vous payez d’avance, l’argent reste bloqué jusqu’au retour.',
+    from: (price: string) => `À partir de ${price} la pièce`,
+    turnaround: (h: number) => `Rendu en ${h} h environ`,
+    none: 'Aucun pressing dans votre ville pour l’instant.',
+    pieces: 'Vos pièces',
+    when: 'Collecte',
+    where: 'Adresse de collecte et de retour',
+    zone: 'Quartier',
+    landmark: 'Repères',
+    note: 'Consignes (facultatif)',
+    notePlaceholder: 'Ex. pli au pantalon, tache sur la chemise blanche',
+    min: (amount: string) => `Commande minimale : ${amount}`,
+    pay: (amount: string) => `Payer ${amount}`,
+    guarantee:
+      'Une pièce abîmée ou manquante ? Signalez-le dans les 48 h après le retour : le support arbitre, le paiement reste bloqué.',
+    count: (n: number) => `${n} pièce${n > 1 ? 's' : ''}`,
+    // Suivi
+    steps: {
+      to_collect: 'Collecte prévue',
+      collected: 'Au pressing',
+      on_the_way: 'En route vers vous',
+      returned: 'Rendu',
+    } as Record<string, string>,
+    collectAt: (when: string) => `Collecte : ${when}`,
+    code: 'Au retour, vérifiez votre linge puis donnez au coursier le code reçu par SMS.',
+    headline: (status: string, shop: string): string =>
+      ({
+        pending_payment: 'Paiement à terminer',
+        paid: `${shop} confirme la collecte`,
+        preparing: `${shop} s’occupe de votre linge`,
+        delivered: 'Linge rendu',
+        completed: 'Commande terminée',
+        disputed: 'Le support examine votre signalement',
+        refunded: 'Commande remboursée',
+        cancelled: 'Commande annulée',
+      })[status] ?? '',
+    // Pressing
+    shopToggle: 'Pressing',
+    shopToggleHint:
+      'Vos produits sont vos prix à la pièce (rayon Pressing) ; vos clients commandent une collecte.',
+    collect: 'Linge collecté',
+    ready: 'Prêt, en route vers le client',
+    returnTitle: 'Retour du linge',
+    returnHint: 'Le client vérifie son linge et vous donne son code.',
+    returnConfirm: 'Valider le retour',
   },
   refill: {
     title: 'Gaz et eau',

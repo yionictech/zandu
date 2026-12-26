@@ -79,8 +79,10 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
   [pharmacies de garde](docs/exploitation/pharmacies-de-garde.md).
 - **Gaz et eau** : bouteilles en échange ou en consigne, bidons et packs d'eau, abonnements
   avec rappel et « commander maintenant ». Guide : [gaz et eau](docs/exploitation/gaz-et-eau.md).
-- **343 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), vingt parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Pressing à domicile** : prix à la pièce, créneau de collecte, linge collecté puis rapporté,
+  code de retour, 48 h pour signaler une pièce abîmée. Guide : [pressing](docs/exploitation/pressing.md).
+- **348 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), vingt et un parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -123,7 +125,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 343 tests
+pnpm test            # 348 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

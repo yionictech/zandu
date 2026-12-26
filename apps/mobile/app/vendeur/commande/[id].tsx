@@ -324,6 +324,89 @@ function JobDone({ order }: { order: Detail }) {
   );
 }
 
+/** Pressing : collecte, linge prêt et en route, puis le code du client au retour. */
+function LaundryWork({ order }: { order: Detail }) {
+  const queryClient = useQueryClient();
+  const [code, setCode] = useState('');
+  const l = order.laundry!;
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['seller'] });
+  const step = useMutation({
+    mutationFn: async (which: 'collected' | 'ready') =>
+      unwrap(
+        which === 'collected'
+          ? await api.POST('/v1/seller/laundry/{id}/collected', {
+              params: { path: { id: order.id } },
+            })
+          : await api.POST('/v1/seller/laundry/{id}/ready', { params: { path: { id: order.id } } }),
+      ),
+    onSuccess: refresh,
+  });
+  const confirm = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/seller/orders/{id}/job-done', {
+          params: { path: { id: order.id } },
+          body: { code },
+        }),
+      ),
+    onSuccess: refresh,
+    onError: () => setCode(''),
+  });
+  return (
+    <>
+      <Card testID="seller-laundry-card">
+        <Eyebrow>{t.laundry.collectAt(formatDateTime(l.collectAt))}</Eyebrow>
+        <Text style={styles.cardTitle}>{t.laundry.count(l.pieces)}</Text>
+        <Text style={styles.small}>
+          {order.destination.zone} · {l.landmark}
+        </Text>
+        {l.note ? <Text style={styles.small}>{l.note}</Text> : null}
+        {order.items.map((i) => (
+          <Text key={i.itemId} style={styles.small}>
+            {i.quantity} × {i.title}
+          </Text>
+        ))}
+      </Card>
+      <ErrorText message={step.error ? errorMessage(step.error) : null} />
+      {!l.collectedAt ? (
+        <Button
+          label={t.laundry.collect}
+          onPress={() => step.mutate('collected')}
+          loading={step.isPending}
+          testID="seller-laundry-collected"
+        />
+      ) : !l.readyAt ? (
+        <Button
+          label={t.laundry.ready}
+          onPress={() => step.mutate('ready')}
+          loading={step.isPending}
+          testID="seller-laundry-ready"
+        />
+      ) : (
+        <Card highlight>
+          <Eyebrow color={colors.brand}>{t.laundry.returnTitle}</Eyebrow>
+          <Text style={styles.small}>{t.laundry.returnHint}</Text>
+          <CodeInput
+            value={code}
+            onChange={setCode}
+            length={6}
+            label={t.laundry.returnTitle}
+            testID="seller-job-code"
+          />
+          <ErrorText message={confirm.error ? errorMessage(confirm.error) : null} />
+          <Button
+            label={t.laundry.returnConfirm}
+            onPress={() => confirm.mutate()}
+            disabled={code.length !== 6}
+            loading={confirm.isPending}
+            testID="seller-job-confirm"
+          />
+        </Card>
+      )}
+    </>
+  );
+}
+
 /** Prête : le livreur attribué, ce qu'on vérifie devant lui. */
 function Ready({
   order,
@@ -682,7 +765,7 @@ function SellerOrderDetail({ id }: { id: string }) {
           </View>
         </>
       )
-    ) : o.status === 'preparing' && o.kind !== 'booking' ? (
+    ) : o.status === 'preparing' && o.kind !== 'booking' && o.kind !== 'laundry' ? (
       refusing ? (
         refuseFooter
       ) : (
@@ -745,6 +828,8 @@ function SellerOrderDetail({ id }: { id: string }) {
         <ToAccept order={o} prep={chosenPrep} setPrep={setPrep} />
       ) : o.status === 'preparing' && o.kind === 'booking' && o.booking ? (
         <JobDone order={o} />
+      ) : o.status === 'preparing' && o.kind === 'laundry' && o.laundry ? (
+        <LaundryWork order={o} />
       ) : o.status === 'preparing' ? (
         <Preparing order={o} />
       ) : o.status === 'ready_for_pickup' ? (
