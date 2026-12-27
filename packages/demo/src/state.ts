@@ -152,7 +152,18 @@ export interface DOrder {
   dispute: DDispute | null;
   /** Envoi de colis entre particuliers (absent : achat en boutique). */
   kind?:
-    'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry' | 'event';
+    | 'shop'
+    | 'parcel'
+    | 'ride'
+    | 'errand'
+    | 'service'
+    | 'booking'
+    | 'ticket'
+    | 'laundry'
+    | 'event'
+    | 'stay';
+  /** Hôtel : séjour figé à la réservation (montant et commission dans ticketTotal). */
+  stay?: NonNullable<S['OrderCore']['stay']>;
   /** Billetterie : événement figé à l'achat (montant et commission dans ticketTotal). */
   event?: NonNullable<S['OrderCore']['event']>;
   /** Pressing : créneau de collecte, repères, étapes. */
@@ -345,6 +356,25 @@ export interface DemoState {
     holder: string;
     code: string;
     checkedInAt: string | null;
+  }>;
+  /** Hôtels et maisons d'hôtes : fiche et types de chambres (nuits réservées : commandes « stay »). */
+  hotels?: Array<{
+    sellerId: string;
+    kind: 'hotel' | 'guesthouse';
+    address: string;
+    landmark: string;
+    description: string;
+    amenities: S['HotelAmenity'][];
+    rooms: Array<{
+      id: string;
+      name: string;
+      description: string;
+      guests: number;
+      price: number;
+      quantity: number;
+      photo: string | null;
+      active: boolean;
+    }>;
   }>;
   /** Gaz et eau : abonnements de recharge (rappel à l'échéance, le client paie chaque fois). */
   refillSubscriptions?: Array<{

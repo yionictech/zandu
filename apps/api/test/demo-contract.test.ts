@@ -115,7 +115,7 @@ const delivery = {
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
     const { call, login } = demo();
-    expect(call(null, 'GET', '/v1/categories')).toHaveLength(15);
+    expect(call(null, 'GET', '/v1/categories')).toHaveLength(16);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });
@@ -650,6 +650,55 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       call(buyer, 'GET', '/v1/orders/{id}', { params: { id: eventOrder.orderId } }),
     ).toMatchObject({ kind: 'event', status: 'delivered' });
     advance(eventsStart - advance(0));
+
+    // Hôtels : recherche aux dates, réservation, code d'arrivée, arrivée le jour J, hôte payé.
+    const stayStart = advance(0);
+    const congoDay = (days: number) =>
+      new Date(stayStart + 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+    const dates = { checkIn: congoDay(2), checkOut: congoDay(4) };
+    const hotels = call<{ items: Array<Record<string, any>> }>(null, 'GET', '/v1/hotels', {
+      query: { city: 'Pointe-Noire', ...dates, guests: '2' },
+    }).items;
+    expect(hotels).toHaveLength(2);
+    const manguiers = call(null, 'GET', '/v1/hotels/{id}', {
+      params: { id: hotels.find((h) => h.kind === 'guesthouse')!.id },
+      query: dates,
+    });
+    const double = manguiers.rooms[0];
+    expect(double).toMatchObject({ price: 25_000, left: 4 });
+    const stay = call(buyer, 'POST', '/v1/hotels/{id}/bookings', {
+      params: { id: manguiers.id },
+      body: { roomId: double.id, ...dates, rooms: 1, guests: 2 },
+      expect: 201,
+    });
+    expect(stay).toMatchObject({ total: 50_000, nights: 2 });
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: stay.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(20_000);
+    const hostess = login(DEMO_ACCOUNTS.hotel.phone); // l'appel fait avancer la démonstration
+    const stayCode = lastCode('+242066123498', 'stay_code');
+    expect(call(hostess, 'GET', '/v1/seller/stays').items[0]).toMatchObject({
+      orderId: stay.orderId,
+      nights: 2,
+    });
+    const arrive = (status?: number) =>
+      call(hostess, 'POST', '/v1/seller/orders/{id}/job-done', {
+        params: { id: stay.orderId },
+        body: { code: stayCode },
+        expect: status,
+      });
+    expect(arrive(409).error.code).toBe('arrival_closed');
+    advance(2 * 86_400_000);
+    expect(arrive()).toMatchObject({ status: 'delivered' });
+    advance(49 * 3_600_000);
+    expect(call(buyer, 'GET', '/v1/orders/{id}', { params: { id: stay.orderId } })).toMatchObject({
+      kind: 'stay',
+      status: 'completed',
+    });
+    advance(stayStart - advance(0));
 
     // Pressing : pièces, collecte, prêt, retour avec le code du client.
     const pressings = call(null, 'GET', '/v1/pressings', { query: { city: 'Pointe-Noire' } }).items;

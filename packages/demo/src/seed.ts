@@ -47,6 +47,12 @@ export const DEMO_ACCOUNTS = {
     label: 'organisatrice',
     detail: 'Clarisse Mpassi · Mwinda Événements (billetterie, contrôle à l’entrée)',
   },
+  hotel: {
+    phone: '+242061000012',
+    name: 'Bernadette Loubaki',
+    label: 'hôtesse',
+    detail: 'Bernadette Loubaki · Maison d’hôtes Les Manguiers (réservations, arrivées)',
+  },
   pressing: {
     phone: '+242061000010',
     name: 'Albertine Bouanga',
@@ -141,6 +147,22 @@ const SHOPS = [
     name: 'Mwinda Événements',
     operator: 'mtn',
     categories: ['evenements'],
+  },
+  {
+    key: 'hotel',
+    phone: '+242061000012',
+    owner: 'Bernadette Loubaki',
+    name: 'Maison d’hôtes Les Manguiers',
+    operator: 'mtn',
+    categories: ['hebergement'],
+  },
+  {
+    key: 'hotel2',
+    phone: '+242061000013',
+    owner: 'Serge Tchibinda',
+    name: 'Hôtel de la Pointe',
+    operator: 'airtel',
+    categories: ['hebergement'],
   },
   {
     key: 'pressing',
@@ -548,6 +570,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'bus' ? { shopType: 'bus' as const } : {}),
       ...(s.key === 'pressing' ? { shopType: 'pressing' as const } : {}),
       ...(s.key === 'events' ? { shopType: 'events' as const } : {}),
+      ...(s.key === 'hotel' || s.key === 'hotel2' ? { shopType: 'hotel' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
@@ -846,6 +869,57 @@ export function createDemoState(deps: EngineDeps): DemoState {
     cancelReason: null,
   }));
   state.eventTickets = [];
+
+  // Hôtels : une maison d'hôtes et un hôtel de Pointe-Noire (fictifs), réception 24 h sur 24.
+  const room = (
+    name: string,
+    description: string,
+    guests: number,
+    price: number,
+    quantity: number,
+    photo: string,
+  ) => ({ id: deps.newId(), name, description, guests, price, quantity, photo, active: true });
+  state.hotels = [
+    {
+      sellerId: shopIds.hotel!,
+      kind: 'guesthouse',
+      address: 'Rue des Manguiers, quartier Mpita, Pointe-Noire',
+      landmark: 'Derrière l’école Saint-Pierre, portail vert',
+      description:
+        'Six chambres dans une maison familiale au calme, jardin ombragé, petit-déjeuner congolais servi sur la terrasse.',
+      amenities: ['wifi', 'clim', 'eau_chaude', 'petit_dejeuner', 'groupe'],
+      rooms: [
+        room('Chambre double', 'Lit de 160, salle d’eau privée.', 2, 25_000, 4, 'room-double'),
+        room(
+          'Chambre simple',
+          'Lit de 120, ventilateur et climatisation.',
+          1,
+          15_000,
+          2,
+          'room-simple',
+        ),
+      ],
+    },
+    {
+      sellerId: shopIds.hotel2!,
+      kind: 'hotel',
+      address: 'Boulevard du Bord de mer, Pointe-Noire',
+      landmark: 'Face à la Côte sauvage',
+      description: 'Hôtel de 30 chambres face à l’océan, restaurant, piscine, parking gardé.',
+      amenities: ['wifi', 'clim', 'eau_chaude', 'parking', 'groupe', 'piscine', 'tv'],
+      rooms: [
+        room('Chambre supérieure', 'Lit de 180, vue sur l’océan.', 2, 45_000, 20, 'room-suite'),
+        room(
+          'Chambre familiale',
+          'Deux lits doubles, pour 4 personnes.',
+          4,
+          65_000,
+          6,
+          'room-famille',
+        ),
+      ],
+    },
+  ];
 
   // Pharmacies de garde : les deux pharmacies se relaient chaque nuit (19 h → 8 h).
   state.pharmacyRotation = [shopIds.pharma!, shopIds.pharma2!];

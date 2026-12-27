@@ -47,6 +47,14 @@ import {
   collectOverdue,
   LAUNDRY,
   validCollectSlot,
+  arrivalOpen,
+  congoDate,
+  nightsOf,
+  stayCancellable,
+  stayDatesError,
+  stayNights,
+  stayNoShow,
+  STAYS,
 } from '@zandu/domain';
 import {
   CATEGORIES,
@@ -289,6 +297,12 @@ export class DemoApi {
       if (collectOverdue(new Date(o.laundry.collectAt), collected, new Date(now)))
         this.cancel(o, 'laundry_not_collected', 'laundry_not_collected : linge pas collecté', true);
     }
+    // Hôtel : client jamais arrivé 24 h après l'heure d'arrivée → annulé, remboursé.
+    for (const o of this.state.orders) {
+      if (o.kind !== 'stay' || o.status !== 'preparing' || !o.stay) continue;
+      if (stayNoShow(o.stay.checkIn, new Date(now)))
+        this.cancel(o, 'stay_cancelled', 'stay_cancelled: no_show', true);
+    }
     // Gaz et eau : un rappel par échéance d'abonnement.
     for (const r of this.state.refillSubscriptions ?? []) {
       if (!r.active) continue;
@@ -413,12 +427,12 @@ export class DemoApi {
   private subtotal(o: DOrder): number {
     if (o.errand) return o.errand.budget; // courses au marché : le budget payé
     if (o.service) return o.serviceTotal ?? 0; // recharge ou facture : le montant payé
-    if (o.ticket || o.event) return o.ticketTotal ?? 0; // billets : nombre × prix
+    if (o.ticket || o.event || o.stay) return o.ticketTotal ?? 0; // billets, nuits d'hôtel
     return o.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0);
   }
   private commission(o: DOrder): number {
     if (o.service) return o.serviceMargin ?? 0;
-    if (o.ticket || o.event) return o.ticketCommission ?? 0;
+    if (o.ticket || o.event || o.stay) return o.ticketCommission ?? 0;
     return o.items.reduce((n, i) => n + i.commission, 0);
   }
   private sellerNet(o: DOrder): number {
@@ -483,6 +497,7 @@ export class DemoApi {
       ticket: o.ticket ?? null,
       event: o.event ?? null,
       laundry: o.laundry ?? null,
+      stay: o.stay ?? null,
       errand: o.errand
         ? {
             lines: o.errand.lines,
@@ -798,6 +813,32 @@ export class DemoApi {
           'Billets vendus',
           `${codes.length} billet(s) vendu(s) pour « ${o.event!.title} ».`,
           '/vendeur/evenements',
+        );
+        continue;
+      }
+      if (o.kind === 'stay' && o.stay) {
+        // Hôtel : réservation confirmée ; code d'arrivée par SMS, à donner à la réception.
+        o.sellerAcceptDeadline = null;
+        this.moveTo(o, 'preparing', 'booking_confirmed');
+        o.handoverCode = this.digits(6);
+        this.sms(o.shippingAddress.phone, 'stay_code', {
+          code: o.handoverCode,
+          ref: o.publicRef,
+          hotel: o.stay.hotel,
+        });
+        this.notify(
+          o.buyerId,
+          'stay_paid',
+          'Réservation payée',
+          `${o.stay.hotel} : ${o.stay.nights} nuit(s). Code d'arrivée : ${o.handoverCode}, à donner à la réception contre la clé.`,
+          `/commande/${o.id}`,
+        );
+        this.notify(
+          this.shop(o.sellerId).userId,
+          'stay_new',
+          'Nouvelle réservation',
+          `${o.stay.room}, ${o.stay.nights} nuit(s) à partir du ${o.stay.checkIn.slice(8, 10)}/${o.stay.checkIn.slice(5, 7)}. À l'arrivée, demandez le code du client.`,
+          '/vendeur/hotel',
         );
         continue;
       }
@@ -1137,7 +1178,8 @@ export class DemoApi {
       o.kind !== 'booking' &&
       o.kind !== 'ticket' &&
       o.kind !== 'laundry' &&
-      o.kind !== 'event'
+      o.kind !== 'event' &&
+      o.kind !== 'stay'
     )
       return; // pas de vendeur
     const amount = this.sellerNet(o);
@@ -2579,11 +2621,29 @@ export class DemoApi {
           (x) =>
             x.id === ctx.params.id &&
             x.sellerId === shop.id &&
-            (x.kind === 'booking' || x.kind === 'laundry'),
+            (x.kind === 'booking' || x.kind === 'laundry' || x.kind === 'stay'),
         );
         if (!o) throw notFound('Commande');
         if (o.status !== 'preparing')
           throw conflict('invalid_transition', 'Rendez-vous pas en cours');
+        if (o.kind === 'stay' && o.stay) {
+          // Hôtel : la clé contre le code, à partir du jour d'arrivée seulement.
+          if (!arrivalOpen(o.stay.checkIn, this.now()))
+            throw conflict('arrival_closed', 'L’arrivée se confirme le jour d’arrivée');
+          if (ctx.body.code !== o.handoverCode)
+            throw new DemoError(422, 'invalid_handover_code', 'Code du client incorrect');
+          o.deliveredAt = this.iso();
+          o.disputeWindowEndsAt = this.iso(DISPUTE_WINDOW_HOURS * 3_600_000);
+          this.moveTo(o, 'delivered', 'job_done');
+          this.notify(
+            o.buyerId,
+            'stay_arrived',
+            'Arrivée confirmée',
+            `Bienvenue chez ${o.stay.hotel}. Un problème avec la chambre ? Signalez-le sous 48 h.`,
+            `/commande/${o.id}`,
+          );
+          return { id: o.id, status: o.status };
+        }
         if (o.kind === 'laundry') {
           if (ctx.body.code !== o.handoverCode)
             throw new DemoError(422, 'invalid_handover_code', 'Code du client incorrect');
@@ -2798,6 +2858,367 @@ export class DemoApi {
       'POST',
       '/v1/seller/laundry/{id}/ready',
       (ctx): Ok<'/v1/seller/laundry/{id}/ready', 'post'> => laundryStep(ctx, 'readyAt'),
+    );
+
+    // Hôtels et maisons d'hôtes --------------------------------------------------------
+    const HOTELS_CATEGORY = '10000000-0000-4000-8000-000000000017';
+    const hotels = () => (this.state.hotels ??= []);
+    type Hot = NonNullable<DemoState['hotels']>[number];
+    type Room = Hot['rooms'][number];
+    const liveStays = (roomId: string) =>
+      this.state.orders.filter(
+        (o) =>
+          o.kind === 'stay' &&
+          o.stay?.roomId === roomId &&
+          o.status !== 'cancelled' &&
+          o.status !== 'refunded',
+      );
+    /** Chambres libres sur toutes les nuits [arrivée, départ) : la nuit la plus remplie compte. */
+    const roomLeft = (r: Room, dates: { checkIn: string; checkOut: string } | null) => {
+      if (!dates) return r.quantity;
+      const used = nightsOf(dates.checkIn, dates.checkOut).map((night) =>
+        liveStays(r.id)
+          .filter((o) => o.stay!.checkIn <= night && o.stay!.checkOut > night)
+          .reduce((n, o) => n + o.stay!.rooms, 0),
+      );
+      return Math.max(0, r.quantity - Math.max(0, ...used));
+    };
+    const roomView = (r: Room, dates: { checkIn: string; checkOut: string } | null) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      guests: r.guests,
+      price: r.price,
+      quantity: r.quantity,
+      left: roomLeft(r, dates),
+      active: r.active,
+      photo: r.photo ? photoUrl(r.photo) : null,
+    });
+    const hotelView = (h: Hot, dates: { checkIn: string; checkOut: string } | null, guests = 0) => {
+      const shop = this.shop(h.sellerId);
+      const rating = this.shopRating(shop.id);
+      const rooms = h.rooms
+        .filter((r) => r.active && r.guests >= guests)
+        .map((r) => roomView(r, dates));
+      const photo = h.rooms.find((r) => r.photo)?.photo ?? null;
+      return {
+        id: shop.id,
+        name: shop.shopName,
+        slug: shop.slug,
+        kind: h.kind,
+        city: shop.city,
+        zone: this.zone(shop.pickupZoneId).name,
+        address: h.address,
+        landmark: h.landmark,
+        description: h.description,
+        amenities: h.amenities,
+        verified: shop.verificationStatus === 'verified',
+        ratingAvg: rating.avg,
+        ratingCount: rating.count,
+        priceFrom: rooms.length ? Math.min(...rooms.map((r) => r.price)) : 0,
+        available: rooms.some((r) => r.left > 0),
+        photo: photo ? photoUrl(photo) : null,
+        rooms,
+      };
+    };
+    const stayDates = (query: URLSearchParams | Record<string, unknown>) => {
+      const get = (k: string) =>
+        query instanceof URLSearchParams ? query.get(k) : (query[k] as string | undefined);
+      const checkIn = get('checkIn');
+      const checkOut = get('checkOut');
+      if (!checkIn && !checkOut) return null;
+      if (!checkIn || !checkOut)
+        throw new DemoError(400, 'validation_error', 'checkIn et checkOut vont ensemble');
+      const error = stayDatesError(checkIn, checkOut, this.now());
+      if (error)
+        throw new DemoError(
+          422,
+          error,
+          {
+            bad_dates: 'Le départ doit suivre l’arrivée',
+            in_past: 'Choisissez une arrivée à partir d’aujourd’hui',
+            too_long: `${STAYS.maxNights} nuits au plus`,
+            too_far: `Réservation jusqu’à ${STAYS.maxAdvanceDays} jours à l’avance`,
+          }[error],
+        );
+      return { checkIn, checkOut };
+    };
+    const host = (user: DUser) => {
+      const shop = this.shopOf(user);
+      if (shop.shopType !== 'hotel')
+        throw new DemoError(403, 'not_a_hotel', 'Réservé aux hôtels et maisons d’hôtes');
+      return shop;
+    };
+    const hostView = (sellerId: string): S['SellerHotel'] => {
+      const h = hotels().find((x) => x.sellerId === sellerId);
+      return {
+        profile: h
+          ? {
+              kind: h.kind,
+              address: h.address,
+              landmark: h.landmark,
+              description: h.description,
+              amenities: h.amenities,
+            }
+          : null,
+        rooms: (h?.rooms ?? []).map((r) => roomView(r, null)),
+      };
+    };
+
+    this.on('GET', '/v1/hotels', ({ query }): Ok<'/v1/hotels', 'get'> => {
+      const city = query.get('city');
+      const guests = Number(query.get('guests') ?? 0);
+      const dates = stayDates(query);
+      return {
+        items: hotels()
+          .filter((h) => {
+            const shop = this.shop(h.sellerId);
+            return shop.isOpen && (!city || shop.city === city);
+          })
+          .map((h) => hotelView(h, dates, guests))
+          .filter((h) => h.rooms.length > 0)
+          .map(({ rooms: _rooms, ...h }) => h),
+      };
+    });
+    this.on('GET', '/v1/hotels/{id}', ({ params, query }): Ok<'/v1/hotels/{id}', 'get'> => {
+      const h = hotels().find((x) => x.sellerId === params.id);
+      if (!h) throw notFound('Établissement');
+      return hotelView(h, stayDates(query));
+    });
+    this.on(
+      'POST',
+      '/v1/hotels/{id}/bookings',
+      (ctx): Ok<'/v1/hotels/{id}/bookings', 'post', 201> => {
+        const me = ctx.user();
+        const h = hotels().find((x) => x.sellerId === ctx.params.id);
+        const r = h?.rooms.find((x) => x.id === ctx.body.roomId && x.active);
+        if (!h || !r) throw notFound('Chambre');
+        const shop = this.shop(h.sellerId);
+        if (!shop.isOpen)
+          throw conflict('hotel_unavailable', 'Cet établissement ne prend pas de réservation');
+        if (shop.userId === me.id)
+          throw conflict('own_hotel', 'Vous ne pouvez pas réserver chez vous');
+        const dates = stayDates(ctx.body)!;
+        if (!dates) throw new DemoError(400, 'validation_error', 'Dates manquantes');
+        const rooms = Number(ctx.body.rooms ?? 1);
+        const guests = Number(ctx.body.guests ?? 1);
+        if (guests > r.guests * rooms)
+          throw new DemoError(
+            422,
+            'too_many_guests',
+            `${r.guests} personne${r.guests > 1 ? 's' : ''} par chambre au plus`,
+          );
+        const left = roomLeft(r, dates);
+        if (left < rooms)
+          throw new DemoError(409, 'no_vacancy', 'Plus assez de chambres libres à ces dates', {
+            left,
+          });
+        const nights = stayNights(dates.checkIn, dates.checkOut);
+        const total = r.price * nights * rooms;
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: shop.id,
+          status: 'pending_payment',
+          items: [],
+          deliveryFee: 0,
+          courierShare: 0,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: shop.pickupZoneId,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: String(ctx.body.guestName ?? '').trim() || me.fullName || 'Client Zandu',
+            phone: me.phone,
+            landmark: h.address,
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'stay_booked', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'stay',
+          stay: {
+            hotelId: shop.id,
+            hotel: shop.shopName,
+            hotelKind: h.kind,
+            address: h.address,
+            city: shop.city,
+            roomId: r.id,
+            room: r.name,
+            checkIn: dates.checkIn,
+            checkOut: dates.checkOut,
+            nights,
+            rooms,
+            guests,
+            pricePerNight: r.price,
+            note: String(ctx.body.note ?? '').trim() || null,
+          },
+          ticketTotal: total,
+          ticketCommission: lineCommission(total, commissionRateBps(HOTELS_CATEGORY)),
+        };
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        return { checkoutId: checkout.id, orderId: order.id, total, nights };
+      },
+      201,
+    );
+    this.on(
+      'POST',
+      '/v1/stays/orders/{id}/cancel',
+      ({ params, user }): Ok<'/v1/stays/orders/{id}/cancel', 'post'> => {
+        const me = user();
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.buyerId === me.id && x.kind === 'stay',
+        );
+        if (!o || !o.stay) throw notFound('Commande');
+        if (o.status !== 'preparing' || !stayCancellable(o.stay.checkIn, this.now()))
+          throw conflict(
+            'too_late_to_cancel',
+            `Annulation possible jusqu'à ${STAYS.cancelUntilHours} h avant l'arrivée`,
+          );
+        this.cancel(o, 'stay_cancelled', 'stay_cancelled: client', true);
+        return { id: o.id, status: o.status };
+      },
+    );
+    this.on('GET', '/v1/seller/hotel', ({ user }): Ok<'/v1/seller/hotel', 'get'> =>
+      hostView(host(user()).id),
+    );
+    this.on('PUT', '/v1/seller/hotel', ({ user, body }): Ok<'/v1/seller/hotel', 'put'> => {
+      const shop = host(user());
+      const address = String(body.address ?? '').trim();
+      if (address.length < 3) throw new DemoError(400, 'validation_error', 'Adresse trop courte');
+      const amenities = [...new Set((body.amenities ?? []) as S['HotelAmenity'][])].filter((a) =>
+        (STAYS.amenities as readonly string[]).includes(a),
+      );
+      const fields = {
+        kind: (body.kind === 'hotel' ? 'hotel' : 'guesthouse') as Hot['kind'],
+        address,
+        landmark: String(body.landmark ?? '').trim(),
+        description: String(body.description ?? '').trim(),
+        amenities,
+      };
+      const h = hotels().find((x) => x.sellerId === shop.id);
+      if (h) Object.assign(h, fields);
+      else hotels().push({ sellerId: shop.id, ...fields, rooms: [] });
+      return hostView(shop.id);
+    });
+    this.on(
+      'POST',
+      '/v1/seller/hotel/rooms',
+      ({ user, body }): Ok<'/v1/seller/hotel/rooms', 'post', 201> => {
+        const shop = host(user());
+        const h = hotels().find((x) => x.sellerId === shop.id);
+        if (!h) throw conflict('hotel_profile_missing', 'Renseignez d’abord l’adresse');
+        const price = Number(body.price);
+        const quantity = Number(body.quantity);
+        const guests = Number(body.guests);
+        if (
+          String(body.name ?? '').trim().length < 2 ||
+          !(price >= STAYS.minPrice && price <= STAYS.maxPrice) ||
+          !(quantity >= 1 && quantity <= STAYS.maxQuantity) ||
+          !(guests >= 1 && guests <= STAYS.maxGuests)
+        )
+          throw new DemoError(400, 'validation_error', 'Chambre incomplète');
+        h.rooms.push({
+          id: this.deps.newId(),
+          name: String(body.name).trim(),
+          description: String(body.description ?? '').trim(),
+          guests,
+          price,
+          quantity,
+          photo: null,
+          active: true,
+        });
+        return hostView(shop.id);
+      },
+      201,
+    );
+    this.on(
+      'PATCH',
+      '/v1/seller/hotel/rooms/{id}',
+      ({ user, params, body }): Ok<'/v1/seller/hotel/rooms/{id}', 'patch'> => {
+        const shop = host(user());
+        const r = hotels()
+          .find((x) => x.sellerId === shop.id)
+          ?.rooms.find((x) => x.id === params.id);
+        if (!r) throw notFound('Chambre');
+        if (body.price !== undefined) r.price = Number(body.price);
+        if (body.quantity !== undefined) r.quantity = Number(body.quantity);
+        if (body.active !== undefined) r.active = Boolean(body.active);
+        return hostView(shop.id);
+      },
+    );
+    this.on('GET', '/v1/seller/stays', ({ user }): Ok<'/v1/seller/stays', 'get'> => {
+      const shop = host(user());
+      const weekAgo = congoDate(new Date(this.now().getTime() - 7 * 86_400_000));
+      return {
+        items: this.state.orders
+          .filter(
+            (o) =>
+              o.kind === 'stay' &&
+              o.sellerId === shop.id &&
+              o.stay &&
+              ['preparing', 'delivered', 'completed', 'disputed'].includes(o.status) &&
+              o.stay.checkOut >= weekAgo,
+          )
+          .sort((a, b) => a.stay!.checkIn.localeCompare(b.stay!.checkIn))
+          .map((o) => ({
+            orderId: o.id,
+            ref: o.publicRef,
+            status: o.status,
+            guest: o.shippingAddress.recipientName,
+            phone: o.shippingAddress.phone,
+            note: o.stay!.note,
+            room: o.stay!.room,
+            rooms: o.stay!.rooms,
+            guests: o.stay!.guests,
+            checkIn: o.stay!.checkIn,
+            checkOut: o.stay!.checkOut,
+            nights: o.stay!.nights,
+            amount: o.ticketTotal ?? 0,
+            arrivedAt: o.deliveredAt,
+          })),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/seller/stays/{id}/cancel',
+      ({ user, params, body }): Ok<'/v1/seller/stays/{id}/cancel', 'post'> => {
+        const shop = host(user());
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.sellerId === shop.id && x.kind === 'stay',
+        );
+        if (!o) throw notFound('Commande');
+        if (o.status !== 'preparing')
+          throw conflict('invalid_transition', 'Réservation déjà commencée ou annulée');
+        this.cancel(
+          o,
+          'stay_cancelled',
+          `stay_cancelled: hôte : ${String(body.reason ?? '')}`,
+          true,
+        );
+        return { id: o.id, status: o.status };
+      },
     );
 
     // Billetterie d'événements -------------------------------------------------------
