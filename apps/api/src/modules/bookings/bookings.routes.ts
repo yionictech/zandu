@@ -1,4 +1,10 @@
-import { isInCongo, lineCommission, parseCongoMobile, resolveCommissionRate } from '@zandu/domain';
+import {
+  arrivalOpen,
+  isInCongo,
+  lineCommission,
+  parseCongoMobile,
+  resolveCommissionRate,
+} from '@zandu/domain';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
@@ -12,6 +18,7 @@ import { COVER_KEY_SQL } from '../media/media.service.js';
 import { publish } from '../notifications/outbox.js';
 import { applyOrderEvent, handoverHash, lockOrder } from '../orders/orders.service.js';
 import { shopOf } from '../seller/seller.routes.js';
+import type { StayData } from '../stays/stays.routes.js';
 
 const IdParam = z.object({ id: z.uuid() });
 
@@ -315,8 +322,18 @@ export function bookingRoutes(ctx: AppContext): FastifyPluginAsync {
         const result = await withTx(ctx.pool, async (tx) => {
           const shop = await shopOf(tx, a.userId);
           const order = await lockOrder(tx, id);
-          if (order.seller_id !== shop.id || (order.kind !== 'booking' && order.kind !== 'laundry'))
+          if (
+            order.seller_id !== shop.id ||
+            (order.kind !== 'booking' && order.kind !== 'laundry' && order.kind !== 'stay')
+          )
             throw notFound('Commande');
+          // Hôtel : la clé contre le code, à partir du jour d'arrivée seulement.
+          if (
+            order.kind === 'stay' &&
+            order.status === 'preparing' &&
+            !arrivalOpen((order.stay as StayData).checkIn, now())
+          )
+            return { error: 'arrival_closed' as const };
           const { rows } = await tx.query<{
             id: string;
             handover_code_hash: string;
@@ -342,6 +359,8 @@ export function bookingRoutes(ctx: AppContext): FastifyPluginAsync {
           );
           return applyOrderEvent(ctx, tx, id, { type: 'job_done' }, a);
         });
+        if ('error' in result && result.error === 'arrival_closed')
+          throw new HttpError(409, 'arrival_closed', 'L’arrivée se confirme le jour d’arrivée');
         if ('error' in result)
           throw result.error === 'handover_locked'
             ? new HttpError(423, 'handover_locked', 'Trop de codes erronés : contactez le support')

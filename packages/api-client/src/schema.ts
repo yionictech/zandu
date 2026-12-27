@@ -769,6 +769,178 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/hotels': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Hôtels et maisons d'hôtes de la ville (chambres libres aux dates choisies)
+     * @description Avec checkIn et checkOut (AAAA-MM-JJ, ensemble), « available » et « left » comptent les chambres libres sur toutes les nuits. 422 bad_dates, in_past, too_long (30 nuits), too_far (180 jours).
+     */
+    get: operations['listHotels'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/hotels/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un établissement et ses chambres (libres aux dates choisies) */
+    get: operations['getHotel'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/hotels/{id}/bookings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Réserver des nuits (payées d'avance, code d'arrivée par SMS)
+     * @description Crée le panier à payer ; la chambre est tenue 15 minutes. 409 no_vacancy, hotel_unavailable, own_hotel ; 422 too_many_guests et erreurs de dates.
+     */
+    post: operations['bookHotel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/stays/orders/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Annuler sa réservation (remboursée) jusqu'à 48 h avant l'arrivée
+     * @description 409 too_late_to_cancel.
+     */
+    post: operations['cancelStay'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/hotel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Ma fiche d'établissement et mes chambres (hôte)
+     * @description 403 not_a_hotel. « profile » est null tant que l'adresse n'est pas renseignée.
+     */
+    get: operations['getSellerHotel'];
+    /** Renseigner ma fiche (hôtel ou maison d'hôtes, adresse, équipements) */
+    put: operations['putSellerHotel'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/hotel/rooms': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ajouter un type de chambre (prix par nuit, chambres identiques)
+     * @description 409 hotel_profile_missing.
+     */
+    post: operations['createSellerRoom'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/hotel/rooms/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Changer le prix, le nombre ou retirer un type de chambre */
+    patch: operations['updateSellerRoom'];
+    trace?: never;
+  };
+  '/v1/seller/stays': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Mes réservations à venir et en cours (hôte)
+     * @description L'arrivée se confirme avec le code du client (POST /v1/seller/orders/{id}/job-done), à partir du jour d'arrivée.
+     */
+    get: operations['listSellerStays'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/stays/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Annuler une réservation avant l'arrivée (client remboursé) */
+    post: operations['cancelSellerStay'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/events': {
     parameters: {
       query?: never;
@@ -1294,7 +1466,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Travail terminé (code du client) */
+    /**
+     * Travail terminé, linge rendu ou client arrivé (code du client)
+     * @description Artisan, pressing ou hôtel. Hôtel : à partir du jour d'arrivée (409 arrival_closed).
+     */
     post: operations['sellerJobDone'];
     delete?: never;
     options?: never;
@@ -4329,7 +4504,8 @@ export interface components {
         | 'booking'
         | 'ticket'
         | 'laundry'
-        | 'event';
+        | 'event'
+        | 'stay';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -4528,7 +4704,7 @@ export interface components {
       /** @description Points fidélité utilisés pour cette commande (payés par Zandu) */
       pointsUsed: number;
       /**
-       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile ; ticket = billets de bus ; laundry = pressing à domicile ; event = billets d'événement
+       * @description shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride = course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ; booking = prestation d'un artisan à domicile ; ticket = billets de bus ; laundry = pressing à domicile ; event = billets d'événement ; stay = nuits d'hôtel
        * @enum {string}
        */
       kind:
@@ -4540,7 +4716,8 @@ export interface components {
         | 'booking'
         | 'ticket'
         | 'laundry'
-        | 'event';
+        | 'event'
+        | 'stay';
       /** @description Billetterie — événement figé à l'achat (billets dans /v1/events/orders/{id}/tickets) */
       event?: null | {
         /** Format: uuid */
@@ -4555,6 +4732,28 @@ export interface components {
           tier: string;
           count: number;
         }[];
+      };
+      /** @description Hôtel — séjour figé à la réservation ; l'arrivée se confirme avec le code du client (job-done), deliveredAt en garde l'heure. */
+      stay?: null | {
+        /** Format: uuid */
+        hotelId: string;
+        hotel: string;
+        /** @enum {string} */
+        hotelKind: 'hotel' | 'guesthouse';
+        address: string;
+        city: string;
+        /** Format: uuid */
+        roomId: string;
+        room: string;
+        /** Format: date */
+        checkIn: string;
+        /** Format: date */
+        checkOut: string;
+        nights: number;
+        rooms: number;
+        guests: number;
+        pricePerNight: number;
+        note: string | null;
       };
       /** @description Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par le pressing. Le retour se valide avec le code du client (job-done). */
       laundry?: null | {
@@ -4665,6 +4864,59 @@ export interface components {
       /** Format: date-time */
       endsAt: string;
       note?: string | null;
+    };
+    /** @enum {string} */
+    HotelAmenity:
+      'wifi' | 'clim' | 'eau_chaude' | 'petit_dejeuner' | 'parking' | 'groupe' | 'piscine' | 'tv';
+    HotelRoom: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      description: string;
+      /** @description Personnes par chambre */
+      guests: number;
+      /** @description Prix d'une nuit */
+      price: number;
+      /** @description Chambres identiques */
+      quantity: number;
+      /** @description Chambres libres aux dates demandées */
+      left: number;
+      active: boolean;
+      photo: string | null;
+    };
+    HotelCard: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      slug: string;
+      /** @enum {string} */
+      kind: 'hotel' | 'guesthouse';
+      city: string;
+      zone: string;
+      address: string;
+      landmark: string;
+      description: string;
+      amenities: components['schemas']['HotelAmenity'][];
+      verified: boolean;
+      ratingAvg: number | null;
+      ratingCount: number;
+      priceFrom: number;
+      available: boolean;
+      photo: string | null;
+    };
+    Hotel: components['schemas']['HotelCard'] & {
+      rooms: components['schemas']['HotelRoom'][];
+    };
+    SellerHotel: {
+      profile: null | {
+        /** @enum {string} */
+        kind: 'hotel' | 'guesthouse';
+        address: string;
+        landmark: string;
+        description: string;
+        amenities: components['schemas']['HotelAmenity'][];
+      };
+      rooms: components['schemas']['HotelRoom'][];
     };
     /** @enum {string} */
     EventCategory: 'concert' | 'sport' | 'spectacle' | 'conference' | 'festival' | 'autre';
@@ -4861,7 +5113,8 @@ export interface components {
      * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus)
      * @enum {string}
      */
-    ShopType: 'shop' | 'restaurant' | 'artisan' | 'pharmacy' | 'bus' | 'pressing' | 'events';
+    ShopType:
+      'shop' | 'restaurant' | 'artisan' | 'pharmacy' | 'bus' | 'pressing' | 'events' | 'hotel';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -6498,6 +6751,314 @@ export interface operations {
       409: components['responses']['Error'];
     };
   };
+  listHotels: {
+    parameters: {
+      query?: {
+        city?: 'Brazzaville' | 'Pointe-Noire';
+        checkIn?: string;
+        checkOut?: string;
+        guests?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['HotelCard'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  getHotel: {
+    parameters: {
+      query?: {
+        checkIn?: string;
+        checkOut?: string;
+      };
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Hotel'];
+        };
+      };
+      404: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  bookHotel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          roomId: string;
+          /** Format: date */
+          checkIn: string;
+          /** Format: date */
+          checkOut: string;
+          /** @default 1 */
+          rooms?: number;
+          guests: number;
+          guestName?: string;
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Panier créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: number;
+            nights: number;
+          };
+        };
+      };
+      400: components['responses']['Error'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  cancelStay: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  getSellerHotel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerHotel'];
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  putSellerHotel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          kind: 'hotel' | 'guesthouse';
+          address: string;
+          landmark?: string;
+          description?: string;
+          amenities?: components['schemas']['HotelAmenity'][];
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerHotel'];
+        };
+      };
+      400: components['responses']['Error'];
+      403: components['responses']['Error'];
+    };
+  };
+  createSellerRoom: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+          description?: string;
+          guests: number;
+          price: number;
+          quantity: number;
+          /**
+           * Format: uuid
+           * @description Photo (envoi « product_photo »)
+           */
+          photoUploadId?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Ajoutée */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerHotel'];
+        };
+      };
+      400: components['responses']['Error'];
+      403: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  updateSellerRoom: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          price?: number;
+          quantity?: number;
+          active?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerHotel'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  listSellerStays: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              /** Format: uuid */
+              orderId: string;
+              ref: string;
+              status: components['schemas']['OrderStatus'];
+              guest: string;
+              phone: string;
+              note: string | null;
+              room: string;
+              rooms: number;
+              guests: number;
+              /** Format: date */
+              checkIn: string;
+              /** Format: date */
+              checkOut: string;
+              nights: number;
+              amount: number;
+              /** Format: date-time */
+              arrivedAt: string | null;
+            }[];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  cancelSellerStay: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
   listEvents: {
     parameters: {
       query?: {
@@ -7556,6 +8117,7 @@ export interface operations {
     };
     responses: {
       200: components['responses']['OrderStatusChange'];
+      409: components['responses']['Error'];
       422: components['responses']['Error'];
       423: components['responses']['Error'];
     };

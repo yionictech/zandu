@@ -21,6 +21,7 @@ import { refillRoutes } from './modules/refills/refills.routes.js';
 import { laundryRoutes } from './modules/laundry/laundry.routes.js';
 import { busRoutes } from './modules/bus/bus.routes.js';
 import { eventsRoutes } from './modules/events/events.routes.js';
+import { staysRoutes } from './modules/stays/stays.routes.js';
 import { bookingRoutes } from './modules/bookings/bookings.routes.js';
 import { listingRoutes } from './modules/listings/listings.routes.js';
 import { promotionRoutes } from './modules/seller/promotions.routes.js';
@@ -129,6 +130,7 @@ export async function buildApp(
   await app.register(refillRoutes(ctx));
   await app.register(laundryRoutes(ctx));
   await app.register(eventsRoutes(ctx));
+  await app.register(staysRoutes(ctx));
   await app.register(listingRoutes(ctx));
   await app.register(supportMessageRoutes(ctx));
 

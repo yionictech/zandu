@@ -55,6 +55,7 @@ export type OrderEvent =
   | { type: 'laundry_not_collected' }
   | { type: 'event_held' }
   | { type: 'event_cancelled'; reason: string }
+  | { type: 'stay_cancelled'; reason: string }
   | { type: 'service_failed'; reason: string }
   | { type: 'support_cancelled'; reason: string }
   | { type: 'rider_picked_up' }
@@ -173,6 +174,14 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderEventType, TransitionDef>> 
   // l'organisateur annule l'événement.
   event_held: { from: ['preparing'], to: ['delivered'], actors: ['system'] },
   event_cancelled: {
+    from: ['preparing'],
+    to: ['cancelled'],
+    actors: ['buyer', 'seller', 'system'],
+  },
+  // Hôtel : confirmé au paiement (booking_confirmed), arrivée confirmée quand l'hôte saisit le
+  // code du client (job_done), puis 48 h de réclamation ; annulable (remboursé) jusqu'à 48 h
+  // avant l'arrivée, par l'hôte avant l'arrivée, ou si le client n'est jamais venu.
+  stay_cancelled: {
     from: ['preparing'],
     to: ['cancelled'],
     actors: ['buyer', 'seller', 'system'],
@@ -320,6 +329,10 @@ export function transitionOrder(
 
     case 'event_cancelled':
       cancel(`event_cancelled: ${event.reason}`);
+      break;
+
+    case 'stay_cancelled':
+      cancel(`stay_cancelled: ${event.reason}`);
       break;
 
     case 'service_delivered':

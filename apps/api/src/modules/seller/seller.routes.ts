@@ -289,7 +289,16 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
           acceptTerms: z.literal(true).optional(),
           /** « restaurant » : plats préparés, rayon Repas, acceptation en 15 minutes. */
           shopType: z
-            .enum(['shop', 'restaurant', 'artisan', 'pharmacy', 'bus', 'pressing', 'events'])
+            .enum([
+              'shop',
+              'restaurant',
+              'artisan',
+              'pharmacy',
+              'bus',
+              'pressing',
+              'events',
+              'hotel',
+            ])
             .optional(),
         })
         .refine((b) => Object.keys(b).length > 0, 'Aucune modification')

@@ -47,11 +47,24 @@ interface OrderInfo {
   seller_user_id: string;
   seller_phone: string;
   kind:
-    'shop' | 'parcel' | 'ride' | 'errand' | 'service' | 'booking' | 'ticket' | 'laundry' | 'event';
+    | 'shop'
+    | 'parcel'
+    | 'ride'
+    | 'errand'
+    | 'service'
+    | 'booking'
+    | 'ticket'
+    | 'laundry'
+    | 'event'
+    | 'stay';
   recipient_phone: string;
   sender_name: string | null;
   event_title: string | null;
+  stay: { hotel: string; checkIn: string; checkOut: string; nights: number } | null;
 }
+
+/** « 12/01 » : jour et mois d'une date de séjour. */
+const frDay = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 async function orderInfo(db: Db, orderId: string): Promise<OrderInfo> {
   const { rows } = await db.query<OrderInfo>(
@@ -59,7 +72,7 @@ async function orderInfo(db: Db, orderId: string): Promise<OrderInfo> {
             o.seller_accept_deadline, o.dispute_window_ends_at,
             b.id AS buyer_id, b.phone AS buyer_phone, su.id AS seller_user_id, su.phone AS seller_phone,
             o.kind::text AS kind, o.shipping_address->>'phone' AS recipient_phone,
-            o.pickup_address->>'name' AS sender_name, o.event->>'title' AS event_title
+            o.pickup_address->>'name' AS sender_name, o.event->>'title' AS event_title, o.stay
      FROM orders o
      JOIN users b ON b.id = o.buyer_id
      JOIN seller_profiles s ON s.id = o.seller_id
@@ -189,6 +202,58 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
           const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
           return [
             toBuyer(o, 'order_cancelled', { ref, refund }),
+            toSeller(o, 'order_cancelled', { ref, refund: '' }),
+          ];
+        }
+        case 'order.disputed':
+          return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
+        default:
+          return [];
+      }
+    }
+    if (o.kind === 'stay' && o.stay) {
+      // Hôtel : réservation payée, code d'arrivée par SMS, arrivée confirmée, hôte payé.
+      const dates = `du ${frDay(o.stay.checkIn)} au ${frDay(o.stay.checkOut)}`;
+      switch (event.topic) {
+        case 'order.paid':
+          return [
+            toBuyer(o, 'stay_paid', {
+              ref,
+              hotel: o.stay.hotel,
+              dates,
+              amount: formatXaf(o.total),
+            }),
+            toSeller(o, 'stay_new', {
+              ref,
+              dates,
+              nights: String(o.stay.nights),
+              amount: formatXaf(o.items_subtotal),
+            }),
+          ];
+        case 'order.handover_code':
+          return [
+            toBuyer(
+              o,
+              'stay_code',
+              { ref, hotel: o.stay.hotel, code: String(event.payload.code) },
+              'sms',
+            ),
+          ];
+        case 'order.delivered':
+          return [
+            toBuyer(o, 'stay_arrived', { ref, deadline: formatDate(o.dispute_window_ends_at) }),
+          ];
+        case 'order.completed':
+          return [
+            toSeller(o, 'seller_order_completed', {
+              ref,
+              amount: formatXaf(Number(event.payload.sellerNet ?? 0)),
+            }),
+          ];
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [
+            toBuyer(o, 'stay_cancelled', { ref, refund }, 'sms'),
             toSeller(o, 'order_cancelled', { ref, refund: '' }),
           ];
         }

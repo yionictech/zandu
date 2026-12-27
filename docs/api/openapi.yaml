@@ -47,6 +47,8 @@ tags:
     description: Pressing à domicile (pièces, collecte, retour avec le code du client)
   - name: Événements
     description: Billetterie d'événements (agenda, billets à QR code, contrôle à l'entrée)
+  - name: Hôtels
+    description: Hôtels et maisons d'hôtes (nuits payées d'avance, arrivée avec le code du client)
   - name: Gaz et eau
     description: Abonnements de recharge (le catalogue des dépôts est le rayon « Gaz et eau »)
   - name: Catalogue
@@ -1304,6 +1306,265 @@ paths:
         '200': { $ref: '#/components/responses/LaundryStep' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/hotels:
+    get:
+      tags: [Hôtels]
+      summary: Hôtels et maisons d'hôtes de la ville (chambres libres aux dates choisies)
+      description: >-
+        Avec checkIn et checkOut (AAAA-MM-JJ, ensemble), « available » et « left » comptent les
+        chambres libres sur toutes les nuits. 422 bad_dates, in_past, too_long (30 nuits),
+        too_far (180 jours).
+      operationId: listHotels
+      parameters:
+        - { name: city, in: query, schema: { type: string, enum: [Brazzaville, Pointe-Noire] } }
+        - { name: checkIn, in: query, schema: { type: string, format: date } }
+        - { name: checkOut, in: query, schema: { type: string, format: date } }
+        - { name: guests, in: query, schema: { type: integer, minimum: 1, maximum: 10 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/HotelCard' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/hotels/{id}:
+    get:
+      tags: [Hôtels]
+      summary: Un établissement et ses chambres (libres aux dates choisies)
+      operationId: getHotel
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: checkIn, in: query, schema: { type: string, format: date } }
+        - { name: checkOut, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hotel' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/hotels/{id}/bookings:
+    post:
+      tags: [Hôtels]
+      summary: Réserver des nuits (payées d'avance, code d'arrivée par SMS)
+      description: >-
+        Crée le panier à payer ; la chambre est tenue 15 minutes. 409 no_vacancy,
+        hotel_unavailable, own_hotel ; 422 too_many_guests et erreurs de dates.
+      operationId: bookHotel
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomId, checkIn, checkOut, guests]
+              properties:
+                roomId: { type: string, format: uuid }
+                checkIn: { type: string, format: date }
+                checkOut: { type: string, format: date }
+                rooms: { type: integer, minimum: 1, maximum: 5, default: 1 }
+                guests: { type: integer, minimum: 1, maximum: 50 }
+                guestName: { type: string, minLength: 2, maxLength: 80 }
+                note: { type: string, maxLength: 300 }
+      responses:
+        '201':
+          description: Panier créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total, nights]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { type: integer }
+                  nights: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/stays/orders/{id}/cancel:
+    post:
+      tags: [Hôtels]
+      summary: Annuler sa réservation (remboursée) jusqu'à 48 h avant l'arrivée
+      description: 409 too_late_to_cancel.
+      operationId: cancelStay
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/hotel:
+    get:
+      tags: [Hôtels]
+      summary: Ma fiche d'établissement et mes chambres (hôte)
+      description: 403 not_a_hotel. « profile » est null tant que l'adresse n'est pas renseignée.
+      operationId: getSellerHotel
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerHotel' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Hôtels]
+      summary: Renseigner ma fiche (hôtel ou maison d'hôtes, adresse, équipements)
+      operationId: putSellerHotel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, address]
+              properties:
+                kind: { type: string, enum: [hotel, guesthouse] }
+                address: { type: string, minLength: 3, maxLength: 200 }
+                landmark: { type: string, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+                amenities: { type: array, items: { $ref: '#/components/schemas/HotelAmenity' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerHotel' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/seller/hotel/rooms:
+    post:
+      tags: [Hôtels]
+      summary: Ajouter un type de chambre (prix par nuit, chambres identiques)
+      description: 409 hotel_profile_missing.
+      operationId: createSellerRoom
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, guests, price, quantity]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                description: { type: string, maxLength: 1000 }
+                guests: { type: integer, minimum: 1, maximum: 10 }
+                price: { type: integer, minimum: 3000, maximum: 1000000 }
+                quantity: { type: integer, minimum: 1, maximum: 200 }
+                photoUploadId:
+                  { type: string, format: uuid, description: 'Photo (envoi « product_photo »)' }
+      responses:
+        '201':
+          description: Ajoutée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerHotel' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/hotel/rooms/{id}:
+    patch:
+      tags: [Hôtels]
+      summary: Changer le prix, le nombre ou retirer un type de chambre
+      operationId: updateSellerRoom
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                price: { type: integer, minimum: 3000, maximum: 1000000 }
+                quantity: { type: integer, minimum: 1, maximum: 200 }
+                active: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerHotel' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/seller/stays:
+    get:
+      tags: [Hôtels]
+      summary: Mes réservations à venir et en cours (hôte)
+      description: >-
+        L'arrivée se confirme avec le code du client (POST /v1/seller/orders/{id}/job-done), à
+        partir du jour d'arrivée.
+      operationId: listSellerStays
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          orderId,
+                          ref,
+                          status,
+                          guest,
+                          phone,
+                          note,
+                          room,
+                          rooms,
+                          guests,
+                          checkIn,
+                          checkOut,
+                          nights,
+                          amount,
+                          arrivedAt,
+                        ]
+                      properties:
+                        orderId: { type: string, format: uuid }
+                        ref: { type: string }
+                        status: { $ref: '#/components/schemas/OrderStatus' }
+                        guest: { type: string }
+                        phone: { type: string }
+                        note: { type: [string, 'null'] }
+                        room: { type: string }
+                        rooms: { type: integer }
+                        guests: { type: integer }
+                        checkIn: { type: string, format: date }
+                        checkOut: { type: string, format: date }
+                        nights: { type: integer }
+                        amount: { type: integer }
+                        arrivedAt: { type: [string, 'null'], format: date-time }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/seller/stays/{id}/cancel:
+    post:
+      tags: [Hôtels]
+      summary: Annuler une réservation avant l'arrivée (client remboursé)
+      operationId: cancelSellerStay
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/events:
     get:
       tags: [Événements]
@@ -2156,7 +2417,9 @@ paths:
   /v1/seller/orders/{id}/job-done:
     post:
       tags: [Vendeur]
-      summary: Travail terminé (code du client)
+      summary: Travail terminé, linge rendu ou client arrivé (code du client)
+      description: >-
+        Artisan, pressing ou hôtel. Hôtel : à partir du jour d'arrivée (409 arrival_closed).
       operationId: sellerJobDone
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
@@ -2170,6 +2433,7 @@ paths:
                 code: { type: string, pattern: '^\d{6}$' }
       responses:
         '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '423': { $ref: '#/components/responses/Error' }
 
@@ -7417,7 +7681,7 @@ components:
         kind:
           {
             type: string,
-            enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event],
+            enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event, stay],
           }
         errand:
           description: Courses au marché (liste complète pour le livreur)
@@ -7703,12 +7967,12 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event]
+          enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event, stay]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
             course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ;
             booking = prestation d'un artisan à domicile ; ticket = billets de bus ; laundry =
-            pressing à domicile ; event = billets d'événement
+            pressing à domicile ; event = billets d'événement ; stay = nuits d'hôtel
         event:
           description: Billetterie — événement figé à l'achat (billets dans /v1/events/orders/{id}/tickets)
           oneOf:
@@ -7730,6 +7994,45 @@ components:
                     properties:
                       tier: { type: string }
                       count: { type: integer }
+        stay:
+          description: >-
+            Hôtel — séjour figé à la réservation ; l'arrivée se confirme avec le code du client
+            (job-done), deliveredAt en garde l'heure.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required:
+                [
+                  hotelId,
+                  hotel,
+                  hotelKind,
+                  address,
+                  city,
+                  roomId,
+                  room,
+                  checkIn,
+                  checkOut,
+                  nights,
+                  rooms,
+                  guests,
+                  pricePerNight,
+                  note,
+                ]
+              properties:
+                hotelId: { type: string, format: uuid }
+                hotel: { type: string }
+                hotelKind: { type: string, enum: [hotel, guesthouse] }
+                address: { type: string }
+                city: { type: string }
+                roomId: { type: string, format: uuid }
+                room: { type: string }
+                checkIn: { type: string, format: date }
+                checkOut: { type: string, format: date }
+                nights: { type: integer }
+                rooms: { type: integer }
+                guests: { type: integer }
+                pricePerNight: { type: integer }
+                note: { type: [string, 'null'] }
         laundry:
           description: >-
             Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par
@@ -7875,6 +8178,83 @@ components:
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         note: { type: [string, 'null'] }
+    HotelAmenity:
+      type: string
+      enum: [wifi, clim, eau_chaude, petit_dejeuner, parking, groupe, piscine, tv]
+    HotelRoom:
+      type: object
+      required: [id, name, description, guests, price, quantity, left, active, photo]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        guests: { type: integer, description: Personnes par chambre }
+        price: { type: integer, description: Prix d'une nuit }
+        quantity: { type: integer, description: Chambres identiques }
+        left: { type: integer, description: Chambres libres aux dates demandées }
+        active: { type: boolean }
+        photo: { type: [string, 'null'] }
+    HotelCard:
+      type: object
+      required:
+        [
+          id,
+          name,
+          slug,
+          kind,
+          city,
+          zone,
+          address,
+          landmark,
+          description,
+          amenities,
+          verified,
+          ratingAvg,
+          ratingCount,
+          priceFrom,
+          available,
+          photo,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        kind: { type: string, enum: [hotel, guesthouse] }
+        city: { type: string }
+        zone: { type: string }
+        address: { type: string }
+        landmark: { type: string }
+        description: { type: string }
+        amenities: { type: array, items: { $ref: '#/components/schemas/HotelAmenity' } }
+        verified: { type: boolean }
+        ratingAvg: { type: [number, 'null'] }
+        ratingCount: { type: integer }
+        priceFrom: { type: integer }
+        available: { type: boolean }
+        photo: { type: [string, 'null'] }
+    Hotel:
+      allOf:
+        - { $ref: '#/components/schemas/HotelCard' }
+        - type: object
+          required: [rooms]
+          properties:
+            rooms: { type: array, items: { $ref: '#/components/schemas/HotelRoom' } }
+    SellerHotel:
+      type: object
+      required: [profile, rooms]
+      properties:
+        profile:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [kind, address, landmark, description, amenities]
+              properties:
+                kind: { type: string, enum: [hotel, guesthouse] }
+                address: { type: string }
+                landmark: { type: string }
+                description: { type: string }
+                amenities: { type: array, items: { $ref: '#/components/schemas/HotelAmenity' } }
+        rooms: { type: array, items: { $ref: '#/components/schemas/HotelRoom' } }
     EventCategory:
       type: string
       enum: [concert, sport, spectacle, conference, festival, autre]
@@ -8152,7 +8532,7 @@ components:
         location: { $ref: '#/components/schemas/GeoPoint' }
     ShopType:
       type: string
-      enum: [shop, restaurant, artisan, pharmacy, bus, pressing, events]
+      enum: [shop, restaurant, artisan, pharmacy, bus, pressing, events, hotel]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =

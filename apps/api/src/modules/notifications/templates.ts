@@ -86,6 +86,16 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : ${v.name}, billet ${v.trip}, place ${v.seat}. Code à montrer au contrôleur : ${v.code}`,
   event_paid: (v) =>
     `Zandu : ${v.count} billet(s) pour ${v.event} payé(s) (${v.amount}). Vos QR codes sont dans l'application (Mes commandes) ; codes de secours : ${v.codes}`,
+  stay_paid: (v) =>
+    `Zandu : réservation ${v.ref} chez ${v.hotel} ${v.dates} payée (${v.amount}). Votre code d'arrivée arrive par SMS.`,
+  stay_new: (v) =>
+    `Zandu : nouvelle réservation ${v.ref} ${v.dates} (${v.nights} nuit(s), ${v.amount}). À l'arrivée, demandez le code du client.`,
+  stay_code: (v) =>
+    `Zandu : code d'arrivée ${v.ref} chez ${v.hotel} : ${v.code}. Donnez-le à la réception à votre arrivée, contre la clé de la chambre.`,
+  stay_arrived: (v) =>
+    `Zandu : arrivée confirmée (${v.ref}). Un problème avec la chambre ? Signalez-le dans l'application avant ${v.deadline}.`,
+  stay_cancelled: (v) =>
+    `Zandu : réservation ${v.ref} annulée.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
   event_sold: (v) => `Zandu : ${v.count} billet(s) vendu(s) pour ${v.event} (${v.amount}).`,
   event_cancelled: (v) =>
     `Zandu : billets ${v.ref} annulés.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
@@ -172,6 +182,11 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   ticket_cancelled: { title: 'Billets annulés', fallback: false },
   event_paid: { title: 'Billets payés', fallback: true },
   event_sold: { title: 'Billets vendus', fallback: false },
+  stay_paid: { title: 'Réservation payée', fallback: false },
+  stay_new: { title: 'Nouvelle réservation', fallback: true },
+  stay_code: { title: 'Code d’arrivée', fallback: false },
+  stay_arrived: { title: 'Arrivée confirmée', fallback: false },
+  stay_cancelled: { title: 'Réservation annulée', fallback: false },
   event_cancelled: { title: 'Billets annulés', fallback: false },
   errand_rider_assigned: { title: 'Le livreur part au marché', fallback: false },
   errand_purchased: { title: 'Courses achetées', fallback: true },
