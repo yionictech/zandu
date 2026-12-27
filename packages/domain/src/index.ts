@@ -25,3 +25,4 @@ export * from './rentals.js';
 export * from './pots.js';
 export * from './lessons.js';
 export * from './health.js';
+export * from './farms.js';

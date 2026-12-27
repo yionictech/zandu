@@ -25,6 +25,7 @@ import { rentalsRoutes } from './modules/rentals/rentals.routes.js';
 import { potsRoutes } from './modules/pots/pots.routes.js';
 import { lessonsRoutes } from './modules/lessons/lessons.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
+import { farmsRoutes } from './modules/farms/farms.routes.js';
 import { staysRoutes } from './modules/stays/stays.routes.js';
 import { bookingRoutes } from './modules/bookings/bookings.routes.js';
 import { listingRoutes } from './modules/listings/listings.routes.js';
@@ -139,6 +140,7 @@ export async function buildApp(
   await app.register(potsRoutes(ctx));
   await app.register(lessonsRoutes(ctx));
   await app.register(healthRoutes(ctx));
+  await app.register(farmsRoutes(ctx));
   await app.register(listingRoutes(ctx));
   await app.register(supportMessageRoutes(ctx));
 

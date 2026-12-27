@@ -16,6 +16,7 @@ import { productStatusColor } from '../../../src/status';
 import { font } from '../../../src/theme';
 import { CameraPermissionError, pickImage, uploadImage } from '../../../src/upload';
 import { Banner } from '../../../src/ui/Banner';
+import { FarmProductCard } from '../../../src/seller/FarmProductCard';
 import { Button } from '../../../src/ui/Button';
 import { ErrorText } from '../../../src/ui/Form';
 import { Failure, Loading, Screen, Section } from '../../../src/ui/Layout';
@@ -223,6 +224,17 @@ function EditProduct({ id }: { id: string }) {
           onSaved={() => {
             void queryClient.invalidateQueries({ queryKey: ['seller'] });
             setNotice(t.food.saved);
+          }}
+        />
+      ) : null}
+      {shop.data?.shopType === 'farm' ? (
+        <FarmProductCard
+          productId={id}
+          unit={p.unit}
+          harvestedAt={p.harvestedAt}
+          onSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: ['seller'] });
+            setNotice(t.farm.productSaved);
           }}
         />
       ) : null}

@@ -257,6 +257,21 @@ export default function SellerDashboard() {
             </Card>
           </Pressable>
         ) : null}
+        {s.shopType === 'farm' ? (
+          <Pressable
+            onPress={() => router.push('/vendeur/ferme')}
+            accessibilityRole="button"
+            testID="seller-farm-link"
+          >
+            <Card highlight>
+              <View style={styles.row}>
+                <Text style={styles.cardTitle}>{t.farm.link}</Text>
+                <Text style={styles.link}>{t.vendor.details}</Text>
+              </View>
+              <Text style={styles.muted}>{t.farm.linkHint}</Text>
+            </Card>
+          </Pressable>
+        ) : null}
         {s.shopType === 'clinic' ? (
           <Pressable
             onPress={() => router.push('/vendeur/agenda')}

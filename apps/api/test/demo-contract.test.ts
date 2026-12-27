@@ -115,11 +115,11 @@ const delivery = {
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
     const { call, login, advance } = demo();
-    expect(call(null, 'GET', '/v1/categories')).toHaveLength(19);
+    expect(call(null, 'GET', '/v1/categories')).toHaveLength(20);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });
-    expect(all.items).toHaveLength(32);
+    expect(all.items).toHaveLength(37);
     expect(all.items[0].coverImage).toMatch(/^data:image\/jpeg;base64,/);
     const search = call(null, 'GET', '/v1/products', { query: { q: 'ecouteurs' } });
     expect(search.items.map((p: any) => p.title)).toEqual(['Écouteurs Bluetooth sans fil']);
@@ -200,6 +200,33 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
     ).toBe('refunded');
     expect(call(tutor, 'GET', '/v1/seller/tutoring').courses).toHaveLength(3);
     advance(lessonStart - advance(0));
+
+    // Vente directe agricole : la productrice, ses récoltes à l'unité, sa fiche.
+    const producteurs = call(null, 'GET', '/v1/farms', { query: { crop: 'banane' } }).items;
+    expect(producteurs).toHaveLength(1);
+    expect(producteurs[0]).toMatchObject({ village: 'Loudima', productCount: 5, minPrice: 700 });
+    const recoltes = call(null, 'GET', '/v1/farms/{id}', {
+      params: { id: producteurs[0].id },
+    }).products;
+    expect(recoltes.map((p: { unit: string }) => p.unit).sort()).toEqual([
+      'douzaine',
+      'kg',
+      'regime',
+      'sac',
+      'tas',
+    ]);
+    const tomates = recoltes.find((p: { unit: string }) => p.unit === 'tas');
+    expect(
+      call(null, 'GET', '/v1/products/{id}', { params: { id: tomates.id } }).farm,
+    ).toMatchObject({ village: 'Loudima', marketDays: [3, 6] });
+    const farmer = login(DEMO_ACCOUNTS.farm.phone);
+    expect(
+      call(farmer, 'PUT', '/v1/seller/farm', {
+        body: { village: 'Loudima', crops: ['cacao'] },
+        expect: 400,
+      }).error.code,
+    ).toBe('bad_crops');
+    expect(call(farmer, 'GET', '/v1/seller/farm').profile.crops).toContain('banane');
 
     // Santé : rendez-vous de demain (sur place) ; agenda du médecin ; rendez-vous payé d'avance.
     const healthStart = advance(0);

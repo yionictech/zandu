@@ -4,7 +4,9 @@ import {
   resolveCommissionRate,
   sellerPayableAccount,
   assertWeeklyHours,
+  checkHarvestDate,
   DomainError,
+  FARM,
   MAX_CHOICES,
   normalizeDishOptions,
   weeklyHoursSummary,
@@ -66,6 +68,18 @@ function hoursText(week: WeeklyHours | undefined): string | null {
     throw error;
   }
   return weeklyHoursSummary(week).slice(0, 80);
+}
+
+/** Vente directe agricole : unité de vente et date de récolte d'un produit. */
+const FarmUnitSchema = z.enum(FARM.units);
+function harvestDate(date: string | null | undefined, now: Date) {
+  if (date === undefined || date === null) return date;
+  try {
+    return checkHarvestDate(date, now);
+  } catch (error) {
+    if (error instanceof DomainError) throw new HttpError(400, error.code, error.message);
+    throw error;
+  }
 }
 
 /** Options d'un plat (restaurants) : vérifiées par le domaine, erreurs en 400. */
@@ -301,6 +315,7 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
               'rental',
               'tutoring',
               'clinic',
+              'farm',
             ])
             .optional(),
         })
@@ -463,7 +478,8 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
         `SELECT id, title, description, price, stock, status, category_id AS "categoryId",
                 condition, low_stock_threshold AS "lowStockThreshold",
                 rejection_reason AS "rejectionReason", updated_at AS "updatedAt",
-                compare_at_price::int AS "compareAtPrice", sale_ends_at AS "saleEndsAt", options
+                compare_at_price::int AS "compareAtPrice", sale_ends_at AS "saleEndsAt", options,
+                unit, to_char(harvested_at, 'YYYY-MM-DD') AS "harvestedAt"
          FROM products WHERE id = $1 AND seller_id = $2`,
         [id, shop.id],
       );
@@ -488,9 +504,12 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
           lowStockThreshold: z.int().min(0).max(1000).default(2),
           publish: z.boolean().default(true),
           options: DishOptionsSchema.nullable().optional(),
+          unit: FarmUnitSchema.nullable().optional(),
+          harvestedAt: z.string().nullable().optional(),
         })
         .parse(request.body);
       const options = dishOptions(body.options) ?? null;
+      const harvestedAt = harvestDate(body.harvestedAt, ctx.clock.now()) ?? null;
       const shop = await shopOf(ctx.pool, actor(request, 'seller').userId);
       if (shop.verification_status === 'suspended') {
         throw new HttpError(403, 'seller_suspended', 'Boutique suspendue');
@@ -518,9 +537,10 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
         }
         const { rows } = await tx.query<{ id: string; status: string }>(
           `INSERT INTO products (seller_id, category_id, title, description, price, stock, city, status, published_at,
-                                 condition, low_stock_threshold, options)
+                                 condition, low_stock_threshold, options, unit, harvested_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8::product_status,
-                   CASE WHEN $8::product_status = 'published' THEN $9::timestamptz END, $10, $11, $12)
+                   CASE WHEN $8::product_status = 'published' THEN $9::timestamptz END, $10, $11, $12,
+                   $13, $14::date)
            RETURNING id, status`,
           [
             shop.id,
@@ -535,6 +555,8 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
             body.condition,
             body.lowStockThreshold,
             options === null ? null : JSON.stringify(options),
+            body.unit ?? null,
+            harvestedAt,
           ],
         );
         if (typeof key === 'string') await completeIdempotency(tx, userId, key, rows[0]!.id);
@@ -558,10 +580,15 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
           status: z.enum(['archived', 'published']).optional(),
           /** Options du plat ; null ou [] les retire. */
           options: DishOptionsSchema.nullable().optional(),
+          /** Unité de vente (prix au kg, au régime…) ; null la retire. */
+          unit: FarmUnitSchema.nullable().optional(),
+          /** Date de récolte « AAAA-MM-JJ » ; null la retire. */
+          harvestedAt: z.string().nullable().optional(),
         })
         .refine((b) => Object.keys(b).length > 0, 'Aucune modification')
         .parse(request.body);
       const options = dishOptions(body.options);
+      const harvestedAt = harvestDate(body.harvestedAt, ctx.clock.now());
       const a = actor(request, 'seller');
       return withTx(ctx.pool, async (tx) => {
         const shop = await shopOf(tx, a.userId);
@@ -604,7 +631,9 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
              -- Prix remonté au niveau de l'ancien prix : la promotion s'arrête.
              compare_at_price = CASE WHEN $5::bigint >= compare_at_price THEN NULL ELSE compare_at_price END,
              sale_ends_at = CASE WHEN $5::bigint >= compare_at_price THEN NULL ELSE sale_ends_at END,
-             options = CASE WHEN $11 THEN $12::jsonb ELSE options END
+             options = CASE WHEN $11 THEN $12::jsonb ELSE options END,
+             unit = CASE WHEN $13 THEN $14 ELSE unit END,
+             harvested_at = CASE WHEN $15 THEN $16::date ELSE harvested_at END
            WHERE id = $1
            RETURNING id, title, price, stock, status`,
           [
@@ -620,6 +649,10 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
             body.lowStockThreshold ?? null,
             options !== undefined,
             options ? JSON.stringify(options) : null,
+            body.unit !== undefined,
+            body.unit ?? null,
+            harvestedAt !== undefined,
+            harvestedAt ?? null,
           ],
         );
         return rows[0];

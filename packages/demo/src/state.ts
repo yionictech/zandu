@@ -62,6 +62,9 @@ export interface DProduct {
   updatedAt: string;
   /** Options d'un plat (restaurants). */
   options?: S['DishOptions'] | null;
+  /** Produits de la ferme : unité de vente du marché et date de récolte (« AAAA-MM-JJ »). */
+  unit?: S['FarmUnit'] | null;
+  harvestedAt?: string | null;
 }
 
 export interface DReview {
@@ -440,6 +443,8 @@ export interface DemoState {
     }>;
   }>;
   /** Location de voitures : fiche du loueur et véhicules (jours loués : commandes « rental »). */
+  /** Vente directe agricole : fiche de chaque producteur (ses produits sont ordinaires). */
+  farms?: Array<{ sellerId: string } & S['FarmProfile']>;
   /** Santé : fiche des cabinets, leurs actes, et les rendez-vous (payés ou sur place). */
   clinics?: Array<{
     sellerId: string;

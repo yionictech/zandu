@@ -1,4 +1,4 @@
-import { congoDate } from '@zandu/domain';
+import { arrivalAt, congoDate, STAYS } from '@zandu/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   approveAndNotify,
@@ -173,13 +173,16 @@ describe('Hôtels et maisons d’hôtes', () => {
     expect(off.body.status).toBe('cancelled');
 
     // Client jamais venu : 24 h après l'heure d'arrivée, annulé et remboursé.
-    const c = await paid(room.id, day(2), day(3));
-    env.clock.advanceHours(2 * 24 + 12);
+    // Calé sur l'heure d'arrivée réelle (14 h à Brazzaville), pas sur l'heure UTC du test.
+    const checkIn = day(2);
+    const c = await paid(room.id, checkIn, day(3));
+    const noShowAt = arrivalAt(checkIn).getTime() + STAYS.noShowAfterHours * 3_600_000;
+    env.clock.set(new Date(noShowAt - 2 * 3_600_000));
     await sweep(env);
     expect(
       (await call(env, m.buyer, { method: 'GET', url: `/v1/orders/${c.orderId}` })).body.status,
     ).toBe('preparing');
-    env.clock.advanceHours(14);
+    env.clock.advanceHours(3);
     await sweep(env);
     expect(
       (await call(env, m.buyer, { method: 'GET', url: `/v1/orders/${c.orderId}` })).body.status,

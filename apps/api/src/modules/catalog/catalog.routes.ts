@@ -23,7 +23,8 @@ const ProductQuery = z.object({
 
 const PRODUCT_CARD = `
   p.id, p.title, p.price, p.compare_at_price AS "compareAtPrice", p.stock, p.city,
-  p.category_id AS "categoryId", p.condition,
+  p.category_id AS "categoryId", p.condition, p.unit,
+  to_char(p.harvested_at, 'YYYY-MM-DD') AS "harvestedAt",
   ${COVER_KEY_SQL} AS "coverImage",
   json_build_object('id', s.id, 'shopName', s.shop_name, 'slug', s.slug,
                     'verified', s.verification_status = 'verified', 'open', s.is_open,
@@ -109,6 +110,9 @@ export function catalogRoutes(ctx: AppContext): FastifyPluginAsync {
       }>(
         `SELECT ${PRODUCT_CARD}, p.description, p.options, s.shop_type = 'restaurant' AS "isDish",
                 s.shop_type = 'artisan' AS "isService",
+                (SELECT json_build_object('village', f.village, 'department', f.department,
+                                          'market', f.market, 'marketDays', f.market_days)
+                 FROM farm_profiles f WHERE f.seller_id = s.id AND s.shop_type = 'farm') AS farm,
                 (SELECT coalesce(json_agg(json_build_object(
                           'key', ${variantKeySql('large')},
                           'width', coalesce((m.variants->'large'->>'width')::int, m.width),

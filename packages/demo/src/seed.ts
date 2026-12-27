@@ -1,7 +1,7 @@
 import { DemoApi, DEMO_RIDER_PHONE, type EngineDeps } from './engine.js';
 import { CATEGORY_BY_SLUG, LUMUMBA, MVOUMVOU, TIE_TIE } from './reference.js';
 import type { components } from '@zandu/api-client';
-import { congoDate } from '@zandu/domain';
+import { congoDate, type FarmUnit } from '@zandu/domain';
 import type { DemoState, DShop, DUser } from './state.js';
 
 type S = components['schemas'];
@@ -65,6 +65,12 @@ export const DEMO_ACCOUNTS = {
     name: 'Florence Ndinga',
     label: 'professeure',
     detail: 'Florence Ndinga · Cours Réussite (maths et physique, séances faites)',
+  },
+  farm: {
+    phone: '+242061000017',
+    name: 'Marcelline Bakala',
+    label: 'productrice',
+    detail: 'Marcelline Bakala · Les Champs de Loudima (récoltes, marché du samedi)',
   },
   clinic: {
     phone: '+242061000016',
@@ -200,6 +206,14 @@ const SHOPS = [
     categories: ['cours-soutien-scolaire'],
   },
   {
+    key: 'farm',
+    phone: '+242061000017',
+    owner: 'Marcelline Bakala',
+    name: 'Les Champs de Loudima',
+    operator: 'airtel',
+    categories: ['produits-ferme'],
+  },
+  {
     key: 'clinic',
     phone: '+242061000016',
     owner: 'Dr Didier Okemba',
@@ -260,6 +274,15 @@ const DISH_OPTIONS: Record<string, S['DishOptions']> = {
   ],
 };
 
+/** Produits de la ferme : unité de vente et récolte il y a quelques jours. */
+const HARVESTS: Record<string, { unit: FarmUnit; daysAgo: number }> = {
+  'ferme-banane-plantain': { unit: 'regime', daysAgo: 1 },
+  'ferme-patate-douce': { unit: 'kg', daysAgo: 2 },
+  'ferme-tomates': { unit: 'tas', daysAgo: 0 },
+  'ferme-arachides': { unit: 'sac', daysAgo: 12 },
+  'ferme-oeufs': { unit: 'douzaine', daysAgo: 0 },
+};
+
 const PRODUCTS: Array<
   [
     slug: string,
@@ -271,7 +294,53 @@ const PRODUCTS: Array<
     description: string,
   ]
 > = [
-  // Pressing (prix à la pièce), dépôt gaz et eau, puis pharmacies (les plus anciens).
+  // Récoltes du producteur (prix à l'unité du marché), puis pressing, dépôt gaz et eau,
+  // puis pharmacies (les plus anciens).
+  [
+    'ferme-banane-plantain',
+    'farm',
+    'produits-ferme',
+    'Bananes plantain',
+    3500,
+    40,
+    'Régime de 15 à 20 doigts, mûr dans 3 à 4 jours. Cueilli à Loudima.',
+  ],
+  [
+    'ferme-patate-douce',
+    'farm',
+    'produits-ferme',
+    'Patates douces',
+    700,
+    150,
+    'Chair orange, sans traitement. Vendues au kilo.',
+  ],
+  [
+    'ferme-tomates',
+    'farm',
+    'produits-ferme',
+    'Tomates de plein champ',
+    1500,
+    60,
+    'Tas de 2 kg environ, bien rouges. Pour la sauce comme pour la salade.',
+  ],
+  [
+    'ferme-arachides',
+    'farm',
+    'produits-ferme',
+    'Arachides décortiquées',
+    12_000,
+    25,
+    'Sac de 10 kg, séchées au soleil et triées à la main.',
+  ],
+  [
+    'ferme-oeufs',
+    'farm',
+    'produits-ferme',
+    'Œufs de poules élevées au sol',
+    2500,
+    30,
+    'Plateau de 12 œufs, ramassés chaque matin.',
+  ],
   [
     'pressing-chemise',
     'pressing',
@@ -617,6 +686,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'rental' ? { shopType: 'rental' as const } : {}),
       ...(s.key === 'tutor' ? { shopType: 'tutoring' as const } : {}),
       ...(s.key === 'clinic' ? { shopType: 'clinic' as const } : {}),
+      ...(s.key === 'farm' ? { shopType: 'farm' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
@@ -649,8 +719,29 @@ export function createDemoState(deps: EngineDeps): DemoState {
       createdAt: at,
       updatedAt: at,
       ...(DISH_OPTIONS[slug] ? { options: DISH_OPTIONS[slug] } : {}),
+      ...(HARVESTS[slug]
+        ? {
+            unit: HARVESTS[slug].unit,
+            harvestedAt: congoDate(
+              new Date(deps.now().getTime() - HARVESTS[slug].daysAgo * 86_400_000),
+            ),
+          }
+        : {}),
     });
   });
+  // Vente directe agricole : la fiche de la productrice (village, marché du samedi).
+  state.farms = [
+    {
+      sellerId: shopIds.farm!,
+      village: 'Loudima',
+      department: 'Bouenza',
+      crops: ['banane', 'legumes', 'arachide', 'oeufs'],
+      market: 'Marché Tié-Tié',
+      marketDays: [3, 6],
+      about:
+        'Exploitation familiale à Loudima. Nous cueillons la veille du marché et livrons à Pointe-Noire le mercredi et le samedi.',
+    },
+  ];
 
   const home = (recipientName: string, phone: string) => ({
     mode: 'home',

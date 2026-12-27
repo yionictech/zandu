@@ -7,6 +7,7 @@ import { formatXaf } from '../format';
 import { t } from '../i18n/fr';
 import { colors, font, radius, space } from '../theme';
 import { ProductImage } from './ProductImage';
+import { perUnit } from './unitPrice';
 
 /** Carte produit de la grille (2 colonnes sur 360 dp). */
 export function ProductTile({ product }: { product: ProductCard }) {
@@ -19,7 +20,10 @@ export function ProductTile({ product }: { product: ProductCard }) {
             {product.title}
           </Text>
           <View style={styles.priceRow}>
-            <Text style={styles.price}>{formatXaf(product.price)}</Text>
+            <Text style={styles.price}>
+              {formatXaf(product.price)}
+              {product.unit ? <Text style={styles.unit}>{perUnit(product.unit)}</Text> : null}
+            </Text>
             {product.compareAtPrice && product.compareAtPrice > product.price ? (
               <Text style={styles.sale} testID="product-sale">
                 −{Math.round((1 - product.price / product.compareAtPrice) * 100)} %
@@ -61,6 +65,7 @@ const styles = StyleSheet.create({
   body: { paddingTop: space.sm, gap: 4 },
   title: { fontSize: font.small, color: colors.text, minHeight: 34, lineHeight: 17 },
   price: { fontSize: font.body, fontWeight: '800', color: colors.text },
+  unit: { color: colors.muted, fontSize: font.small, fontWeight: '600' },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sale: {
     fontSize: 11,

@@ -51,6 +51,8 @@ tags:
     description: Hôtels et maisons d'hôtes (nuits payées d'avance, arrivée avec le code du client)
   - name: Location de voitures
     description: Véhicules avec ou sans chauffeur (retrait au code du client, payé après le retour)
+  - name: Producteurs
+    description: Vente directe agricole (récoltes à l'unité du marché, paiement bloqué jusqu'à la remise)
   - name: Santé
     description: Rendez-vous chez le médecin (créneaux, paiement d'avance ou sur place, rappel la veille)
   - name: Cours
@@ -484,8 +486,20 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/ProductCard'
                   - type: object
-                    required: [description, media, shareImage, reviews, options, isDish, isService]
+                    required:
+                      [description, media, shareImage, reviews, options, isDish, isService, farm]
                     properties:
+                      farm:
+                        description: Origine, pour un produit vendu par un producteur
+                        oneOf:
+                          - type: 'null'
+                          - type: object
+                            required: [village, department, market, marketDays]
+                            properties:
+                              village: { type: string }
+                              department: { type: string }
+                              market: { type: string }
+                              marketDays: { type: array, items: { type: integer } }
                       isDish: { type: boolean, description: Plat d'un restaurant }
                       isService:
                         type: boolean
@@ -1161,6 +1175,86 @@ paths:
                   status: { type: string }
                   refundedOrders: { type: integer }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/farms:
+    get:
+      tags: [Producteurs]
+      summary: Producteurs (vérifiés et mieux notés en tête), par ville et par production
+      operationId: listFarms
+      security: []
+      parameters:
+        - { name: city, in: query, required: false, schema: { type: string, maxLength: 60 } }
+        - { name: crop, in: query, required: false, schema: { $ref: '#/components/schemas/Crop' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Farm' } }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/farms/{id}:
+    get:
+      tags: [Producteurs]
+      summary: Un producteur et ses récoltes en vente (plus récentes d'abord)
+      operationId: getFarm
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Farm'
+                  - type: object
+                    required: [products]
+                    properties:
+                      products:
+                        type: array
+                        items: { $ref: '#/components/schemas/ProductCard' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/seller/farm:
+    get:
+      tags: [Producteurs]
+      summary: Ma fiche de producteur
+      operationId: getSellerFarm
+      responses:
+        '200': { $ref: '#/components/responses/SellerFarm' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Producteurs]
+      summary: Enregistrer ma fiche de producteur
+      operationId: putSellerFarm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [village, crops]
+              properties:
+                village: { type: string, minLength: 2, maxLength: 100 }
+                department: { type: string, maxLength: 100 }
+                crops:
+                  type: array
+                  minItems: 1
+                  maxItems: 6
+                  items: { $ref: '#/components/schemas/Crop' }
+                market: { type: string, maxLength: 100, description: Marché où il vend }
+                marketDays:
+                  type: array
+                  maxItems: 7
+                  items: { type: integer, minimum: 1, maximum: 7 }
+                  description: 1 = lundi … 7 = dimanche
+                about: { type: string, maxLength: 1000 }
+      responses:
+        '200': { $ref: '#/components/responses/SellerFarm' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /v1/pharmacies:
     get:
       tags: [Pharmacies]
@@ -4600,6 +4694,11 @@ paths:
               type: object
               required: [categoryId, title, price, stock]
               properties:
+                unit:
+                  oneOf:
+                    - type: 'null'
+                    - $ref: '#/components/schemas/FarmUnit'
+                harvestedAt: { type: [string, 'null'], format: date }
                 options:
                   oneOf:
                     - type: 'null'
@@ -6233,6 +6332,15 @@ paths:
                 condition: { $ref: '#/components/schemas/ProductCondition' }
                 lowStockThreshold: { type: integer, minimum: 0, maximum: 1000 }
                 status: { type: string, enum: [archived, published] }
+                unit:
+                  description: Unité de vente (prix au kg, au régime…) ; null la retire.
+                  oneOf:
+                    - type: 'null'
+                    - $ref: '#/components/schemas/FarmUnit'
+                harvestedAt:
+                  description: Date de récolte ; null la retire.
+                  type: [string, 'null']
+                  format: date
                 options:
                   description: Options du plat ; null ou [] les retire.
                   oneOf:
@@ -7840,6 +7948,18 @@ components:
               reason: { type: string, minLength: 3, maxLength: 300 }
 
   responses:
+    SellerFarm:
+      description: Ma fiche de producteur (null tant qu'elle n'est pas remplie)
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [profile]
+            properties:
+              profile:
+                oneOf:
+                  - type: 'null'
+                  - $ref: '#/components/schemas/FarmProfile'
     Appointment:
       description: Le rendez-vous à jour
       content:
@@ -8487,10 +8607,31 @@ components:
     ProductCard:
       type: object
       required:
-        [id, title, price, compareAtPrice, stock, city, categoryId, condition, coverImage, seller]
+        [
+          id,
+          title,
+          price,
+          compareAtPrice,
+          stock,
+          city,
+          categoryId,
+          condition,
+          unit,
+          harvestedAt,
+          coverImage,
+          seller,
+        ]
       properties:
         id: { type: string, format: uuid }
         condition: { $ref: '#/components/schemas/ProductCondition' }
+        unit:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/FarmUnit'
+        harvestedAt:
+          type: [string, 'null']
+          format: date
+          description: Date de récolte (produits de la ferme)
         title: { type: string }
         price: { $ref: '#/components/schemas/Amount' }
         compareAtPrice: { type: [integer, 'null'] }
@@ -8731,8 +8872,15 @@ components:
           compareAtPrice,
           saleEndsAt,
           options,
+          unit,
+          harvestedAt,
         ]
       properties:
+        unit:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/FarmUnit'
+        harvestedAt: { type: [string, 'null'], format: date }
         options:
           oneOf:
             - type: 'null'
@@ -10171,6 +10319,69 @@ components:
         zoneId: { type: string, format: uuid }
         landmark: { type: string, minLength: 3, maxLength: 300 }
         location: { $ref: '#/components/schemas/GeoPoint' }
+    FarmUnit:
+      type: string
+      enum: [kg, regime, sac, tas, botte, panier, litre, douzaine, piece]
+      description: Unité de vente du marché (prix au kg, au régime, au sac…)
+    Crop:
+      type: string
+      enum:
+        [
+          manioc,
+          banane,
+          legumes,
+          fruits,
+          arachide,
+          mais,
+          igname,
+          poisson,
+          volaille,
+          oeufs,
+          miel,
+          autre,
+        ]
+    FarmProfile:
+      type: object
+      required: [village, department, crops, market, marketDays, about]
+      properties:
+        village: { type: string }
+        department: { type: string }
+        crops: { type: array, items: { $ref: '#/components/schemas/Crop' } }
+        market: { type: string }
+        marketDays: { type: array, items: { type: integer } }
+        about: { type: string }
+    Farm:
+      allOf:
+        - $ref: '#/components/schemas/FarmProfile'
+        - type: object
+          required:
+            [
+              id,
+              shopName,
+              slug,
+              city,
+              zone,
+              verified,
+              ratingAvg,
+              ratingCount,
+              open,
+              productCount,
+              minPrice,
+              coverImage,
+            ]
+          properties:
+            id: { type: string, format: uuid }
+            shopName: { type: string }
+            slug: { type: string }
+            city: { type: string }
+            zone: { type: string }
+            verified: { type: boolean }
+            ratingAvg: { type: [number, 'null'] }
+            ratingCount: { type: integer }
+            open: { type: boolean }
+            productCount: { type: integer }
+            minPrice: { type: [integer, 'null'] }
+            coverImage: { type: [string, 'null'] }
     ShopType:
       type: string
       enum:
@@ -10186,6 +10397,7 @@ components:
           rental,
           tutoring,
           clinic,
+          farm,
         ]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =

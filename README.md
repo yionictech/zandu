@@ -96,8 +96,11 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Rendez-vous médecin** : cabinets par spécialité, créneaux libres, paiement d'avance (médecin
   payé après la consultation) ou sur place, rappel la veille, annulation jusqu'à 2 h avant. Guide :
   [santé](docs/exploitation/sante-rendez-vous.md).
-- **381 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), vingt-sept parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Direct du producteur** : récoltes vendues par les producteurs à l'unité du marché (kg, régime,
+  sac…), date de récolte et origine, paiement bloqué jusqu'à la remise. Guide :
+  [producteurs](docs/exploitation/producteurs.md).
+- **385 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), vingt-huit parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -140,7 +143,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 381 tests
+pnpm test            # 385 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

@@ -646,6 +646,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/farms': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Producteurs (vérifiés et mieux notés en tête), par ville et par production */
+    get: operations['listFarms'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/farms/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un producteur et ses récoltes en vente (plus récentes d'abord) */
+    get: operations['getFarm'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/farm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ma fiche de producteur */
+    get: operations['getSellerFarm'];
+    /** Enregistrer ma fiche de producteur */
+    put: operations['putSellerFarm'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/pharmacies': {
     parameters: {
       query?: never;
@@ -5126,6 +5178,12 @@ export interface components {
       /** Format: uuid */
       id: string;
       condition: components['schemas']['ProductCondition'];
+      unit: null | components['schemas']['FarmUnit'];
+      /**
+       * Format: date
+       * @description Date de récolte (produits de la ferme)
+       */
+      harvestedAt: string | null;
       title: string;
       price: components['schemas']['Amount'];
       compareAtPrice: number | null;
@@ -5294,6 +5352,9 @@ export interface components {
       };
     };
     SellerProduct: {
+      unit: null | components['schemas']['FarmUnit'];
+      /** Format: date */
+      harvestedAt: string | null;
       options: null | components['schemas']['DishOptions'];
       /** Format: uuid */
       id: string;
@@ -6258,6 +6319,48 @@ export interface components {
       location: components['schemas']['GeoPoint'];
     };
     /**
+     * @description Unité de vente du marché (prix au kg, au régime, au sac…)
+     * @enum {string}
+     */
+    FarmUnit: 'kg' | 'regime' | 'sac' | 'tas' | 'botte' | 'panier' | 'litre' | 'douzaine' | 'piece';
+    /** @enum {string} */
+    Crop:
+      | 'manioc'
+      | 'banane'
+      | 'legumes'
+      | 'fruits'
+      | 'arachide'
+      | 'mais'
+      | 'igname'
+      | 'poisson'
+      | 'volaille'
+      | 'oeufs'
+      | 'miel'
+      | 'autre';
+    FarmProfile: {
+      village: string;
+      department: string;
+      crops: components['schemas']['Crop'][];
+      market: string;
+      marketDays: number[];
+      about: string;
+    };
+    Farm: components['schemas']['FarmProfile'] & {
+      /** Format: uuid */
+      id: string;
+      shopName: string;
+      slug: string;
+      city: string;
+      zone: string;
+      verified: boolean;
+      ratingAvg: number | null;
+      ratingCount: number;
+      open: boolean;
+      productCount: number;
+      minPrice: number | null;
+      coverImage: string | null;
+    };
+    /**
      * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus)
      * @enum {string}
      */
@@ -6272,7 +6375,8 @@ export interface components {
       | 'hotel'
       | 'rental'
       | 'tutoring'
-      | 'clinic';
+      | 'clinic'
+      | 'farm';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -6365,6 +6469,17 @@ export interface components {
     };
   };
   responses: {
+    /** @description Ma fiche de producteur (null tant qu'elle n'est pas remplie) */
+    SellerFarm: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': {
+          profile: null | components['schemas']['FarmProfile'];
+        };
+      };
+    };
     /** @description Le rendez-vous à jour */
     Appointment: {
       headers: {
@@ -6971,6 +7086,13 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ProductCard'] & {
+            /** @description Origine, pour un produit vendu par un producteur */
+            farm: null | {
+              village: string;
+              department: string;
+              market: string;
+              marketDays: number[];
+            };
             /** @description Plat d'un restaurant */
             isDish: boolean;
             /** @description Prestation d'un artisan, sur devis (pas d'achat direct) */
@@ -7719,6 +7841,97 @@ export interface operations {
         };
       };
       409: components['responses']['Error'];
+    };
+  };
+  listFarms: {
+    parameters: {
+      query?: {
+        city?: string;
+        crop?: components['schemas']['Crop'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Farm'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  getFarm: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Farm'] & {
+            products: components['schemas']['ProductCard'][];
+          };
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  getSellerFarm: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['SellerFarm'];
+      403: components['responses']['Error'];
+    };
+  };
+  putSellerFarm: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          village: string;
+          department?: string;
+          crops: components['schemas']['Crop'][];
+          /** @description Marché où il vend */
+          market?: string;
+          /** @description 1 = lundi … 7 = dimanche */
+          marketDays?: number[];
+          about?: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['SellerFarm'];
+      400: components['responses']['Error'];
+      403: components['responses']['Error'];
     };
   };
   listPharmacies: {
@@ -11843,6 +12056,9 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          unit?: null | components['schemas']['FarmUnit'];
+          /** Format: date */
+          harvestedAt?: string | null;
           options?: null | components['schemas']['DishOptions'];
           /** Format: uuid */
           categoryId: string;
@@ -13716,6 +13932,13 @@ export interface operations {
           lowStockThreshold?: number;
           /** @enum {string} */
           status?: 'archived' | 'published';
+          /** @description Unité de vente (prix au kg, au régime…) ; null la retire. */
+          unit?: null | components['schemas']['FarmUnit'];
+          /**
+           * Format: date
+           * @description Date de récolte ; null la retire.
+           */
+          harvestedAt?: string | null;
           /** @description Options du plat ; null ou [] les retire. */
           options?: null | components['schemas']['DishOptions'];
         };

@@ -52,6 +52,9 @@ import {
   nightsOf,
   pickupOpen,
   appointmentCancellable,
+  checkHarvestDate,
+  normalizeCrops,
+  normalizeMarketDays,
   appointmentDoneOpen,
   appointmentStart,
   appointmentUnconfirmed,
@@ -565,6 +568,8 @@ export class DemoApi {
       stock: p.stock,
       city: p.city,
       categoryId: p.categoryId,
+      unit: p.unit ?? null,
+      harvestedAt: p.harvestedAt ?? null,
       coverImage: p.photos[0] ? photoUrl(p.photos[0].url) : null,
       seller: {
         id: shop.id,
@@ -838,6 +843,8 @@ export class DemoApi {
   private sellerProductView(p: DProduct): S['SellerProduct'] {
     return {
       options: p.options ?? null,
+      unit: p.unit ?? null,
+      harvestedAt: p.harvestedAt ?? null,
       compareAtPrice: p.compareAtPrice ?? null,
       saleEndsAt: null,
       id: p.id,
@@ -1511,6 +1518,17 @@ export class DemoApi {
     return c.orders[0]!.id;
   }
 
+  /** Date de récolte d'un produit : vérifiée comme sur le serveur (erreur 400). */
+  private farmHarvest(value: unknown): string | null | undefined {
+    if (value === undefined || value === null) return value;
+    try {
+      return checkHarvestDate(String(value), this.now());
+    } catch (error) {
+      if (error instanceof DomainError) throw new DemoError(400, error.code, error.message);
+      throw error;
+    }
+  }
+
   /** Date et heure lisibles (heure de Brazzaville). */
   private whenLabel(iso: string): string {
     return new Date(iso).toLocaleString('fr-FR', {
@@ -1670,6 +1688,20 @@ export class DemoApi {
         options: p.options ?? null,
         isDish: this.shop(p.sellerId).shopType === 'restaurant',
         isService: this.shop(p.sellerId).shopType === 'artisan',
+        farm: (() => {
+          const f =
+            this.shop(p.sellerId).shopType === 'farm'
+              ? this.state.farms?.find((x) => x.sellerId === p.sellerId)
+              : undefined;
+          return f
+            ? {
+                village: f.village,
+                department: f.department,
+                market: f.market,
+                marketDays: f.marketDays,
+              }
+            : null;
+        })(),
         media: p.photos.map((ph) => ({ url: photoUrl(ph.url), width: 600, height: 600 })),
         shareImage: null,
         reviews: {
@@ -3908,6 +3940,118 @@ export class DemoApi {
         return { id: o.id, status: o.status };
       },
     );
+
+    // Vente directe agricole --------------------------------------------------------------
+    const farms = () => (this.state.farms ??= []);
+    const farmView = (f: NonNullable<DemoState['farms']>[number]): S['Farm'] => {
+      const shop = this.shop(f.sellerId);
+      const rating = this.shopRating(shop.id);
+      const products = this.state.products
+        .filter((p) => p.sellerId === shop.id && p.status === 'published' && p.stock > 0)
+        .sort((a, b) => (b.harvestedAt ?? '').localeCompare(a.harvestedAt ?? ''));
+      return {
+        id: shop.id,
+        shopName: shop.shopName,
+        slug: shop.slug,
+        city: shop.city,
+        zone: this.zone(shop.pickupZoneId).name,
+        verified: shop.verificationStatus === 'verified',
+        ratingAvg: rating.avg,
+        ratingCount: rating.count,
+        open: shop.isOpen,
+        village: f.village,
+        department: f.department,
+        crops: f.crops,
+        market: f.market,
+        marketDays: f.marketDays,
+        about: f.about,
+        productCount: products.length,
+        minPrice: products.length ? Math.min(...products.map((p) => p.price)) : null,
+        coverImage: products[0]?.photos[0] ? photoUrl(products[0].photos[0].url) : null,
+      };
+    };
+    const farmOf = (id: string) => {
+      const f = farms().find((x) => x.sellerId === id);
+      const shop = f && this.shop(f.sellerId);
+      if (!f || shop!.shopType !== 'farm' || shop!.verificationStatus === 'suspended')
+        throw notFound('Producteur');
+      return f;
+    };
+    this.on('GET', '/v1/farms', ({ query }): Ok<'/v1/farms', 'get'> => {
+      const city = query.get('city');
+      const crop = query.get('crop');
+      return {
+        items: farms()
+          .filter((f) => {
+            const shop = this.shop(f.sellerId);
+            return (
+              shop.shopType === 'farm' &&
+              shop.isOpen &&
+              shop.verificationStatus !== 'suspended' &&
+              (!city || shop.city === city) &&
+              (!crop || (f.crops as string[]).includes(crop))
+            );
+          })
+          .map(farmView)
+          .filter((f) => f.productCount > 0)
+          .sort(
+            (a, b) =>
+              Number(b.verified) - Number(a.verified) ||
+              (b.ratingAvg ?? 0) - (a.ratingAvg ?? 0) ||
+              a.shopName.localeCompare(b.shopName, 'fr'),
+          ),
+      };
+    });
+    this.on('GET', '/v1/farms/{id}', ({ params }): Ok<'/v1/farms/{id}', 'get'> => {
+      const f = farmOf(String(params.id));
+      return {
+        ...farmView(f),
+        products: this.state.products
+          .filter((p) => p.sellerId === f.sellerId && p.status === 'published' && p.stock > 0)
+          .sort((a, b) => (b.harvestedAt ?? '').localeCompare(a.harvestedAt ?? ''))
+          .map((p) => this.card(p)),
+      };
+    });
+    const myFarm = (u: DUser) => {
+      const shop = this.shopOf(u);
+      if (shop.shopType !== 'farm')
+        throw new DemoError(403, 'not_a_farm', 'Réservé aux producteurs');
+      return shop;
+    };
+    const farmProfile = (sellerId: string): S['FarmProfile'] | null => {
+      const f = farms().find((x) => x.sellerId === sellerId);
+      if (!f) return null;
+      const { sellerId: _, ...profile } = f;
+      return profile;
+    };
+    this.on('GET', '/v1/seller/farm', ({ user }): Ok<'/v1/seller/farm', 'get'> => ({
+      profile: farmProfile(myFarm(user()).id),
+    }));
+    this.on('PUT', '/v1/seller/farm', ({ user, body }): Ok<'/v1/seller/farm', 'put'> => {
+      const shop = myFarm(user());
+      const village = String(body.village ?? '').trim();
+      if (village.length < 2) throw new DemoError(400, 'validation_error', 'Village');
+      const profile = domainFarm(() => ({
+        village,
+        department: String(body.department ?? '').trim(),
+        crops: normalizeCrops((body.crops ?? []) as string[]),
+        market: String(body.market ?? '').trim(),
+        marketDays: normalizeMarketDays((body.marketDays ?? []) as number[]),
+        about: String(body.about ?? '').trim(),
+      }));
+      const f = farms().find((x) => x.sellerId === shop.id);
+      if (f) Object.assign(f, profile);
+      else farms().push({ sellerId: shop.id, ...profile });
+      return { profile: farmProfile(shop.id) };
+    });
+    const domainFarm = <T>(run: () => T): T => {
+      try {
+        return run();
+      } catch (error) {
+        if (error instanceof DomainError) throw new DemoError(400, error.code, error.message);
+        throw error;
+      }
+    };
 
     // Santé : rendez-vous médecin ------------------------------------------------------
     const HEALTH_CATEGORY = '10000000-0000-4000-8000-000000000020';
@@ -7231,6 +7375,8 @@ export class DemoApi {
           createdAt: this.iso(),
           updatedAt: this.iso(),
           options: dishOptionsOf(body.options),
+          unit: (body.unit as S['FarmUnit'] | null | undefined) ?? null,
+          harvestedAt: this.farmHarvest(body.harvestedAt) ?? null,
         });
         return { id, status };
       },
@@ -7247,6 +7393,8 @@ export class DemoApi {
       if (b.condition !== undefined) p.condition = b.condition as S['ProductCondition'];
       if (b.lowStockThreshold !== undefined) p.lowStockThreshold = Number(b.lowStockThreshold);
       if (b.options !== undefined) p.options = dishOptionsOf(b.options);
+      if (b.unit !== undefined) p.unit = b.unit as S['FarmUnit'] | null;
+      if (b.harvestedAt !== undefined) p.harvestedAt = this.farmHarvest(b.harvestedAt) ?? null;
       if (b.status === 'archived') p.status = 'archived';
       if (b.status === 'published')
         p.status =

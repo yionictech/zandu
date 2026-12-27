@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { isFresh } from '@zandu/domain';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, Heart, Share2, ShoppingCart, Star, Truck } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -18,6 +19,7 @@ import { Failure, Loading, Screen } from '../../src/ui/Layout';
 import { ProductImage } from '../../src/ui/ProductImage';
 import { Text } from '../../src/ui/Text';
 import { GuaranteeCard } from '../../src/ui/Trust';
+import { perUnit } from '../../src/ui/unitPrice';
 
 /**
  * Fiche produit (maquette « Fiche produit ») : photos en grand, boutique et badge « Vérifié »,
@@ -189,10 +191,40 @@ export default function ProductScreen() {
         ) : null}
         <View style={styles.priceRow}>
           <Amount value={price} size="xl" />
+          {p.unit ? <Text style={styles.unit}>{perUnit(p.unit)}</Text> : null}
           {p.compareAtPrice && p.compareAtPrice > p.price ? (
             <Text style={styles.compareAt}>{groupThousands(String(p.compareAtPrice))} FCFA</Text>
           ) : null}
         </View>
+        {p.farm || p.harvestedAt ? (
+          <Card testID="product-farm">
+            {p.harvestedAt ? (
+              <View style={styles.ratingRow}>
+                {isFresh(p.harvestedAt, new Date()) ? (
+                  <Badge label={t.farm.fresh} tone="brand" />
+                ) : null}
+                <Text style={styles.meta}>
+                  {t.farm.harvested(formatDate(`${p.harvestedAt}T12:00:00Z`))}
+                </Text>
+              </View>
+            ) : null}
+            {p.farm ? (
+              <>
+                <Text style={styles.meta}>
+                  {t.farm.origin} : {t.farm.from(p.farm.village, p.farm.department)}
+                </Text>
+                {p.farm.marketDays.length ? (
+                  <Text style={styles.meta}>
+                    {t.farm.marketDays(
+                      p.farm.market,
+                      p.farm.marketDays.map((d) => t.farm.weekday[d]).join(', '),
+                    )}
+                  </Text>
+                ) : null}
+              </>
+            ) : null}
+          </Card>
+        ) : null}
         {p.stock > 0 && p.stock <= 3 ? (
           <Text style={styles.low}>{t.product.stockLow(p.stock)}</Text>
         ) : null}
@@ -304,6 +336,7 @@ const styles = StyleSheet.create({
   },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, marginTop: space.sm },
   compareAt: { color: colors.faint, textDecorationLine: 'line-through', fontSize: font.small },
+  unit: { color: colors.muted, fontSize: font.body, fontWeight: '700' },
   low: { fontSize: font.small, color: colors.danger, fontWeight: '700', marginTop: 4 },
   deliveryRow: { flexDirection: 'row', gap: space.md, alignItems: 'center' },
   deliveryIcon: {

@@ -4,6 +4,7 @@ import {
   Car,
   GraduationCap,
   Stethoscope,
+  Sprout,
   Bike,
   Bus,
   Cross,
@@ -37,7 +38,8 @@ const ROLES: Array<{
     | '/vendeur/hotel'
     | '/vendeur/location'
     | '/vendeur/cours'
-    | '/vendeur/agenda';
+    | '/vendeur/agenda'
+    | '/vendeur/ferme';
 }> = [
   { role: 'buyer', icon: ShoppingBag, home: '/' },
   { role: 'seller', icon: Store, home: '/vendeur' },
@@ -51,6 +53,7 @@ const ROLES: Array<{
   { role: 'rental', icon: Car, home: '/vendeur/location' },
   { role: 'tutor', icon: GraduationCap, home: '/vendeur/cours' },
   { role: 'clinic', icon: Stethoscope, home: '/vendeur/agenda' },
+  { role: 'farm', icon: Sprout, home: '/vendeur/ferme' },
 ];
 
 /**
