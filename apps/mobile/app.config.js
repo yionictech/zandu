@@ -87,6 +87,12 @@ module.exports = ({ config }) => {
   let result = existsSync(firebase)
     ? { ...config, android: { ...config.android, googleServicesFile: './google-services.json' } }
     : config;
+  // Démo web publiée sous un sous-dossier (GitHub Pages : /zandu), docs/exploitation/demo-web.md.
+  if (process.env.EXPO_BASE_URL)
+    result = {
+      ...result,
+      experiments: { ...result.experiments, baseUrl: process.env.EXPO_BASE_URL },
+    };
   // Démonstration locale (EXPO_PUBLIC_DEMO=1, docs/exploitation/demo-locale.md) : application à
   // part, installable à côté des autres versions, sans serveur.
   if (process.env.EXPO_PUBLIC_DEMO === '1') {

@@ -1,0 +1,51 @@
+name: Démo web
+
+# Démonstration sans serveur publiée sur GitHub Pages, à ouvrir dans un navigateur d'ordinateur
+# ou de téléphone (docs/exploitation/demo-web.md). Données fictives, aucun vrai paiement.
+# Une seule fois : Settings → Pages → Source : « GitHub Actions ».
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/festive-ptolemy-mdlkd3]
+    paths: ['apps/mobile/**', 'packages/**']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: demo-web
+  cancel-in-progress: true
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Construire la démo web
+        working-directory: apps/mobile
+        env:
+          EXPO_BASE_URL: /${{ github.event.repository.name }}
+          EXPO_PUBLIC_DEMO: '1'
+          EXPO_PUBLIC_SIMULATOR: '1'
+        run: |
+          pnpm exec expo export --platform web --output-dir dist-pages
+          # Liens directs (ex. /zandu/sante) : GitHub Pages renvoie 404.html, qui ouvre l'application.
+          cp dist-pages/index.html dist-pages/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/mobile/dist-pages
+      - id: deploiement
+        uses: actions/deploy-pages@v4
