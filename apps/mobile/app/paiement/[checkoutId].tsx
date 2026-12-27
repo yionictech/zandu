@@ -170,7 +170,8 @@ export default function PaymentScreen() {
             label={t.payment.track}
             testID="payment-track"
             onPress={() =>
-              c.orders.length === 1 && firstOrder
+              // Un forfait de cours : la première séance (les autres sont dans Mes commandes).
+              firstOrder && (c.orders.length === 1 || c.orders.every((o) => o.kind === 'lesson'))
                 ? router.replace(`/commande/${firstOrder.id}`)
                 : router.replace('/commandes')
             }

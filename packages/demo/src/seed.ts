@@ -60,6 +60,12 @@ export const DEMO_ACCOUNTS = {
     label: 'loueur',
     detail: 'Hervé Makosso · Kouilou Location (véhicules, retrait et retour)',
   },
+  tutor: {
+    phone: '+242061000015',
+    name: 'Florence Ndinga',
+    label: 'professeure',
+    detail: 'Florence Ndinga · Cours Réussite (maths et physique, séances faites)',
+  },
   pressing: {
     phone: '+242061000010',
     name: 'Albertine Bouanga',
@@ -178,6 +184,14 @@ const SHOPS = [
     name: 'Kouilou Location',
     operator: 'mtn',
     categories: ['location-vehicules'],
+  },
+  {
+    key: 'tutor',
+    phone: '+242061000015',
+    owner: 'Florence Ndinga',
+    name: 'Cours Réussite',
+    operator: 'airtel',
+    categories: ['cours-soutien-scolaire'],
   },
   {
     key: 'pressing',
@@ -587,6 +601,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'events' ? { shopType: 'events' as const } : {}),
       ...(s.key === 'hotel' || s.key === 'hotel2' ? { shopType: 'hotel' as const } : {}),
       ...(s.key === 'rental' ? { shopType: 'rental' as const } : {}),
+      ...(s.key === 'tutor' ? { shopType: 'tutoring' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
@@ -1135,6 +1150,102 @@ export function createDemoState(deps: EngineDeps): DemoState {
     url: '/cagnotte/GRACE7',
     createdAt: when(-1),
   });
+
+  // Cours : la professeure donne trois cours ; l'acheteuse a pris un forfait de 4 séances de
+  // maths pour son fils (première séance hier, à marquer faite ; les suivantes à venir).
+  const slot = (days: number, time: string) => {
+    const d = new Date(`${dayOf(days)}T12:00:00Z`).getUTCDay();
+    return { day: d === 0 ? 7 : d, time };
+  };
+  const mathsId = deps.newId();
+  state.tutors = [
+    {
+      sellerId: shopIds.tutor!,
+      bio: 'Professeure de mathématiques et de physique au lycée depuis 12 ans. Méthode, exercices types et annales du BEPC et du BAC.',
+      areas: 'Lumumba, Tié-Tié, Centre-ville',
+      courses: [
+        {
+          id: mathsId,
+          subject: 'maths',
+          level: 'college',
+          mode: 'home',
+          title: 'Maths 3e : préparation du BEPC',
+          description: 'Reprise du cours, exercices types et sujets des années passées.',
+          minutes: 90,
+          price: 5000,
+          slots: [slot(-1, '17:00'), slot(2, '17:00'), slot(4, '09:00')],
+          active: true,
+        },
+        {
+          id: deps.newId(),
+          subject: 'physique',
+          level: 'lycee',
+          mode: 'tutor',
+          title: 'Physique-chimie Terminale C et D',
+          description: 'Petit groupe chez la professeure, à Lumumba.',
+          minutes: 120,
+          price: 7500,
+          slots: [slot(5, '10:00'), slot(6, '15:00')],
+          active: true,
+        },
+        {
+          id: deps.newId(),
+          subject: 'maths',
+          level: 'primaire',
+          mode: 'online',
+          title: 'Soutien en calcul, CM1 et CM2',
+          description: 'En visio, avec exercices envoyés avant chaque séance.',
+          minutes: 60,
+          price: 3000,
+          slots: [slot(3, '16:00')],
+          active: true,
+        },
+      ],
+    },
+  ];
+  {
+    const buyerToken = api.signIn(prisca);
+    offset = -9 * 86_400_000 + (realNow.getTime() - real().getTime());
+    const res = api.handle({
+      method: 'POST',
+      path: `/v1/lessons/courses/${mathsId}/bookings`,
+      query: new URLSearchParams(),
+      token: buyerToken,
+      body: {
+        date: dayOf(-1 - 7),
+        time: '17:00',
+        sessions: 4,
+        student: 'Junior',
+        landmark: 'Lumumba, rue Mbochi, maison bleue après la boulangerie',
+        note: 'Il a du mal avec les fractions et la géométrie.',
+      },
+    });
+    if (res.status !== 201) throw new Error(JSON.stringify(res.body));
+    const booking = res.body as { checkoutId: string; orderIds: string[] };
+    const pay = api.handle({
+      method: 'POST',
+      path: `/v1/checkouts/${booking.checkoutId}/payments`,
+      query: new URLSearchParams(),
+      token: buyerToken,
+      body: { operator: 'mtn', phone: prisca.phone },
+    });
+    if (pay.status >= 400) throw new Error(JSON.stringify(pay.body));
+    api.settlePayment((pay.body as S['Payment']).id);
+    // Première séance (il y a 8 jours) faite, versée ; la deuxième (hier) reste à marquer faite.
+    const first = state.orders.find((o) => o.id === booking.orderIds[0])!.lesson!;
+    offset = Date.parse(first.startsAt) + 2 * 3_600_000 - real().getTime();
+    const tutorToken = api.signIn(state.users.find((u) => u.phone === DEMO_ACCOUNTS.tutor.phone)!);
+    const done = api.handle({
+      method: 'POST',
+      path: `/v1/seller/lessons/${booking.orderIds[0]}/done`,
+      query: new URLSearchParams(),
+      token: tutorToken,
+      body: null,
+    });
+    if (done.status >= 400) throw new Error(JSON.stringify(done.body));
+    offset = realNow.getTime() - real().getTime();
+    api.tick();
+  }
 
   // Pharmacies de garde : les deux pharmacies se relaient chaque nuit (19 h → 8 h).
   state.pharmacyRotation = [shopIds.pharma!, shopIds.pharma2!];

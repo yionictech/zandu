@@ -257,6 +257,21 @@ export default function SellerDashboard() {
             </Card>
           </Pressable>
         ) : null}
+        {s.shopType === 'tutoring' ? (
+          <Pressable
+            onPress={() => router.push('/vendeur/cours')}
+            accessibilityRole="button"
+            testID="seller-tutoring-link"
+          >
+            <Card highlight>
+              <View style={styles.row}>
+                <Text style={styles.cardTitle}>{t.lessons.link}</Text>
+                <Text style={styles.link}>{t.vendor.details}</Text>
+              </View>
+              <Text style={styles.muted}>{t.lessons.linkHint}</Text>
+            </Card>
+          </Pressable>
+        ) : null}
         {s.shopType === 'rental' ? (
           <Pressable
             onPress={() => router.push('/vendeur/location')}

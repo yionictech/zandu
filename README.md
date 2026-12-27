@@ -90,8 +90,11 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Tontine et cagnotte** : cagnottes (dons par Mobile Money, versés à la clôture, frais de 3 %)
   et tontines (tour de rôle, rappels, paiements confirmés par le bénéficiaire ; Zandu ne garde
   pas l'épargne). Guide : [tontine et cagnotte](docs/exploitation/cagnottes-et-tontines.md).
-- **371 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), vingt-cinq parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Cours et soutien scolaire** : professeurs par matière, niveau et lieu, séance ou forfait de
+  4 ou 8 séances payé d'avance, professeur payé après chaque séance faite. Guide :
+  [cours et soutien](docs/exploitation/cours-et-soutien.md).
+- **376 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), vingt-six parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -134,7 +137,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 371 tests
+pnpm test            # 376 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

@@ -162,10 +162,13 @@ export interface DOrder {
     | 'laundry'
     | 'event'
     | 'stay'
-    | 'rental';
+    | 'rental'
+    | 'lesson';
   /** Hôtel : séjour figé à la réservation (montant et commission dans ticketTotal). */
   stay?: NonNullable<S['OrderCore']['stay']>;
   rental?: NonNullable<S['OrderCore']['rental']>;
+  /** Cours : une séance d'un forfait (montant et commission dans ticketTotal). */
+  lesson?: NonNullable<S['OrderCore']['lesson']>;
   /** Billetterie : événement figé à l'achat (montant et commission dans ticketTotal). */
   event?: NonNullable<S['OrderCore']['event']>;
   /** Pressing : créneau de collecte, repères, étapes. */
@@ -434,6 +437,24 @@ export interface DemoState {
     }>;
   }>;
   /** Location de voitures : fiche du loueur et véhicules (jours loués : commandes « rental »). */
+  /** Cours et soutien scolaire : fiche du professeur et ses cours. */
+  tutors?: Array<{
+    sellerId: string;
+    bio: string;
+    areas: string;
+    courses: Array<{
+      id: string;
+      subject: S['LessonSubject'];
+      level: S['LessonLevel'];
+      mode: S['LessonMode'];
+      title: string;
+      description: string;
+      minutes: number;
+      price: number;
+      slots: S['LessonSlot'][];
+      active: boolean;
+    }>;
+  }>;
   rentals?: Array<{
     sellerId: string;
     address: string;

@@ -51,6 +51,13 @@ import {
   congoDate,
   nightsOf,
   pickupOpen,
+  lessonCancellable,
+  lessonDoneOpen,
+  lessonEnd,
+  LESSONS,
+  lessonSchedule,
+  lessonUnconfirmed,
+  normalizeSlots,
   rentalCancellable,
   rentalDatesError,
   rentalDays,
@@ -326,6 +333,12 @@ export class DemoApi {
       if (rentalNoShow(o.rental.start, new Date(now)))
         this.cancel(o, 'rental_cancelled', 'rental_cancelled: no_show', true);
     }
+    // Cours : séance jamais marquée faite 48 h après sa fin → remboursée.
+    for (const o of this.state.orders) {
+      if (o.kind !== 'lesson' || o.status !== 'preparing' || !o.lesson) continue;
+      if (lessonUnconfirmed(new Date(o.lesson.startsAt), o.lesson.minutes, new Date(now)))
+        this.cancel(o, 'lesson_cancelled', 'lesson_cancelled: not_confirmed', true);
+    }
     // Cagnottes : date limite passée → close, solde versé à l'organisatrice.
     const today = congoDate(new Date(now));
     for (const p of this.state.pots ?? [])
@@ -475,12 +488,12 @@ export class DemoApi {
   private subtotal(o: DOrder): number {
     if (o.errand) return o.errand.budget; // courses au marché : le budget payé
     if (o.service) return o.serviceTotal ?? 0; // recharge ou facture : le montant payé
-    if (o.ticket || o.event || o.stay || o.rental) return o.ticketTotal ?? 0; // billets, nuits, jours
+    if (o.ticket || o.event || o.stay || o.rental || o.lesson) return o.ticketTotal ?? 0; // billets, nuits, jours
     return o.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0);
   }
   private commission(o: DOrder): number {
     if (o.service) return o.serviceMargin ?? 0;
-    if (o.ticket || o.event || o.stay || o.rental) return o.ticketCommission ?? 0;
+    if (o.ticket || o.event || o.stay || o.rental || o.lesson) return o.ticketCommission ?? 0;
     return o.items.reduce((n, i) => n + i.commission, 0);
   }
   private sellerNet(o: DOrder): number {
@@ -547,6 +560,7 @@ export class DemoApi {
       laundry: o.laundry ?? null,
       stay: o.stay ?? null,
       rental: o.rental ?? null,
+      lesson: o.lesson ?? null,
       errand: o.errand
         ? {
             lines: o.errand.lines,
@@ -915,6 +929,36 @@ export class DemoApi {
           'Billets vendus',
           `${codes.length} billet(s) vendu(s) pour « ${o.event!.title} ».`,
           '/vendeur/evenements',
+        );
+        continue;
+      }
+      if (o.kind === 'lesson' && o.lesson) {
+        // Cours : séance confirmée, sans code ; un seul message pour tout le forfait.
+        o.sellerAcceptDeadline = null;
+        this.moveTo(o, 'preparing', 'booking_confirmed');
+        if (o.lesson.session !== 1) continue;
+        const l = o.lesson;
+        const when = new Date(l.startsAt).toLocaleString('fr-FR', {
+          timeZone: 'Africa/Brazzaville',
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        this.notify(
+          o.buyerId,
+          'lesson_paid',
+          'Cours réservé',
+          `« ${l.title} » avec ${l.tutor} pour ${l.student} : ${l.sessions} séance(s), première le ${when}. Le professeur n'est payé qu'après chaque séance.`,
+          `/commande/${o.id}`,
+        );
+        this.notify(
+          this.shop(o.sellerId).userId,
+          'lesson_new',
+          'Nouvel élève',
+          `${l.student} — « ${l.title} », ${l.sessions} séance(s) dès le ${when}. Lieu : ${l.place}.`,
+          '/vendeur/cours',
         );
         continue;
       }
@@ -1309,7 +1353,8 @@ export class DemoApi {
       o.kind !== 'laundry' &&
       o.kind !== 'event' &&
       o.kind !== 'stay' &&
-      o.kind !== 'rental'
+      o.kind !== 'rental' &&
+      o.kind !== 'lesson'
     )
       return; // pas de vendeur
     const amount = this.sellerNet(o);
@@ -1412,6 +1457,11 @@ export class DemoApi {
     });
     this.paymentSucceeded((pay.body as S['Payment']).id);
     return c.orders[0]!.id;
+  }
+
+  /** Données de départ : un paiement validé sans attendre le code PIN. */
+  settlePayment(paymentId: string): void {
+    this.paymentSucceeded(paymentId);
   }
 
   /** Ouvre une session sans code (sélecteur de rôle de la démonstration). */
@@ -3750,6 +3800,394 @@ export class DemoApi {
           o,
           'rental_cancelled',
           `rental_cancelled: loueur : ${String(body.reason ?? '')}`,
+          true,
+        );
+        return { id: o.id, status: o.status };
+      },
+    );
+
+    // Cours et soutien scolaire -----------------------------------------------------------
+    const LESSONS_CATEGORY = '10000000-0000-4000-8000-000000000019';
+    const tutors = () => (this.state.tutors ??= []);
+    type Tu = NonNullable<DemoState['tutors']>[number];
+    type Co = Tu['courses'][number];
+    const courseView = (t: Tu, c: Co): S['LessonCourse'] => {
+      const shop = this.shop(t.sellerId);
+      return {
+        id: c.id,
+        tutorId: shop.id,
+        tutor: shop.shopName,
+        city: shop.city,
+        zone: this.zone(shop.pickupZoneId).name,
+        verified: shop.verificationStatus === 'verified',
+        bio: t.bio,
+        areas: t.areas,
+        subject: c.subject,
+        level: c.level,
+        mode: c.mode,
+        title: c.title,
+        description: c.description,
+        minutes: c.minutes,
+        price: c.price,
+        slots: c.slots,
+        active: c.active,
+      };
+    };
+    const findCourse = (id: string) => {
+      for (const t of tutors()) {
+        const c = t.courses.find((x) => x.id === id);
+        if (c) return { t, c };
+      }
+      return null;
+    };
+    /** Séances non annulées d'un professeur. */
+    const booked = (sellerId: string) =>
+      this.state.orders.filter(
+        (o) =>
+          o.kind === 'lesson' &&
+          o.sellerId === sellerId &&
+          o.lesson &&
+          !['cancelled', 'refunded'].includes(o.status) &&
+          // un panier non payé et expiré ne tient plus le créneau
+          (o.status !== 'pending_payment' ||
+            (this.state.checkouts.find((c) => c.id === o.checkoutId)?.expiresAt ?? '') >
+              this.iso()),
+      );
+    const tutorOf = (user: DUser) => {
+      const shop = this.shopOf(user);
+      if (shop.shopType !== 'tutoring')
+        throw new DemoError(403, 'not_a_tutor', 'Réservé aux professeurs');
+      return shop;
+    };
+    const tutorView = (sellerId: string): S['SellerTutoring'] => {
+      const t = tutors().find((x) => x.sellerId === sellerId);
+      return {
+        profile: t ? { bio: t.bio, areas: t.areas } : null,
+        courses: t ? t.courses.map((c) => courseView(t, c)) : [],
+      };
+    };
+    const domain422 = <T>(run: () => T): T => {
+      try {
+        return run();
+      } catch (error) {
+        if (error instanceof DomainError) throw new DemoError(422, error.code, error.message);
+        throw error;
+      }
+    };
+
+    this.on('GET', '/v1/lessons/courses', ({ query }): Ok<'/v1/lessons/courses', 'get'> => {
+      const f = (k: string) => query.get(k);
+      const items: S['LessonCourse'][] = [];
+      for (const t of tutors()) {
+        const shop = this.shop(t.sellerId);
+        if (!shop.isOpen || shop.verificationStatus === 'suspended') continue;
+        if (f('city') && shop.city !== f('city')) continue;
+        for (const c of t.courses) {
+          if (!c.active) continue;
+          if (f('subject') && c.subject !== f('subject')) continue;
+          if (f('level') && c.level !== f('level')) continue;
+          if (f('mode') && c.mode !== f('mode')) continue;
+          items.push(courseView(t, c));
+        }
+      }
+      return { items: items.sort((a, b) => a.price - b.price || a.title.localeCompare(b.title)) };
+    });
+    this.on(
+      'GET',
+      '/v1/lessons/courses/{id}',
+      ({ params }): Ok<'/v1/lessons/courses/{id}', 'get'> => {
+        const found = findCourse(String(params.id));
+        if (!found) throw notFound('Cours');
+        const now = this.iso();
+        return {
+          ...courseView(found.t, found.c),
+          taken: booked(found.t.sellerId)
+            .map((o) => o.lesson!.startsAt)
+            .filter((s) => s >= now)
+            .sort(),
+        };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/lessons/courses/{id}/bookings',
+      (ctx): Ok<'/v1/lessons/courses/{id}/bookings', 'post', 201> => {
+        const me = ctx.user();
+        const found = findCourse(String(ctx.params.id));
+        if (!found || !found.c.active) throw notFound('Cours');
+        const { t, c } = found;
+        const shop = this.shop(t.sellerId);
+        if (!shop.isOpen) throw conflict('tutor_unavailable', 'Ce professeur ne prend pas d’élève');
+        if (shop.userId === me.id)
+          throw conflict('own_course', 'Vous ne pouvez pas réserver votre cours');
+        const sessions = Number(ctx.body.sessions);
+        const student = String(ctx.body.student ?? '').trim();
+        if (![1, 4, 8].includes(sessions) || student.length < 2)
+          throw new DemoError(400, 'validation_error', 'Réservation incomplète');
+        const landmark = String(ctx.body.landmark ?? '').trim();
+        if (c.mode === 'home' && landmark.length < 3)
+          throw new DemoError(422, 'landmark_required', 'Indiquez où a lieu le cours (repère)');
+        const starts = domain422(() =>
+          lessonSchedule(
+            String(ctx.body.date),
+            String(ctx.body.time),
+            sessions,
+            c.slots,
+            this.now(),
+          ),
+        );
+        const taken = booked(t.sellerId);
+        for (const start of starts) {
+          const end = lessonEnd(start, c.minutes).getTime();
+          const clash = taken.some((o) => {
+            const s = Date.parse(o.lesson!.startsAt);
+            return s < end && start.getTime() < s + o.lesson!.minutes * 60_000;
+          });
+          if (clash)
+            throw conflict(
+              'slot_taken',
+              `Le créneau du ${start.toISOString().slice(0, 10)} est déjà pris`,
+            );
+        }
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const place = c.mode === 'home' ? landmark : c.mode === 'online' ? 'En ligne' : t.areas;
+        const rate = commissionRateBps(LESSONS_CATEGORY);
+        const note = String(ctx.body.note ?? '').trim() || null;
+        for (const [index, start] of starts.entries()) {
+          const order: DOrder = {
+            id: this.deps.newId(),
+            publicRef: this.publicRef(),
+            checkoutId: checkout.id,
+            buyerId: me.id,
+            sellerId: shop.id,
+            status: 'pending_payment',
+            items: [],
+            deliveryFee: 0,
+            courierShare: 0,
+            refundedAmount: 0,
+            deliveryMode: 'home',
+            zoneId: shop.pickupZoneId,
+            pickupPointId: null,
+            shippingAddress: {
+              recipientName: me.fullName || 'Client Zandu',
+              phone: me.phone,
+              landmark: place,
+            },
+            handoverCode: '',
+            sellerAcceptDeadline: null,
+            readyPromisedAt: null,
+            disputeWindowEndsAt: null,
+            createdAt: this.iso(),
+            paidAt: null,
+            deliveredAt: null,
+            completedAt: null,
+            cancelledAt: null,
+            cancelReason: null,
+            history: [{ status: 'pending_payment', event: 'lesson_booked', at: this.iso() }],
+            delivery: null,
+            dispute: null,
+            kind: 'lesson',
+            lesson: {
+              tutorId: shop.id,
+              tutor: shop.shopName,
+              courseId: c.id,
+              title: c.title,
+              subject: c.subject,
+              level: c.level,
+              mode: c.mode,
+              place,
+              student,
+              startsAt: start.toISOString(),
+              minutes: c.minutes,
+              session: index + 1,
+              sessions: starts.length,
+              price: c.price,
+              note,
+            },
+            ticketTotal: c.price,
+            ticketCommission: lineCommission(c.price, rate),
+          };
+          checkout.orderIds.push(order.id);
+          this.state.orders.unshift(order);
+        }
+        this.state.checkouts.unshift(checkout);
+        return {
+          checkoutId: checkout.id,
+          orderIds: checkout.orderIds,
+          total: c.price * starts.length,
+          sessions: starts.length,
+        };
+      },
+      201,
+    );
+    this.on(
+      'POST',
+      '/v1/lessons/orders/{id}/cancel',
+      ({ params, user }): Ok<'/v1/lessons/orders/{id}/cancel', 'post'> => {
+        const me = user();
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.buyerId === me.id && x.kind === 'lesson',
+        );
+        if (!o || !o.lesson) throw notFound('Commande');
+        if (o.status !== 'preparing' || !lessonCancellable(new Date(o.lesson.startsAt), this.now()))
+          throw conflict(
+            'too_late_to_cancel',
+            `Annulation possible jusqu'à ${LESSONS.cancelUntilHours} h avant la séance`,
+          );
+        this.cancel(o, 'lesson_cancelled', 'lesson_cancelled: client', true);
+        return { id: o.id, status: o.status };
+      },
+    );
+    this.on('GET', '/v1/seller/tutoring', ({ user }): Ok<'/v1/seller/tutoring', 'get'> =>
+      tutorView(tutorOf(user()).id),
+    );
+    this.on('PUT', '/v1/seller/tutoring', ({ user, body }): Ok<'/v1/seller/tutoring', 'put'> => {
+      const shop = tutorOf(user());
+      const bio = String(body.bio ?? '').trim();
+      if (bio.length < 10) throw new DemoError(400, 'validation_error', 'Présentation trop courte');
+      const areas = String(body.areas ?? '').trim();
+      const t = tutors().find((x) => x.sellerId === shop.id);
+      if (t) Object.assign(t, { bio, areas });
+      else tutors().push({ sellerId: shop.id, bio, areas, courses: [] });
+      return tutorView(shop.id);
+    });
+    this.on(
+      'POST',
+      '/v1/seller/tutoring/courses',
+      ({ user, body }): Ok<'/v1/seller/tutoring/courses', 'post', 201> => {
+        const shop = tutorOf(user());
+        const t = tutors().find((x) => x.sellerId === shop.id);
+        if (!t) throw conflict('tutor_profile_missing', 'Présentez-vous d’abord');
+        const price = Number(body.price);
+        const minutes = Number(body.minutes);
+        const title = String(body.title ?? '').trim();
+        if (
+          !(LESSONS.subjects as readonly string[]).includes(String(body.subject)) ||
+          !(LESSONS.levels as readonly string[]).includes(String(body.level)) ||
+          !(LESSONS.modes as readonly string[]).includes(String(body.mode)) ||
+          !(LESSONS.durations as readonly number[]).includes(minutes) ||
+          !(price >= LESSONS.minPrice && price <= LESSONS.maxPrice) ||
+          title.length < 3
+        )
+          throw new DemoError(400, 'validation_error', 'Cours incomplet');
+        const slots = domain422(() => normalizeSlots((body.slots ?? []) as S['LessonSlot'][]));
+        if (!slots.length) throw new DemoError(400, 'validation_error', 'Aucun créneau');
+        t.courses.push({
+          id: this.deps.newId(),
+          subject: body.subject as S['LessonSubject'],
+          level: body.level as S['LessonLevel'],
+          mode: body.mode as S['LessonMode'],
+          title,
+          description: String(body.description ?? '').trim(),
+          minutes,
+          price,
+          slots,
+          active: true,
+        });
+        return tutorView(shop.id);
+      },
+      201,
+    );
+    this.on(
+      'PATCH',
+      '/v1/seller/tutoring/courses/{id}',
+      ({ user, params, body }): Ok<'/v1/seller/tutoring/courses/{id}', 'patch'> => {
+        const shop = tutorOf(user());
+        const c = tutors()
+          .find((x) => x.sellerId === shop.id)
+          ?.courses.find((x) => x.id === params.id);
+        if (!c) throw notFound('Cours');
+        if (body.price !== undefined) c.price = Number(body.price);
+        if (body.slots !== undefined)
+          c.slots = domain422(() => normalizeSlots(body.slots as S['LessonSlot'][]));
+        if (body.active !== undefined) c.active = Boolean(body.active);
+        return tutorView(shop.id);
+      },
+    );
+    this.on('GET', '/v1/seller/lessons', ({ user }): Ok<'/v1/seller/lessons', 'get'> => {
+      const shop = tutorOf(user());
+      const weekAgo = this.iso(-7 * 86_400_000);
+      return {
+        items: this.state.orders
+          .filter(
+            (o) =>
+              o.kind === 'lesson' &&
+              o.sellerId === shop.id &&
+              o.lesson &&
+              ['preparing', 'delivered', 'completed', 'disputed'].includes(o.status) &&
+              o.lesson.startsAt >= weekAgo,
+          )
+          .sort((x, y) => x.lesson!.startsAt.localeCompare(y.lesson!.startsAt))
+          .map((o) => ({
+            orderId: o.id,
+            ref: o.publicRef,
+            status: o.status,
+            parent: o.shippingAddress.recipientName,
+            phone: o.shippingAddress.phone,
+            student: o.lesson!.student,
+            title: o.lesson!.title,
+            mode: o.lesson!.mode,
+            place: o.lesson!.place,
+            startsAt: o.lesson!.startsAt,
+            minutes: o.lesson!.minutes,
+            session: o.lesson!.session,
+            sessions: o.lesson!.sessions,
+            note: o.lesson!.note,
+            amount: o.ticketTotal ?? 0,
+            doneAt: o.deliveredAt,
+          })),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/seller/lessons/{id}/done',
+      ({ user, params }): Ok<'/v1/seller/lessons/{id}/done', 'post'> => {
+        const shop = tutorOf(user());
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.sellerId === shop.id && x.kind === 'lesson',
+        );
+        if (!o || !o.lesson) throw notFound('Commande');
+        if (o.status !== 'preparing') throw conflict('invalid_transition', 'Séance déjà traitée');
+        if (!lessonDoneOpen(new Date(o.lesson.startsAt), o.lesson.minutes, this.now()))
+          throw conflict('lesson_not_finished', 'La séance se marque faite après son heure de fin');
+        o.deliveredAt = this.iso();
+        o.disputeWindowEndsAt = this.iso(DISPUTE_WINDOW_HOURS * 3_600_000);
+        this.moveTo(o, 'delivered', 'job_done');
+        const l = o.lesson;
+        this.notify(
+          o.buyerId,
+          'lesson_done',
+          'Séance faite',
+          `« ${l.title} »${l.sessions > 1 ? ` (séance ${l.session}/${l.sessions})` : ''} marquée faite par le professeur. Un problème ? Signalez-le sous 48 h.`,
+          `/commande/${o.id}`,
+        );
+        return { id: o.id, status: o.status };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/lessons/{id}/cancel',
+      ({ user, params, body }): Ok<'/v1/seller/lessons/{id}/cancel', 'post'> => {
+        const shop = tutorOf(user());
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.sellerId === shop.id && x.kind === 'lesson',
+        );
+        if (!o || !o.lesson) throw notFound('Commande');
+        if (o.status !== 'preparing')
+          throw conflict('invalid_transition', 'Séance déjà traitée ou annulée');
+        if (o.lesson.startsAt <= this.iso())
+          throw conflict('lesson_started', 'La séance a déjà commencé');
+        this.cancel(
+          o,
+          'lesson_cancelled',
+          `lesson_cancelled: professeur : ${String(body.reason ?? '')}`,
           true,
         );
         return { id: o.id, status: o.status };

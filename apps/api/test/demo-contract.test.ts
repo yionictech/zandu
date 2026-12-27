@@ -114,7 +114,7 @@ const delivery = {
 
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
-    const { call, login } = demo();
+    const { call, login, advance } = demo();
     expect(call(null, 'GET', '/v1/categories')).toHaveLength(18);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
@@ -131,8 +131,75 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
     const buyer = login(DEMO_ACCOUNTS.buyer.phone);
     expect(call(buyer, 'GET', '/v1/me').fullName).toBe('Prisca Nkounkou');
     const orders = call(buyer, 'GET', '/v1/orders');
-    expect(orders.items.map((o: any) => o.status).sort()).toEqual(['completed', 'paid']);
+    expect(orders.items.map((o: any) => o.status).sort()).toEqual([
+      'completed',
+      'completed',
+      'paid',
+      'preparing',
+      'preparing',
+      'preparing',
+    ]);
     expect(call(buyer, 'GET', '/v1/me/notifications').unread).toBeGreaterThan(0);
+
+    // Cours : forfait déjà pris (séance d'hier à marquer faite) ; nouvelle séance réservée.
+    const lessonStart = advance(0);
+    const tutor = login(DEMO_ACCOUNTS.tutor.phone);
+    const courses = call(null, 'GET', '/v1/lessons/courses', {
+      query: { city: 'Pointe-Noire', subject: 'maths' },
+    }).items;
+    expect(courses.map((c: { price: number }) => c.price)).toEqual([3000, 5000]);
+    const bepc = courses[1];
+    expect(
+      call(null, 'GET', '/v1/lessons/courses/{id}', { params: { id: bepc.id } }).taken,
+    ).toHaveLength(2);
+    const sessions = call(tutor, 'GET', '/v1/seller/lessons').items;
+    expect(sessions.map((s: { status: string }) => s.status)).toEqual([
+      'preparing',
+      'preparing',
+      'preparing',
+    ]);
+    expect(
+      call(tutor, 'POST', '/v1/seller/lessons/{id}/done', {
+        params: { id: sessions[1].orderId },
+        expect: 409,
+      }).error.code,
+    ).toBe('lesson_not_finished');
+    expect(
+      call(tutor, 'POST', '/v1/seller/lessons/{id}/done', { params: { id: sessions[0].orderId } })
+        .status,
+    ).toBe('delivered');
+    const lessonSlot = bepc.slots.find((s: { time: string }) => s.time === '09:00');
+    let lessonDay = advance(0) + 2 * 86_400_000;
+    while (new Date(lessonDay + 3_600_000).getUTCDay() % 7 !== lessonSlot.day % 7)
+      lessonDay += 86_400_000;
+    const oneLesson = call(buyer, 'POST', '/v1/lessons/courses/{id}/bookings', {
+      params: { id: bepc.id },
+      body: {
+        date: new Date(lessonDay + 3_600_000).toISOString().slice(0, 10),
+        time: '09:00',
+        sessions: 1,
+        student: 'Junior',
+        landmark: 'Lumumba, maison bleue',
+      },
+      expect: 201,
+    });
+    expect(oneLesson).toMatchObject({ total: 5000, sessions: 1 });
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: oneLesson.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(20_000);
+    expect(
+      call(buyer, 'GET', '/v1/orders/{id}', { params: { id: oneLesson.orderIds[0] } }),
+    ).toMatchObject({ kind: 'lesson', status: 'preparing' });
+    expect(
+      call(buyer, 'POST', '/v1/lessons/orders/{id}/cancel', {
+        params: { id: oneLesson.orderIds[0] },
+      }).status,
+    ).toBe('refunded');
+    expect(call(tutor, 'GET', '/v1/seller/tutoring').courses).toHaveLength(3);
+    advance(lessonStart - advance(0));
 
     const seller = login(DEMO_ACCOUNTS.seller.phone);
     const dashboard = call(seller, 'GET', '/v1/seller/dashboard');

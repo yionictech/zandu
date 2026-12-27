@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import {
   BedDouble,
   Car,
+  GraduationCap,
   Bike,
   Bus,
   Cross,
@@ -33,7 +34,8 @@ const ROLES: Array<{
     | '/vendeur/gardes'
     | '/vendeur/evenements'
     | '/vendeur/hotel'
-    | '/vendeur/location';
+    | '/vendeur/location'
+    | '/vendeur/cours';
 }> = [
   { role: 'buyer', icon: ShoppingBag, home: '/' },
   { role: 'seller', icon: Store, home: '/vendeur' },
@@ -45,6 +47,7 @@ const ROLES: Array<{
   { role: 'events', icon: Ticket, home: '/vendeur/evenements' },
   { role: 'hotel', icon: BedDouble, home: '/vendeur/hotel' },
   { role: 'rental', icon: Car, home: '/vendeur/location' },
+  { role: 'tutor', icon: GraduationCap, home: '/vendeur/cours' },
 ];
 
 /**
