@@ -1,6 +1,7 @@
 import { DemoApi, DEMO_RIDER_PHONE, type EngineDeps } from './engine.js';
 import { CATEGORY_BY_SLUG, LUMUMBA, MVOUMVOU, TIE_TIE } from './reference.js';
 import type { components } from '@zandu/api-client';
+import { congoDate } from '@zandu/domain';
 import type { DemoState, DShop, DUser } from './state.js';
 
 type S = components['schemas'];
@@ -1028,6 +1029,112 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ],
     },
   ];
+
+  // Cagnotte et tontine : l'acheteuse est invitée à une cagnotte de mariage, et elle est la
+  // bénéficiaire du tour en cours de la tontine des commerçantes (deux parts à confirmer).
+  const realNow = deps.now();
+  const when = (days: number, hours = 0) =>
+    new Date(realNow.getTime() + days * 86_400_000 + hours * 3_600_000).toISOString();
+  const dayOf = (days: number) => congoDate(new Date(realNow.getTime() + days * 86_400_000));
+  const prisca = state.users.find((u) => u.phone === DEMO_ACCOUNTS.buyer.phone)!;
+  const grace = user('+242061000021', 'Grâce Loemba', ['buyer']);
+  const clarisse = user('+242061000022', 'Clarisse Mavoungou', ['buyer']);
+  const brice = user('+242061000023', 'Brice Malonga', ['buyer']);
+  const josephine = user('+242061000024', 'Joséphine Tchicaya', ['buyer']);
+  const gifts: Array<[string | null, number, string | null, number]> = [
+    ['Clarisse M.', 25_000, 'Tous nos vœux de bonheur !', -6],
+    ['Famille Malonga', 50_000, null, -5],
+    [null, 10_000, null, -4],
+    ['Joséphine T.', 15_000, 'Que Dieu bénisse votre foyer', -3],
+    ['Les collègues du port', 75_000, 'De la part de toute l’équipe', -2],
+    [null, 10_000, null, -1],
+  ];
+  state.pots = [
+    {
+      id: deps.newId(),
+      ownerId: grace.id,
+      code: 'GRACE7',
+      title: 'Mariage de Grâce et Junior',
+      description:
+        'Le mariage aura lieu le mois prochain à Pointe-Noire. Merci pour votre soutien : chaque don nous aide pour la réception et l’installation du couple.',
+      purpose: 'mariage',
+      goal: 500_000,
+      deadline: dayOf(12),
+      payoutOperator: 'mtn',
+      payoutMsisdn: grace.phone,
+      status: 'open',
+      collected: gifts.reduce((n, g) => n + g[1], 0),
+      donors: gifts.length,
+      feeTaken: 0,
+      paidOut: 0,
+      closedAt: null,
+      createdAt: when(-7),
+      donations: gifts.map(([name, amount, message, days]) => ({
+        id: deps.newId(),
+        checkoutId: deps.newId(),
+        donorId: grace.id,
+        amount,
+        name,
+        message,
+        status: 'paid' as const,
+        paidAt: when(days),
+      })),
+    },
+  ];
+  const order = [clarisse, prisca, brice, josephine];
+  const payment = (
+    round: number,
+    payer: DUser,
+    declared: number | null,
+    confirmed: number | null,
+    reference: string | null = null,
+  ) => ({
+    round,
+    payerId: payer.id,
+    reference,
+    declaredAt: declared === null ? null : when(declared),
+    confirmedAt: confirmed === null ? null : when(confirmed),
+    remindedAt: null,
+  });
+  state.tontines = [
+    {
+      id: deps.newId(),
+      ownerId: clarisse.id,
+      code: 'MARCHE',
+      name: 'Tontine des commerçantes du Grand Marché',
+      amount: 10_000,
+      frequency: 'weekly',
+      maxMembers: 4,
+      startDate: dayOf(-7),
+      status: 'active',
+      createdAt: when(-14),
+      members: order.map((u, position) => ({
+        userId: u.id,
+        position,
+        joinedAt: when(-14, position),
+      })),
+      payments: [
+        payment(0, prisca, -8, -7, 'MP-4471'),
+        payment(0, brice, -8, -7),
+        payment(0, josephine, -7, -7),
+        payment(1, clarisse, -1, null, 'MP-5520'),
+        payment(1, brice, 0, null),
+        payment(1, josephine, null, null),
+        ...[2, 3].flatMap((round) =>
+          order.filter((_, i) => i !== round).map((u) => payment(round, u, null, null)),
+        ),
+      ],
+    },
+  ];
+  state.notifications.unshift({
+    id: deps.newId(),
+    userId: prisca.id,
+    template: 'pot_invite',
+    title: 'Invitation à une cagnotte',
+    body: 'Grâce L. vous invite à soutenir « Mariage de Grâce et Junior ».',
+    url: '/cagnotte/GRACE7',
+    createdAt: when(-1),
+  });
 
   // Pharmacies de garde : les deux pharmacies se relaient chaque nuit (19 h → 8 h).
   state.pharmacyRotation = [shopIds.pharma!, shopIds.pharma2!];

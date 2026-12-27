@@ -216,6 +216,9 @@ export interface DCheckout {
   paidAt: string | null;
   createdAt: string;
   pointsUsed?: number;
+  /** Don à une cagnotte : panier sans commande, de ce montant. */
+  potId?: string;
+  amount?: number;
 }
 
 export interface DPayment {
@@ -376,6 +379,58 @@ export interface DemoState {
       quantity: number;
       photo: string | null;
       active: boolean;
+    }>;
+  }>;
+  /** Cagnottes : dons payés par Mobile Money, versés à l'organisatrice à la clôture. */
+  pots?: Array<{
+    id: string;
+    ownerId: string;
+    code: string;
+    title: string;
+    description: string;
+    purpose: S['PotPurpose'];
+    goal: number | null;
+    deadline: string;
+    payoutOperator: S['Operator'];
+    payoutMsisdn: string;
+    status: 'open' | 'closed';
+    collected: number;
+    donors: number;
+    feeTaken: number;
+    paidOut: number;
+    closedAt: string | null;
+    createdAt: string;
+    donations: Array<{
+      id: string;
+      checkoutId: string;
+      donorId: string;
+      amount: number;
+      name: string | null;
+      message: string | null;
+      status: 'pending' | 'paid' | 'refunded';
+      paidAt: string | null;
+    }>;
+  }>;
+  /** Tontines : tour de rôle et suivi ; l'argent va de membre à membre, pas par Zandu. */
+  tontines?: Array<{
+    id: string;
+    ownerId: string;
+    code: string;
+    name: string;
+    amount: number;
+    frequency: S['TontineFrequency'];
+    maxMembers: number;
+    startDate: string | null;
+    status: S['TontineStatus'];
+    createdAt: string;
+    members: Array<{ userId: string; position: number | null; joinedAt: string }>;
+    payments: Array<{
+      round: number;
+      payerId: string;
+      reference: string | null;
+      declaredAt: string | null;
+      confirmedAt: string | null;
+      remindedAt: string | null;
     }>;
   }>;
   /** Location de voitures : fiche du loueur et véhicules (jours loués : commandes « rental »). */

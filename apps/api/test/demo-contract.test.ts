@@ -752,6 +752,94 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
     });
     advance(rentStart - advance(0));
 
+    // Cagnotte : don par Mobile Money, la page publique se met à jour ; nouvelle cagnotte close.
+    const potStart = advance(0);
+    const pot = call(null, 'GET', '/v1/pots/{code}', { params: { code: 'GRACE7' } });
+    expect(pot).toMatchObject({ collected: 185_000, donors: 6, status: 'open', mine: false });
+    const gift = call(buyer, 'POST', '/v1/pots/{code}/donations', {
+      params: { code: 'GRACE7' },
+      body: { amount: 15_000, message: 'Félicitations !' },
+      expect: 201,
+    });
+    expect(
+      call(buyer, 'GET', '/v1/checkouts/{id}', { params: { id: gift.checkoutId } }),
+    ).toMatchObject({ amountToPay: 15_000, orders: [] });
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: gift.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(20_000);
+    const afterGift = call(buyer, 'GET', '/v1/pots/{code}', { params: { code: 'GRACE7' } });
+    expect(afterGift).toMatchObject({ collected: 200_000, donors: 7 });
+    expect(afterGift.donations[0]).toMatchObject({ amount: 15_000, message: 'Félicitations !' });
+    const myPot = call(buyer, 'POST', '/v1/pots', {
+      body: {
+        title: 'Anniversaire de Maman',
+        purpose: 'anniversaire',
+        deadline: new Date(advance(0) + 5 * 86_400_000).toISOString().slice(0, 10),
+        payoutOperator: 'airtel',
+      },
+      expect: 201,
+    });
+    expect(call(buyer, 'GET', '/v1/pots').items[0]).toMatchObject({ id: myPot.id, mine: true });
+    expect(call(buyer, 'POST', '/v1/pots/{id}/close', { params: { id: myPot.id } }).status).toBe(
+      'closed',
+    );
+    expect(
+      call(buyer, 'POST', '/v1/pots/{code}/donations', {
+        params: { code: myPot.code },
+        body: { amount: 1000 },
+        expect: 409,
+      }).error.code,
+    ).toBe('pot_closed');
+
+    // Tontine : l'acheteuse est la bénéficiaire du tour en cours ; elle confirme une part.
+    const tontines = call(buyer, 'GET', '/v1/tontines').items;
+    expect(tontines[0]).toMatchObject({ status: 'active', members: 4, amount: 10_000 });
+    const tn = call(buyer, 'GET', '/v1/tontines/{id}', { params: { id: tontines[0].id } });
+    expect(tn.currentRound).toBe(1);
+    const myRound = tn.rounds[1];
+    expect(myRound.beneficiaryId).toBe(tn.members.find((m: { isMe: boolean }) => m.isMe).userId);
+    const toConfirm = myRound.payments.find((p: { declaredAt: string | null }) => p.declaredAt);
+    const confirmed = call(buyer, 'POST', '/v1/tontines/{id}/rounds/{round}/confirm', {
+      params: { id: tn.id, round: '1' },
+      body: { payerId: toConfirm.payerId },
+    });
+    expect(
+      confirmed.rounds[1].payments.find((p: { payerId: string }) => p.payerId === toConfirm.payerId)
+        .confirmedAt,
+    ).toBeTruthy();
+    const declared = call(buyer, 'POST', '/v1/tontines/{id}/rounds/{round}/declare', {
+      params: { id: tn.id, round: '2' },
+      body: { reference: 'MP-9000' },
+    });
+    expect(
+      declared.rounds[2].payments.find(
+        (p: { payerId: string }) => p.payerId === myRound.beneficiaryId,
+      ),
+    ).toMatchObject({ reference: 'MP-9000' });
+    expect(
+      call(buyer, 'POST', '/v1/tontines/{id}/rounds/{round}/confirm', {
+        params: { id: tn.id, round: '2' },
+        body: { payerId: myRound.beneficiaryId },
+        expect: 403,
+      }).error.code,
+    ).toBe('not_beneficiary');
+    const newTontine = call(buyer, 'POST', '/v1/tontines', {
+      body: { name: 'Tontine de la famille', amount: 5000, frequency: 'monthly', maxMembers: 5 },
+      expect: 201,
+    });
+    expect(newTontine).toMatchObject({ status: 'forming', potAmount: 0 });
+    expect(
+      call(buyer, 'POST', '/v1/tontines/{id}/start', {
+        params: { id: newTontine.id },
+        body: { startDate: new Date(advance(0) + 86_400_000).toISOString().slice(0, 10) },
+        expect: 409,
+      }).error.code,
+    ).toBe('not_enough_members');
+    advance(potStart - advance(0));
+
     // Pressing : pièces, collecte, prêt, retour avec le code du client.
     const pressings = call(null, 'GET', '/v1/pressings', { query: { city: 'Pointe-Noire' } }).items;
     expect(pressings[0]).toMatchObject({ priceFrom: 700, minOrder: 3000 });

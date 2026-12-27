@@ -63,6 +63,14 @@ import {
   stayNoShow,
   withDriver,
   STAYS,
+  currentRound,
+  drawOrder,
+  POTS,
+  potSettlement,
+  roundDueDate,
+  shareCode,
+  formatXaf,
+  TONTINES,
 } from '@zandu/domain';
 import {
   CATEGORIES,
@@ -317,6 +325,31 @@ export class DemoApi {
         continue;
       if (rentalNoShow(o.rental.start, new Date(now)))
         this.cancel(o, 'rental_cancelled', 'rental_cancelled: no_show', true);
+    }
+    // Cagnottes : date limite passée → close, solde versé à l'organisatrice.
+    const today = congoDate(new Date(now));
+    for (const p of this.state.pots ?? [])
+      if (p.status === 'open' && p.deadline < today) this.closePot(p, 'deadline');
+    // Tontines : rappel la veille de l'échéance à qui n'a pas encore payé.
+    for (const tn of this.state.tontines ?? []) {
+      if (tn.status !== 'active' || !tn.startDate) continue;
+      for (const pay of tn.payments) {
+        if (pay.declaredAt || pay.remindedAt) continue;
+        const due = roundDueDate(tn.startDate, tn.frequency, pay.round);
+        if (Date.parse(`${due}T23:00:00Z`) - now > TONTINES.reminderHours * 3_600_000) continue;
+        pay.remindedAt = this.iso();
+        const beneficiary = tn.members.find((m) => m.position === pay.round);
+        const name =
+          shortName(this.state.users.find((u) => u.id === beneficiary?.userId)?.fullName ?? null) ??
+          'le bénéficiaire';
+        this.notify(
+          pay.payerId,
+          'tontine_reminder',
+          'Tontine : échéance demain',
+          `Pensez à payer ${formatXaf(tn.amount)} à ${name} avant le ${due}, puis déclarez-le.`,
+          `/tontine/${tn.id}`,
+        );
+      }
     }
     // Gaz et eau : un rappel par échéance d'abonnement.
     for (const r of this.state.refillSubscriptions ?? []) {
@@ -653,7 +686,7 @@ export class DemoApi {
 
   private checkoutView(c: DCheckout): S['Checkout'] {
     const orders = c.orderIds.map((id) => this.state.orders.find((o) => o.id === id)!);
-    const itemsTotal = orders.reduce((n, o) => n + this.subtotal(o), 0);
+    const itemsTotal = c.potId ? (c.amount ?? 0) : orders.reduce((n, o) => n + this.subtotal(o), 0);
     const deliveryTotal = orders.reduce((n, o) => n + o.deliveryFee, 0);
     return {
       id: c.id,
@@ -772,12 +805,65 @@ export class DemoApi {
 
   // ------------------------------------------------- cycle d'une commande
 
+  /** Don payé : crédité à la cagnotte si elle est ouverte, sinon rendu au donateur. */
+  private potDonationPaid(checkout: DCheckout): void {
+    const pot = (this.state.pots ?? []).find((p) => p.id === checkout.potId);
+    const donation = pot?.donations.find((d) => d.checkoutId === checkout.id);
+    if (!pot || !donation) return;
+    if (pot.status !== 'open') {
+      donation.status = 'refunded';
+      this.notify(
+        donation.donorId,
+        'buyer_refunded',
+        'Don remboursé',
+        `La cagnotte « ${pot.title} » était close : vos ${formatXaf(donation.amount)} vous sont rendus.`,
+        null,
+      );
+      return;
+    }
+    donation.status = 'paid';
+    donation.paidAt = this.iso();
+    pot.collected += donation.amount;
+    pot.donors += 1;
+    this.notify(
+      pot.ownerId,
+      'pot_donation',
+      'Nouveau don',
+      `Nouveau don de ${formatXaf(donation.amount)} pour « ${pot.title} ». Total : ${formatXaf(pot.collected)}.`,
+      `/cagnotte/${pot.code}`,
+    );
+  }
+
+  /** Clôture : le solde part à l'organisatrice, frais de service déduits une seule fois. */
+  private closePot(pot: NonNullable<DemoState['pots']>[number], reason: 'owner' | 'deadline') {
+    if (pot.status === 'open') {
+      pot.status = 'closed';
+      pot.closedAt = this.iso();
+    }
+    const balance = pot.collected - pot.feeTaken - pot.paidOut;
+    if (balance <= 0) return;
+    const fee = pot.feeTaken > 0 ? 0 : potSettlement(balance).fee;
+    pot.feeTaken += fee;
+    pot.paidOut += balance - fee;
+    this.notify(
+      pot.ownerId,
+      'pot_closed',
+      'Cagnotte versée',
+      `${reason === 'deadline' ? 'Date limite atteinte : ' : ''}${formatXaf(balance - fee)} envoyés sur votre Mobile Money (frais de service ${formatXaf(fee)}).`,
+      `/cagnotte/${pot.code}`,
+    );
+  }
+
   private paymentSucceeded(paymentId: string): void {
     const payment = this.state.payments.find((p) => p.id === paymentId)!;
     const checkout = this.state.checkouts.find((c) => c.id === payment.checkoutId)!;
     payment.status = 'succeeded';
     if (checkout.paidAt) return;
     checkout.paidAt = this.iso();
+    if (checkout.potId) {
+      this.potDonationPaid(checkout);
+      return;
+    }
     for (const id of checkout.orderIds) {
       const o = this.state.orders.find((x) => x.id === id)!;
       o.paidAt = this.iso();
@@ -3667,6 +3753,407 @@ export class DemoApi {
           true,
         );
         return { id: o.id, status: o.status };
+      },
+    );
+
+    // Cagnottes et tontines ----------------------------------------------------------
+    const pots = () => (this.state.pots ??= []);
+    const tontines = () => (this.state.tontines ??= []);
+    type Pt = NonNullable<DemoState['pots']>[number];
+    type Tn = NonNullable<DemoState['tontines']>[number];
+    const userName = (id: string, fallback: string) =>
+      shortName(this.state.users.find((u) => u.id === id)?.fullName ?? null) ?? fallback;
+    const code = (taken: (c: string) => boolean) => {
+      for (;;) {
+        const c = shareCode(() => this.deps.random());
+        if (!taken(c)) return c;
+      }
+    };
+    const potView = (p: Pt, viewerId: string | null): S['Pot'] => ({
+      id: p.id,
+      code: p.code,
+      title: p.title,
+      description: p.description,
+      purpose: p.purpose,
+      goal: p.goal,
+      deadline: p.deadline,
+      status: p.status,
+      collected: p.collected,
+      donors: p.donors,
+      organizer: userName(p.ownerId, 'Organisateur'),
+      mine: viewerId === p.ownerId,
+      closedAt: p.closedAt,
+      createdAt: p.createdAt,
+    });
+    const viewer = (token: string | null) => {
+      const id = token ? this.state.sessions[token] : undefined;
+      return id ?? null;
+    };
+    const tontineView = (tn: Tn, viewerId: string): S['Tontine'] => {
+      if (!tn.members.some((m) => m.userId === viewerId)) throw notFound('Tontine');
+      const ordered = tn.members
+        .filter((m) => m.position !== null)
+        .sort((a, b) => a.position! - b.position!);
+      const members = [...tn.members].sort(
+        (a, b) => (a.position ?? 99) - (b.position ?? 99) || a.joinedAt.localeCompare(b.joinedAt),
+      );
+      const today = congoDate(this.now());
+      return {
+        id: tn.id,
+        code: tn.code,
+        name: tn.name,
+        amount: tn.amount,
+        frequency: tn.frequency,
+        maxMembers: tn.maxMembers,
+        status: tn.status,
+        startDate: tn.startDate,
+        mine: tn.ownerId === viewerId,
+        potAmount: tn.amount * Math.max(0, tn.members.length - 1),
+        currentRound: tn.startDate
+          ? currentRound(tn.startDate, tn.frequency, ordered.length, today)
+          : null,
+        members: members.map((m) => ({
+          userId: m.userId,
+          name: userName(m.userId, 'Membre'),
+          position: m.position,
+          isMe: m.userId === viewerId,
+          phone: this.state.users.find((u) => u.id === m.userId)?.phone ?? '',
+        })),
+        rounds: tn.startDate
+          ? ordered.map((b) => {
+              const list = tn.payments
+                .filter((p) => p.round === b.position)
+                .map((p) => ({
+                  payerId: p.payerId,
+                  payer: userName(p.payerId, 'Membre'),
+                  reference: p.reference,
+                  declaredAt: p.declaredAt,
+                  confirmedAt: p.confirmedAt,
+                }))
+                .sort((x, y) => x.payer.localeCompare(y.payer));
+              return {
+                round: b.position!,
+                dueDate: roundDueDate(tn.startDate!, tn.frequency, b.position!),
+                beneficiaryId: b.userId,
+                beneficiary: userName(b.userId, 'Membre'),
+                payments: list,
+                complete: list.every((p) => p.confirmedAt),
+              };
+            })
+          : [],
+      };
+    };
+    const findTontine = (id: string, me: DUser) => {
+      const tn = tontines().find((x) => x.id === id);
+      if (!tn || !tn.members.some((m) => m.userId === me.id)) throw notFound('Tontine');
+      return tn;
+    };
+
+    this.on('GET', '/v1/pots', ({ user }): Ok<'/v1/pots', 'get'> => {
+      const me = user();
+      return {
+        items: pots()
+          .filter((p) => p.ownerId === me.id)
+          .map((p) => potView(p, me.id)),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/pots',
+      ({ user, body }): Ok<'/v1/pots', 'post', 201> => {
+        const me = user();
+        const title = String(body.title ?? '').trim();
+        if (title.length < 3)
+          throw new DemoError(400, 'validation_error', 'Donnez un titre à la cagnotte');
+        const purpose = String(body.purpose ?? '') as S['PotPurpose'];
+        if (!(POTS.purposes as readonly string[]).includes(purpose))
+          throw new DemoError(400, 'validation_error', 'Choisissez le motif');
+        const deadline = String(body.deadline ?? '');
+        const today = congoDate(this.now());
+        const limit = congoDate(new Date(this.now().getTime() + POTS.maxDays * 86_400_000));
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || deadline < today || deadline > limit)
+          throw new DemoError(
+            422,
+            'bad_deadline',
+            `Date limite entre aujourd’hui et ${POTS.maxDays} jours`,
+          );
+        const goal = body.goal === undefined || body.goal === null ? null : Number(body.goal);
+        const pot: Pt = {
+          id: this.deps.newId(),
+          ownerId: me.id,
+          code: code((c) => pots().some((p) => p.code === c)),
+          title,
+          description: String(body.description ?? '').trim(),
+          purpose,
+          goal,
+          deadline,
+          payoutOperator: body.payoutOperator === 'airtel' ? 'airtel' : 'mtn',
+          payoutMsisdn: body.payoutPhone
+            ? parseCongoMobile(String(body.payoutPhone)).e164
+            : me.phone,
+          status: 'open',
+          collected: 0,
+          donors: 0,
+          feeTaken: 0,
+          paidOut: 0,
+          closedAt: null,
+          createdAt: this.iso(),
+          donations: [],
+        };
+        pots().unshift(pot);
+        return potView(pot, me.id);
+      },
+      201,
+    );
+    this.on('GET', '/v1/pots/{code}', ({ params, token }): Ok<'/v1/pots/{code}', 'get'> => {
+      const p = pots().find((x) => x.code === String(params.code).toUpperCase());
+      if (!p) throw notFound('Cagnotte');
+      return {
+        ...potView(p, viewer(token)),
+        donations: p.donations
+          .filter((d) => d.status === 'paid')
+          .sort((a, b) => b.paidAt!.localeCompare(a.paidAt!))
+          .slice(0, 50)
+          .map((d) => ({ name: d.name, amount: d.amount, message: d.message, at: d.paidAt! })),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/pots/{code}/donations',
+      ({ params, body, user }): Ok<'/v1/pots/{code}/donations', 'post', 201> => {
+        const me = user();
+        const p = pots().find((x) => x.code === String(params.code).toUpperCase());
+        if (!p) throw notFound('Cagnotte');
+        if (p.status !== 'open' || p.deadline < congoDate(this.now()))
+          throw conflict('pot_closed', 'Cette cagnotte est close');
+        const amount = Number(body.amount);
+        if (!Number.isInteger(amount) || amount < POTS.minDonation || amount > POTS.maxDonation)
+          throw new DemoError(
+            400,
+            'validation_error',
+            `Don entre ${formatXaf(POTS.minDonation)} et ${formatXaf(POTS.maxDonation)}`,
+          );
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+          potId: p.id,
+          amount,
+        };
+        this.state.checkouts.unshift(checkout);
+        const message = String(body.message ?? '').trim();
+        p.donations.unshift({
+          id: this.deps.newId(),
+          checkoutId: checkout.id,
+          donorId: me.id,
+          amount,
+          name: body.anonymous
+            ? null
+            : String(body.displayName ?? '').trim() || shortName(me.fullName),
+          message: message || null,
+          status: 'pending',
+          paidAt: null,
+        });
+        return { checkoutId: checkout.id, amount, potId: p.id };
+      },
+      201,
+    );
+    this.on(
+      'POST',
+      '/v1/pots/{id}/close',
+      ({ params, user }): Ok<'/v1/pots/{id}/close', 'post'> => {
+        const me = user();
+        const p = pots().find((x) => x.id === params.id && x.ownerId === me.id);
+        if (!p) throw notFound('Cagnotte');
+        this.closePot(p, 'owner');
+        return potView(p, me.id);
+      },
+    );
+
+    this.on('GET', '/v1/tontines', ({ user }): Ok<'/v1/tontines', 'get'> => {
+      const me = user();
+      return {
+        items: tontines()
+          .filter((tn) => tn.members.some((m) => m.userId === me.id))
+          .map((tn) => ({
+            id: tn.id,
+            name: tn.name,
+            amount: tn.amount,
+            frequency: tn.frequency,
+            status: tn.status,
+            members: tn.members.length,
+            maxMembers: tn.maxMembers,
+            startDate: tn.startDate,
+          })),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/tontines',
+      ({ user, body }): Ok<'/v1/tontines', 'post', 201> => {
+        const me = user();
+        const name = String(body.name ?? '').trim();
+        const amount = Number(body.amount);
+        const maxMembers = Number(body.maxMembers);
+        if (name.length < 3) throw new DemoError(400, 'validation_error', 'Donnez un nom');
+        if (!Number.isInteger(amount) || amount < TONTINES.minAmount || amount > TONTINES.maxAmount)
+          throw new DemoError(400, 'validation_error', 'Montant de la part invalide');
+        if (
+          !Number.isInteger(maxMembers) ||
+          maxMembers < TONTINES.minMembers ||
+          maxMembers > TONTINES.maxMembers
+        )
+          throw new DemoError(400, 'validation_error', 'Entre 2 et 30 membres');
+        const tn: Tn = {
+          id: this.deps.newId(),
+          ownerId: me.id,
+          code: code((c) => tontines().some((x) => x.code === c)),
+          name,
+          amount,
+          frequency: body.frequency === 'monthly' ? 'monthly' : 'weekly',
+          maxMembers,
+          startDate: null,
+          status: 'forming',
+          createdAt: this.iso(),
+          members: [{ userId: me.id, position: null, joinedAt: this.iso() }],
+          payments: [],
+        };
+        tontines().unshift(tn);
+        return tontineView(tn, me.id);
+      },
+      201,
+    );
+    this.on('POST', '/v1/tontines/join', ({ user, body }): Ok<'/v1/tontines/join', 'post'> => {
+      const me = user();
+      const tn = tontines().find(
+        (x) =>
+          x.code ===
+          String(body.code ?? '')
+            .trim()
+            .toUpperCase(),
+      );
+      if (!tn) throw notFound('Tontine');
+      if (!tn.members.some((m) => m.userId === me.id)) {
+        if (tn.status !== 'forming')
+          throw conflict('tontine_started', 'Cette tontine a déjà commencé');
+        if (tn.members.length >= tn.maxMembers)
+          throw conflict('tontine_full', 'Cette tontine est complète');
+        tn.members.push({ userId: me.id, position: null, joinedAt: this.iso() });
+        if (tn.ownerId !== me.id)
+          this.notify(
+            tn.ownerId,
+            'tontine_joined',
+            'Nouveau membre',
+            `${userName(me.id, 'Un membre')} a rejoint la tontine « ${tn.name} ».`,
+            `/tontine/${tn.id}`,
+          );
+      }
+      return tontineView(tn, me.id);
+    });
+    this.on('GET', '/v1/tontines/{id}', ({ user, params }): Ok<'/v1/tontines/{id}', 'get'> => {
+      const me = user();
+      return tontineView(findTontine(String(params.id), me), me.id);
+    });
+    this.on(
+      'POST',
+      '/v1/tontines/{id}/start',
+      ({ user, params, body }): Ok<'/v1/tontines/{id}/start', 'post'> => {
+        const me = user();
+        const tn = findTontine(String(params.id), me);
+        if (tn.ownerId !== me.id) throw notFound('Tontine');
+        if (tn.status !== 'forming')
+          throw conflict('tontine_started', 'Cette tontine a déjà commencé');
+        const startDate = String(body.startDate ?? '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || startDate < congoDate(this.now()))
+          throw new DemoError(422, 'in_past', 'Choisissez un premier tour à partir d’aujourd’hui');
+        if (tn.members.length < TONTINES.minMembers)
+          throw conflict('not_enough_members', 'Il faut au moins deux membres');
+        const joined = [...tn.members]
+          .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
+          .map((m) => m.userId);
+        const order =
+          body.order === 'joined' ? joined : drawOrder(joined, () => this.deps.random());
+        order.forEach((userId, position) => {
+          tn.members.find((m) => m.userId === userId)!.position = position;
+          for (const payer of order)
+            if (payer !== userId)
+              tn.payments.push({
+                round: position,
+                payerId: payer,
+                reference: null,
+                declaredAt: null,
+                confirmedAt: null,
+                remindedAt: null,
+              });
+        });
+        tn.status = 'active';
+        tn.startDate = startDate;
+        for (const m of tn.members)
+          this.notify(
+            m.userId,
+            'tontine_started',
+            'Tontine lancée',
+            `La tontine « ${tn.name} » commence. Votre tour : n° ${m.position! + 1}, le ${roundDueDate(startDate, tn.frequency, m.position!)}.`,
+            `/tontine/${tn.id}`,
+          );
+        return tontineView(tn, me.id);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/tontines/{id}/rounds/{round}/declare',
+      ({ user, params, body }): Ok<'/v1/tontines/{id}/rounds/{round}/declare', 'post'> => {
+        const me = user();
+        const tn = findTontine(String(params.id), me);
+        const round = Number(params.round);
+        const pay = tn.payments.find((p) => p.round === round && p.payerId === me.id);
+        if (!pay) throw notFound('Tour');
+        pay.declaredAt ??= this.iso();
+        const reference = String(body?.reference ?? '').trim();
+        if (reference) pay.reference = reference;
+        const beneficiary = tn.members.find((m) => m.position === round);
+        if (beneficiary)
+          this.notify(
+            beneficiary.userId,
+            'tontine_declared',
+            'Part à confirmer',
+            `${userName(me.id, 'Un membre')} dit vous avoir payé ${formatXaf(tn.amount)}. Confirmez la réception.`,
+            `/tontine/${tn.id}`,
+          );
+        return tontineView(tn, me.id);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/tontines/{id}/rounds/{round}/confirm',
+      ({ user, params, body }): Ok<'/v1/tontines/{id}/rounds/{round}/confirm', 'post'> => {
+        const me = user();
+        const tn = findTontine(String(params.id), me);
+        const round = Number(params.round);
+        if (tn.members.find((m) => m.userId === me.id)?.position !== round)
+          throw new DemoError(403, 'not_beneficiary', 'Seul le bénéficiaire du tour confirme');
+        const pay = tn.payments.find((p) => p.round === round && p.payerId === body.payerId);
+        if (!pay) throw notFound('Paiement');
+        pay.declaredAt ??= this.iso();
+        pay.confirmedAt ??= this.iso();
+        if (tn.payments.every((p) => p.confirmedAt)) tn.status = 'finished';
+        return tontineView(tn, me.id);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/tontines/{id}/leave',
+      ({ user, params }): Ok<'/v1/tontines/{id}/leave', 'post'> => {
+        const me = user();
+        const tn = findTontine(String(params.id), me);
+        if (tn.ownerId === me.id)
+          throw conflict('owner_stays', 'L’organisateur ne quitte pas sa tontine');
+        if (tn.status !== 'forming') throw conflict('tontine_started', 'La tontine a commencé');
+        tn.members = tn.members.filter((m) => m.userId !== me.id);
+        return { ok: true };
       },
     );
 

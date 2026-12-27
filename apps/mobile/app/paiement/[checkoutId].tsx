@@ -39,7 +39,7 @@ const PAYMENT_WINDOW_MS = 10 * 60_000;
  * toutes les 3 s ; l'API, elle, ne fait confiance qu'au webhook signé de l'agrégateur.
  */
 export default function PaymentScreen() {
-  const { checkoutId } = useLocalSearchParams<{ checkoutId: string }>();
+  const { checkoutId, pot } = useLocalSearchParams<{ checkoutId: string; pot?: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useSession();
@@ -77,6 +77,7 @@ export default function PaymentScreen() {
   useEffect(() => {
     if (status === 'succeeded') {
       void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['pots'] });
       void checkout.refetch();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -131,6 +132,34 @@ export default function PaymentScreen() {
   const operatorLabel = (code: string) => OPERATORS.find((o) => o.code === code)?.label ?? code;
 
   // ---- Paiement reçu : « Où est votre argent ? » ----
+  if ((c.status === 'paid' || status === 'succeeded') && pot) {
+    // Don à une cagnotte : pas de commande à suivre, l'argent attend la clôture.
+    return (
+      <Screen
+        style={styles.centered}
+        footer={
+          <Button
+            label={t.pots.backToPot}
+            testID="payment-track"
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace(`/cagnotte/${pot}`)
+            }
+          />
+        }
+      >
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.success} testID="payment-success">
+          <View style={styles.successIcon}>
+            <Check color={colors.onBrand} size={44} strokeWidth={3} />
+          </View>
+          <Text style={styles.heroTitle}>{t.payment.successTitle}</Text>
+          <Amount value={c.amountToPay} size="xl" />
+          <Text style={styles.muted}>{t.pots.donationThanks}</Text>
+        </View>
+        <Note icon={Lock}>{t.pots.guarantee}</Note>
+      </Screen>
+    );
+  }
   if (c.status === 'paid' || status === 'succeeded') {
     const firstOrder = c.orders[0];
     return (
