@@ -62,6 +62,16 @@ jobs:
           node-version-file: .nvmrc
       - name: Adresses locales de la recette
         run: echo "127.0.0.1 zandu.localhost api.zandu.localhost bo.zandu.localhost media.zandu.localhost" | sudo tee -a /etc/hosts
+      - name: Libérer les ports 80 et 443
+        # Certaines machines GitHub ont déjà un service sur ces ports ; Caddy en a besoin.
+        run: |
+          sudo ss -ltnp '( sport = :80 or sport = :443 )' || true
+          for unit in nginx apache2 caddy haproxy; do sudo systemctl stop "$unit" 2>/dev/null || true; done
+          docker ps -q --filter publish=80 --filter publish=443 | xargs -r docker rm -f
+          pids=$(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u)
+          [ -z "$pids" ] || sudo kill $pids || true
+          sleep 1
+          sudo ss -ltnp '( sport = :80 or sport = :443 )' || true
       - name: Recette complète en conteneurs
         run: ./deploy/recette/essai-local.sh
       - name: Journaux des services
