@@ -1,6 +1,7 @@
 .expo/
 dist/
 dist-pages/
+dist-pc/
 web-build/
 android/
 ios/

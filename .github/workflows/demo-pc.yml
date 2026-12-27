@@ -1,0 +1,82 @@
+name: Démo PC
+
+# Démonstration sans serveur pour ordinateur Windows (docs/exploitation/demo-pc.md) : un seul
+# fichier Zandu-demo.exe qui ouvre l'application dans le navigateur. Données fictives.
+# À télécharger dans Actions → « Démo PC » → dernière exécution → Artifacts.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/festive-ptolemy-mdlkd3]
+    paths: ['apps/mobile/**', 'packages/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-pc
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Construire la démo web
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_DEMO: '1'
+          EXPO_PUBLIC_SIMULATOR: '1'
+        run: pnpm exec expo export --platform web --output-dir dist-pc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: apps/mobile/dist-pc
+          retention-days: 1
+
+  windows:
+    needs: site
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/mobile/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: apps/mobile/desktop/site
+      - name: Fabriquer Zandu-demo.exe
+        run: |
+          node empaqueter.cjs site
+          node --experimental-sea-config sea-config.json
+          mkdir -p sortie
+          cp "$(command -v node)" sortie/Zandu-demo.exe
+          npx --yes postject@1.0.0-alpha.6 sortie/Zandu-demo.exe NODE_SEA_BLOB sea-prep.blob \
+            --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+      - name: Essai de l'exécutable
+        env:
+          ZANDU_NO_BROWSER: '1'
+        run: |
+          ./sortie/Zandu-demo.exe &
+          sleep 5
+          curl -fsS http://localhost:47321/ | grep -q '<div id="root"'
+          curl -fsS http://localhost:47321/sante | grep -q '<div id="root"'
+          kill %1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zandu-demo-Windows
+          path: apps/mobile/desktop/sortie/Zandu-demo.exe
+          retention-days: 30
