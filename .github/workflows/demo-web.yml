@@ -3,11 +3,9 @@ name: Démo web
 # Démonstration sans serveur publiée sur GitHub Pages, à ouvrir dans un navigateur d'ordinateur
 # ou de téléphone (docs/exploitation/demo-web.md). Données fictives, aucun vrai paiement.
 # Une seule fois : Settings → Pages → Source : « GitHub Actions ».
+# Lancement à la main seulement, tant que Pages n'est pas activé (sinon chaque envoi échoue).
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/festive-ptolemy-mdlkd3]
-    paths: ['apps/mobile/**', 'packages/**']
 
 permissions:
   contents: read
