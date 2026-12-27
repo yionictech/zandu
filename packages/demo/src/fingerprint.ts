@@ -1,5 +1,8 @@
 import type { DemoState } from './state.js';
 
+/** À augmenter quand les données de départ changent sans changer de forme (photos, textes). */
+export const SEED_REVISION = 2;
+
 /**
  * Empreinte des données de départ (calculée sur une démonstration neuve) : listes présentes,
  * boutiques, comptes et produits.
@@ -15,7 +18,7 @@ export function demoFingerprint(fresh: DemoState): string {
     .map((s) => s.slug)
     .sort()
     .join(',');
-  return [keys, shops, fresh.users.length, fresh.products.length].join('|');
+  return [SEED_REVISION, keys, shops, fresh.users.length, fresh.products.length].join('|');
 }
 
 /** Nouvelle démonstration, marquée de son empreinte. */

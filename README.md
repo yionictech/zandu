@@ -83,8 +83,10 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
   code de retour, 48 h pour signaler une pièce abîmée. Guide : [pressing](docs/exploitation/pressing.md).
 - **Billetterie d'événements** : agenda par ville, billets à QR code, contrôle à l'entrée (un seul
   passage), remboursement si l'événement est annulé. Guide : [billetterie](docs/exploitation/billetterie.md).
-- **353 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), vingt-deux parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Hôtels et maisons d'hôtes** : chambres libres aux dates choisies, nuits payées d'avance,
+  arrivée avec le code du client, hôte payé après l'arrivée. Guide : [hôtels](docs/exploitation/hotels.md).
+- **358 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), vingt-trois parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -127,7 +129,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 353 tests
+pnpm test            # 358 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

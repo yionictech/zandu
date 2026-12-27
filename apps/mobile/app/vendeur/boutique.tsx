@@ -27,7 +27,8 @@ function MyShop() {
     mutationFn: async (body: {
       isOpen?: boolean;
       defaultPrepMinutes?: PrepMinutes;
-      shopType?: 'shop' | 'restaurant' | 'artisan' | 'bus' | 'pharmacy' | 'pressing' | 'events';
+      shopType?:
+        'shop' | 'restaurant' | 'artisan' | 'bus' | 'pharmacy' | 'pressing' | 'events' | 'hotel';
     }) => unwrap(await api.PATCH('/v1/seller/shop', { body })),
     onSuccess: (updated) => {
       queryClient.setQueryData(sellerKeys.shop, updated);
@@ -160,6 +161,22 @@ function MyShop() {
             label={t.events.shopToggle}
             disabled={update.isPending}
             testID="shop-events-toggle"
+          />
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text style={styles.cardTitle}>{t.stays.shopToggle}</Text>
+            <Text style={styles.muted}>{t.stays.shopToggleHint}</Text>
+          </View>
+          <Toggle
+            value={shopType === 'hotel'}
+            onChange={(next) => update.mutate({ shopType: next ? 'hotel' : 'shop' })}
+            label={t.stays.shopToggle}
+            disabled={update.isPending}
+            testID="shop-hotel-toggle"
           />
         </View>
       </Card>

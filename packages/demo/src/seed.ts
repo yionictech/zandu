@@ -826,7 +826,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       city: 'Pointe-Noire' as const,
       venue: 'Esplanade de la Côte sauvage',
       startsAt: soon.toISOString(),
-      poster: 'event-rumba',
+      poster: 'demo-photo:event-rumba',
       tiers: tiers(['Standard', 5_000, 400], ['VIP (place assise)', 20_000, 40]),
     },
     {
@@ -836,7 +836,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       city: 'Pointe-Noire' as const,
       venue: 'Stade municipal de Pointe-Noire',
       startsAt: eventAt(4, 16),
-      poster: 'event-derby',
+      poster: 'demo-photo:event-derby',
       tiers: tiers(['Pelouse', 1_500, 3_000], ['Tribune', 3_000, 800], ['VIP', 10_000, 60]),
     },
     {
@@ -847,7 +847,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       city: 'Brazzaville' as const,
       venue: 'Jardin des arts de Bacongo',
       startsAt: eventAt(9, 15),
-      poster: 'event-contes',
+      poster: 'demo-photo:event-contes',
       tiers: tiers(['Adulte', 3_000, 500], ['Enfant (moins de 12 ans)', 1_000, 300]),
     },
     {
@@ -858,7 +858,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       city: 'Brazzaville' as const,
       venue: 'Salle des fêtes de Poto-Poto',
       startsAt: eventAt(12, 9),
-      poster: 'event-forum',
+      poster: 'demo-photo:event-forum',
       tiers: tiers(['Entrée', 2_000, 250]),
     },
   ].map((e) => ({
@@ -878,7 +878,16 @@ export function createDemoState(deps: EngineDeps): DemoState {
     price: number,
     quantity: number,
     photo: string,
-  ) => ({ id: deps.newId(), name, description, guests, price, quantity, photo, active: true });
+  ) => ({
+    id: deps.newId(),
+    name,
+    description,
+    guests,
+    price,
+    quantity,
+    photo: `demo-photo:${photo}`,
+    active: true,
+  });
   state.hotels = [
     {
       sellerId: shopIds.hotel!,

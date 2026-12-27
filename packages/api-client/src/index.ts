@@ -10,6 +10,7 @@ export type Checkout = Schemas['Checkout'];
 export type Payment = Schemas['Payment'];
 export type User = Schemas['User'];
 export type SellerOrder = Schemas['SellerOrder'];
+export type SellerHotel = Schemas['SellerHotel'];
 export type SellerProduct = Schemas['SellerProduct'];
 export type RiderMission = Schemas['RiderMission'];
 export type ProductStatus = Schemas['ProductStatus'];

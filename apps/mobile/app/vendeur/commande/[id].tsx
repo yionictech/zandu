@@ -23,6 +23,7 @@ import { api, errorMessage, unwrap } from '../../../src/api';
 import { countdown, formatDateTime, formatXaf } from '../../../src/format';
 import { t } from '../../../src/i18n/fr';
 import { sellerKeys, timeOf, useShop } from '../../../src/seller/queries';
+import { formatDay } from '../../../src/stayDates';
 import { CheckRow, OrderSteps, RadioCard, StatusBadge } from '../../../src/seller/ui';
 import { colors, font, radius, space } from '../../../src/theme';
 import { CameraPermissionError, pickImage, uploadImage } from '../../../src/upload';
@@ -325,6 +326,95 @@ function JobDone({ order }: { order: Detail }) {
 }
 
 /** Pressing : collecte, linge prêt et en route, puis le code du client au retour. */
+/** Hôtel : la clé contre le code du client, à partir du jour d'arrivée ; annulation possible. */
+function StayWork({ order }: { order: Detail }) {
+  const queryClient = useQueryClient();
+  const [code, setCode] = useState('');
+  const [reason, setReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const s = order.stay!;
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['seller'] });
+  const confirm = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/seller/orders/{id}/job-done', {
+          params: { path: { id: order.id } },
+          body: { code },
+        }),
+      ),
+    onSuccess: refresh,
+    onError: () => setCode(''),
+  });
+  const cancel = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/seller/stays/{id}/cancel', {
+          params: { path: { id: order.id } },
+          body: { reason: reason.trim() },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+  return (
+    <>
+      <Card testID="seller-stay-card">
+        <Eyebrow>{t.stays.range(formatDay(s.checkIn), formatDay(s.checkOut))}</Eyebrow>
+        <Text style={styles.cardTitle}>
+          {s.rooms} × {s.room} · {t.stays.nightsCount(s.nights)}
+        </Text>
+        <Text style={styles.small}>{t.stays.guestsCount(s.guests)}</Text>
+        {s.note ? <Text style={styles.small}>{s.note}</Text> : null}
+      </Card>
+      <Card highlight>
+        <Eyebrow color={colors.brand}>{t.stays.arrivalTitle}</Eyebrow>
+        <Text style={styles.small}>{t.stays.arrivalHint}</Text>
+        <CodeInput
+          value={code}
+          onChange={setCode}
+          length={6}
+          label={t.stays.arrivalTitle}
+          testID="seller-job-code"
+        />
+        <ErrorText message={confirm.error ? errorMessage(confirm.error) : null} />
+        <Button
+          label={t.stays.arrivalConfirm}
+          onPress={() => confirm.mutate()}
+          disabled={code.length !== 6}
+          loading={confirm.isPending}
+          testID="seller-job-confirm"
+        />
+      </Card>
+      {cancelling ? (
+        <Card>
+          <Field
+            label={t.stays.hostCancelReason}
+            value={reason}
+            onChangeText={setReason}
+            maxLength={300}
+            testID="seller-stay-cancel-reason"
+          />
+          <ErrorText message={cancel.error ? errorMessage(cancel.error) : null} />
+          <Button
+            label={t.stays.hostCancel}
+            variant="secondary"
+            onPress={() => cancel.mutate()}
+            disabled={reason.trim().length < 3}
+            loading={cancel.isPending}
+            testID="seller-stay-cancel-confirm"
+          />
+        </Card>
+      ) : (
+        <Button
+          label={t.stays.hostCancel}
+          variant="ghost"
+          onPress={() => setCancelling(true)}
+          testID="seller-stay-cancel"
+        />
+      )}
+    </>
+  );
+}
+
 function LaundryWork({ order }: { order: Detail }) {
   const queryClient = useQueryClient();
   const [code, setCode] = useState('');
@@ -830,6 +920,8 @@ function SellerOrderDetail({ id }: { id: string }) {
         <JobDone order={o} />
       ) : o.status === 'preparing' && o.kind === 'laundry' && o.laundry ? (
         <LaundryWork order={o} />
+      ) : o.status === 'preparing' && o.kind === 'stay' && o.stay ? (
+        <StayWork order={o} />
       ) : o.status === 'preparing' ? (
         <Preparing order={o} />
       ) : o.status === 'ready_for_pickup' ? (

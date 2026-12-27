@@ -1,5 +1,15 @@
 import { useRouter } from 'expo-router';
-import { Bike, Bus, Cross, Shirt, ShoppingBag, Store, Ticket, Wrench } from 'lucide-react-native';
+import {
+  BedDouble,
+  Bike,
+  Bus,
+  Cross,
+  Shirt,
+  ShoppingBag,
+  Store,
+  Ticket,
+  Wrench,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { queryClient } from '../api';
@@ -14,7 +24,14 @@ import { Text } from './Text';
 const ROLES: Array<{
   role: DemoRole;
   icon: typeof Store;
-  home: '/' | '/vendeur' | '/livreur' | '/vendeur/bus' | '/vendeur/gardes' | '/vendeur/evenements';
+  home:
+    | '/'
+    | '/vendeur'
+    | '/livreur'
+    | '/vendeur/bus'
+    | '/vendeur/gardes'
+    | '/vendeur/evenements'
+    | '/vendeur/hotel';
 }> = [
   { role: 'buyer', icon: ShoppingBag, home: '/' },
   { role: 'seller', icon: Store, home: '/vendeur' },
@@ -24,6 +41,7 @@ const ROLES: Array<{
   { role: 'pharmacy', icon: Cross, home: '/vendeur/gardes' },
   { role: 'pressing', icon: Shirt, home: '/vendeur' },
   { role: 'events', icon: Ticket, home: '/vendeur/evenements' },
+  { role: 'hotel', icon: BedDouble, home: '/vendeur/hotel' },
 ];
 
 /**

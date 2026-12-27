@@ -20,6 +20,8 @@ import { LiveMap } from '../../src/ui/LiveMap';
 import { Timeline } from '../../src/ui/Timeline';
 import { CodeInput } from '../../src/ui/CodeInput';
 import { QrCode } from '../../src/ui/QrCode';
+import { formatDay } from '../../src/stayDates';
+import { stayCancellable } from '@zandu/domain';
 import { DEMO, SERVER_PICKER } from '../../src/config';
 import { apiUrl, fetchOnServer, recetteHeaders } from '../../src/server';
 
@@ -468,6 +470,58 @@ function BookingPanel({ order }: { order: Order }) {
   );
 }
 
+/** Hôtel : dates, chambre, adresse ; code d'arrivée par SMS ; annulation jusqu'à 48 h avant. */
+function StayPanel({ order, onChange }: { order: Order; onChange: () => void }) {
+  const s = order.stay!;
+  const cancel = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/stays/orders/{id}/cancel', { params: { path: { id: order.id } } }),
+      ),
+    onSuccess: onChange,
+  });
+  const waiting = order.status === 'preparing';
+  const cancellable = waiting && stayCancellable(s.checkIn, new Date());
+  return (
+    <>
+      <Card highlight={waiting} testID="stay-card">
+        <Eyebrow>
+          {order.deliveredAt ? t.stays.arrived : waiting ? t.stays.booked : t.stays.title}
+        </Eyebrow>
+        <Text style={styles.body}>
+          {t.stays.range(formatDay(s.checkIn), formatDay(s.checkOut))} ·{' '}
+          {t.stays.nightsCount(s.nights)}
+        </Text>
+        <Text style={styles.muted}>
+          {s.rooms} × {s.room} · {t.stays.guestsCount(s.guests)}
+        </Text>
+        <Text style={styles.muted}>{s.address}</Text>
+        {waiting ? (
+          <>
+            <Note icon={Lock}>{t.stays.code}</Note>
+            {SERVER_PICKER || DEMO ? (
+              <RecipientTestCode phone={String(order.shippingAddress.phone)} template="stay_code" />
+            ) : null}
+          </>
+        ) : null}
+      </Card>
+      <ErrorText message={cancel.error ? errorMessage(cancel.error) : null} />
+      {cancellable ? (
+        <>
+          <Text style={styles.muted}>{t.stays.cancelHint}</Text>
+          <Button
+            label={t.stays.cancel}
+            variant="secondary"
+            onPress={() => cancel.mutate()}
+            loading={cancel.isPending}
+            testID="stay-cancel"
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
 /** Billetterie : un QR code par billet, code de secours, annulation jusqu'à 24 h avant. */
 function EventPanel({ order, onChange }: { order: Order; onChange: () => void }) {
   const e = order.event!;
@@ -893,9 +947,11 @@ export default function OrderScreen() {
       ? `${o.ticket.fromCity} → ${o.ticket.toCity}`
       : o.kind === 'event' && o.event
         ? t.events.count(o.event.tickets.reduce((n, x) => n + x.count, 0))
-        : o.items.length === 1
-          ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
-          : t.common.items(count);
+        : o.kind === 'stay' && o.stay
+          ? t.stays.nightsCount(o.stay.nights)
+          : o.items.length === 1
+            ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
+            : t.common.items(count);
   const done = o.status === 'delivered' || o.status === 'completed';
 
   return (
@@ -939,9 +995,11 @@ export default function OrderScreen() {
                   ? t.laundry.headline(o.status, o.seller.shopName)
                   : o.kind === 'event' && o.event
                     ? t.events.headline(o.status, o.event.title)
-                    : o.kind === 'ticket' && o.ticket
-                      ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
-                      : t.orders.headline(o.status, o.seller.shopName)}
+                    : o.kind === 'stay' && o.stay
+                      ? t.stays.headline(o.status, o.stay.hotel)
+                      : o.kind === 'ticket' && o.ticket
+                        ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
+                        : t.orders.headline(o.status, o.seller.shopName)}
         </Text>
         <Text style={styles.muted}>
           {isParcel ? kindLabel : o.seller.shopName} · {formatDateTime(o.createdAt)}
@@ -954,6 +1012,8 @@ export default function OrderScreen() {
         <LaundryPanel order={o} />
       ) : o.kind === 'event' && o.event && o.status !== 'pending_payment' ? (
         <EventPanel order={o} onChange={refresh} />
+      ) : o.kind === 'stay' && o.stay && o.status !== 'pending_payment' ? (
+        <StayPanel order={o} onChange={refresh} />
       ) : o.kind === 'ticket' && o.ticket && o.status !== 'pending_payment' ? (
         <TicketPanel order={o} onChange={refresh} />
       ) : o.kind === 'service' && o.service ? (
@@ -1004,7 +1064,8 @@ export default function OrderScreen() {
       o.kind !== 'booking' &&
       o.kind !== 'ticket' &&
       o.kind !== 'laundry' &&
-      o.kind !== 'event' ? (
+      o.kind !== 'event' &&
+      o.kind !== 'stay' ? (
         <RiderReviewForm orderId={o.id} />
       ) : null}
 
@@ -1012,7 +1073,8 @@ export default function OrderScreen() {
       o.kind === 'booking' ||
       o.kind === 'ticket' ||
       o.kind === 'laundry' ||
-      o.kind === 'event' ? null : (
+      o.kind === 'event' ||
+      o.kind === 'stay' ? null : (
         <Card>
           <Timeline history={o.history} />
         </Card>
@@ -1022,7 +1084,8 @@ export default function OrderScreen() {
       o.kind === 'booking' ||
       o.kind === 'ticket' ||
       o.kind === 'laundry' ||
-      o.kind === 'event' ? null : (
+      o.kind === 'event' ||
+      o.kind === 'stay' ? null : (
         <Card>
           <Eyebrow>{t.orders.shippedTo}</Eyebrow>
           <Text style={styles.body}>
