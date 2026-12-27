@@ -20,7 +20,8 @@ INSERT INTO categories (id, parent_id, slug, name, position) VALUES
   ('10000000-0000-4000-8000-000000000016', NULL, 'evenements', 'Événements', 12),
   ('10000000-0000-4000-8000-000000000017', NULL, 'hebergement', 'Hébergement', 13),
   ('10000000-0000-4000-8000-000000000018', NULL, 'location-vehicules', 'Location de véhicules', 14),
-  ('10000000-0000-4000-8000-000000000019', NULL, 'cours-soutien-scolaire', 'Cours et soutien scolaire', 15)
+  ('10000000-0000-4000-8000-000000000019', NULL, 'cours-soutien-scolaire', 'Cours et soutien scolaire', 15),
+  ('10000000-0000-4000-8000-000000000020', NULL, 'sante-rendez-vous', 'Santé : rendez-vous', 16)
 ON CONFLICT DO NOTHING;
 
 -- Commission : 10 % par défaut, 8 % électronique (faible marge), 12 % mode et beauté, 5 % gaz et eau.

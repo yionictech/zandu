@@ -1,5 +1,6 @@
 import type { TicketData } from '../bus/bus.routes.js';
 import type { EventData } from '../events/events.routes.js';
+import type { AppointmentData } from '../health/health.routes.js';
 import type { LessonData } from '../lessons/lessons.routes.js';
 import type { RentalData } from '../rentals/rentals.routes.js';
 import type { StayData } from '../stays/stays.routes.js';
@@ -65,7 +66,8 @@ export interface OrderRow {
     | 'event'
     | 'stay'
     | 'rental'
-    | 'lesson';
+    | 'lesson'
+    | 'appointment';
   pickup_zone_id: string | null;
   pickup_address: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -80,6 +82,7 @@ export interface OrderRow {
   stay: StayData | null;
   rental: RentalData | null;
   lesson: LessonData | null;
+  appointment: AppointmentData | null;
 }
 
 /** Course au marché : liste, budget, montant dépensé, ticket (clé privée), marché. */
@@ -222,7 +225,8 @@ async function runEffects(
           order.kind === 'service' ||
           order.kind === 'ticket' ||
           order.kind === 'event' ||
-          order.kind === 'lesson'
+          order.kind === 'lesson' ||
+          order.kind === 'appointment'
         )
           break;
         const code = randomDigits(6);
@@ -289,7 +293,8 @@ async function runEffects(
             order.kind === 'event' ||
             order.kind === 'stay' ||
             order.kind === 'rental' ||
-            order.kind === 'lesson') &&
+            order.kind === 'lesson' ||
+            order.kind === 'appointment') &&
           release.sellerNet > 0 &&
           (await payoutSettings(tx)).mode === 'automatic'
         ) {
@@ -377,7 +382,8 @@ export interface OrderView {
     | 'event'
     | 'stay'
     | 'rental'
-    | 'lesson';
+    | 'lesson'
+    | 'appointment';
   /** Envoi de colis : où le livreur enlève le colis, et ce qu'il contient. */
   pickupAddress: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -404,6 +410,7 @@ export interface OrderView {
   stay: StayData | null;
   rental: RentalData | null;
   lesson: LessonData | null;
+  appointment: AppointmentData | null;
   /** Recharge ou facture : demande et réponse du fournisseur (code du compteur, référence). */
   service: {
     type: 'airtime' | 'data' | 'bill';
@@ -502,6 +509,7 @@ function toOrderView(r: OrderViewRow): OrderView {
     stay: r.stay ?? null,
     rental: r.rental ?? null,
     lesson: r.lesson ?? null,
+    appointment: r.appointment ?? null,
     service: r.service
       ? {
           type: r.service.type,

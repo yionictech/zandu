@@ -102,6 +102,12 @@ export const CATEGORIES = [
     name: 'Cours et soutien scolaire',
   },
   {
+    id: '10000000-0000-4000-8000-000000000020',
+    parentId: null,
+    slug: 'sante-rendez-vous',
+    name: 'Santé : rendez-vous',
+  },
+  {
     id: '10000000-0000-4000-8000-000000000014',
     parentId: '10000000-0000-4000-8000-000000000012',
     slug: 'eau',

@@ -1532,6 +1532,252 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/health/clinics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Cabinets médicaux qui prennent rendez-vous (par ville et spécialité) */
+    get: operations['listClinics'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/health/clinics/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un cabinet, ses heures et ses actes */
+    get: operations['getClinic'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/health/clinics/{id}/slots': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Créneaux d'un jour pour un acte (libres ou pris ; les créneaux passés sont omis) */
+    get: operations['getClinicSlots'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/health/clinics/{id}/appointments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Prendre rendez-vous, payé d'avance (panier à payer) ou sur place
+     * @description 409 slot_taken, already_booked, clinic_unavailable, own_clinic ; 422 slot_unavailable, in_past, too_far, payment_unavailable. Sur place, checkoutId et orderId sont null.
+     */
+    post: operations['bookAppointment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/health/appointments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes rendez-vous (les plus récents d'abord) */
+    get: operations['listMyAppointments'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/health/appointments/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Annuler jusqu'à 2 h avant (remboursé s'il est payé d'avance)
+     * @description 409 too_late_to_cancel, not_cancellable.
+     */
+    post: operations['cancelAppointment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/clinic': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * La fiche de mon cabinet et mes actes
+     * @description 403 not_a_clinic. « profile » est null tant que la fiche n'est pas remplie.
+     */
+    get: operations['getSellerClinic'];
+    /**
+     * Remplir la fiche du cabinet (praticien, adresse, paiement accepté, heures)
+     * @description 422 bad_hours.
+     */
+    put: operations['putSellerClinic'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/clinic/services': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ajouter un acte (consultation, contrôle…) avec sa durée et son prix
+     * @description 409 clinic_profile_missing.
+     */
+    post: operations['createClinicService'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/clinic/services/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Changer le prix d'un acte, le retirer ou le remettre */
+    patch: operations['updateClinicService'];
+    trace?: never;
+  };
+  '/v1/seller/appointments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Agenda du cabinet pour un jour (aujourd'hui par défaut) */
+    get: operations['listSellerAppointments'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/appointments/{id}/done': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Consultation faite (à partir de l'heure) — payée d'avance, versée 48 h après
+     * @description 409 not_started, invalid_transition.
+     */
+    post: operations['markAppointmentDone'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/appointments/{id}/no-show': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Patient absent (rendez-vous sur place seulement)
+     * @description 409 paid_online, not_started, invalid_transition.
+     */
+    post: operations['markAppointmentNoShow'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/appointments/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Le cabinet annule un rendez-vous à venir (patient prévenu, remboursé s'il a payé)
+     * @description 409 already_started, invalid_transition.
+     */
+    post: operations['cancelSellerAppointment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/events': {
     parameters: {
       query?: never;
@@ -5098,7 +5344,8 @@ export interface components {
         | 'event'
         | 'stay'
         | 'rental'
-        | 'lesson';
+        | 'lesson'
+        | 'appointment';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -5312,7 +5559,8 @@ export interface components {
         | 'event'
         | 'stay'
         | 'rental'
-        | 'lesson';
+        | 'lesson'
+        | 'appointment';
       /** @description Billetterie — événement figé à l'achat (billets dans /v1/events/orders/{id}/tickets) */
       event?: null | {
         /** Format: uuid */
@@ -5375,6 +5623,27 @@ export interface components {
         note: string | null;
         /** Format: date-time */
         pickedUpAt: string | null;
+      };
+      /** @description Rendez-vous médecin payé d'avance — figé à la réservation ; deliveredAt quand le cabinet a marqué la consultation faite. */
+      appointment?: null | {
+        /** Format: uuid */
+        appointmentId: string;
+        /** Format: uuid */
+        clinicId: string;
+        clinic: string;
+        practitioner: string;
+        specialty: components['schemas']['Specialty'];
+        address: string;
+        landmark: string;
+        /** Format: uuid */
+        serviceId: string;
+        service: string;
+        minutes: number;
+        price: number;
+        patient: string;
+        /** Format: date-time */
+        startsAt: string;
+        reason: string | null;
       };
       /** @description Cours — une séance (n / total du forfait), figée à la réservation ; deliveredAt quand le professeur l'a marquée faite. */
       lesson?: null | {
@@ -5648,6 +5917,82 @@ export interface components {
         areas: string;
       };
       courses: components['schemas']['LessonCourse'][];
+    };
+    /** @enum {string} */
+    Specialty:
+      | 'generaliste'
+      | 'pediatre'
+      | 'gynecologue'
+      | 'dentiste'
+      | 'ophtalmologue'
+      | 'dermatologue'
+      | 'cardiologue'
+      | 'autre';
+    /**
+     * @description both = au choix du patient ; online = d'avance par Mobile Money ; onsite = sur place
+     * @enum {string}
+     */
+    ClinicPayment: 'both' | 'online' | 'onsite';
+    ClinicHours: {
+      /** @description 1 = lundi … 7 = dimanche */
+      day: number;
+      from: string;
+      to: string;
+    };
+    ClinicService: {
+      /** Format: uuid */
+      id: string;
+      title: string;
+      minutes: number;
+      price: number;
+      active: boolean;
+    };
+    ClinicProfile: {
+      /** Format: uuid */
+      id: string;
+      clinic: string;
+      city: string;
+      zone: string;
+      verified: boolean;
+      practitioner: string;
+      specialty: components['schemas']['Specialty'];
+      address: string;
+      landmark: string;
+      about: string;
+      payment: components['schemas']['ClinicPayment'];
+      hours: components['schemas']['ClinicHours'][];
+    };
+    Clinic: components['schemas']['ClinicProfile'] & {
+      services: components['schemas']['ClinicService'][];
+    };
+    SellerClinic: {
+      profile: null | components['schemas']['ClinicProfile'];
+      services: components['schemas']['ClinicService'][];
+    };
+    Appointment: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      clinicId: string;
+      clinic: string;
+      practitioner: string;
+      address: string;
+      service: string;
+      minutes: number;
+      price: number;
+      patient: string;
+      phone: string;
+      reason: string | null;
+      /** Format: date-time */
+      startsAt: string;
+      /** @enum {string} */
+      pay: 'online' | 'onsite';
+      /** Format: uuid */
+      orderId: string | null;
+      /** @enum {string} */
+      status: 'pending_payment' | 'booked' | 'done' | 'no_show' | 'cancelled';
+      /** Format: date-time */
+      doneAt: string | null;
     };
     /** @enum {string} */
     PotPurpose: 'mariage' | 'deuil' | 'anniversaire' | 'sante' | 'projet' | 'autre';
@@ -5926,7 +6271,8 @@ export interface components {
       | 'events'
       | 'hotel'
       | 'rental'
-      | 'tutoring';
+      | 'tutoring'
+      | 'clinic';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -6019,6 +6365,15 @@ export interface components {
     };
   };
   responses: {
+    /** @description Le rendez-vous à jour */
+    Appointment: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['Appointment'];
+      };
+    };
     /** @description Étape enregistrée (le client est prévenu) */
     LaundryStep: {
       headers: {
@@ -8862,6 +9217,369 @@ export interface operations {
     };
     responses: {
       200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  listClinics: {
+    parameters: {
+      query?: {
+        city?: 'Brazzaville' | 'Pointe-Noire';
+        specialty?: components['schemas']['Specialty'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Clinic'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  getClinic: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Clinic'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  getClinicSlots: {
+    parameters: {
+      query: {
+        date: string;
+        serviceId: string;
+      };
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: date */
+            date: string;
+            slots: {
+              time: string;
+              free: boolean;
+            }[];
+          };
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  bookAppointment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          serviceId: string;
+          /** Format: date */
+          date: string;
+          time: string;
+          /** @enum {string} */
+          pay: 'online' | 'onsite';
+          patient: string;
+          reason?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Rendez-vous créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            appointmentId: string;
+            /** Format: uuid */
+            checkoutId: string | null;
+            /** Format: uuid */
+            orderId: string | null;
+            total: number;
+          };
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  listMyAppointments: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Appointment'][];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  cancelAppointment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['Appointment'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  getSellerClinic: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerClinic'];
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  putSellerClinic: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          practitioner: string;
+          specialty: components['schemas']['Specialty'];
+          address: string;
+          landmark?: string;
+          about?: string;
+          payment?: components['schemas']['ClinicPayment'];
+          hours: components['schemas']['ClinicHours'][];
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerClinic'];
+        };
+      };
+      403: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  createClinicService: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          title: string;
+          /** @enum {integer} */
+          minutes: 15 | 20 | 30 | 45 | 60;
+          price: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerClinic'];
+        };
+      };
+      403: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  updateClinicService: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          price?: number;
+          active?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerClinic'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  listSellerAppointments: {
+    parameters: {
+      query?: {
+        date?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Appointment'][];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  markAppointmentDone: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['Appointment'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  markAppointmentNoShow: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['Appointment'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  cancelSellerAppointment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['Appointment'];
       404: components['responses']['Error'];
       409: components['responses']['Error'];
     };

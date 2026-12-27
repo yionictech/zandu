@@ -51,6 +51,8 @@ tags:
     description: Hôtels et maisons d'hôtes (nuits payées d'avance, arrivée avec le code du client)
   - name: Location de voitures
     description: Véhicules avec ou sans chauffeur (retrait au code du client, payé après le retour)
+  - name: Santé
+    description: Rendez-vous chez le médecin (créneaux, paiement d'avance ou sur place, rappel la veille)
   - name: Cours
     description: Cours particuliers et soutien scolaire (séances payées d'avance, professeur payé après chaque séance)
   - name: Cagnottes et tontines
@@ -2395,6 +2397,283 @@ paths:
                 reason: { type: string, minLength: 3, maxLength: 300 }
       responses:
         '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/health/clinics:
+    get:
+      tags: [Santé]
+      summary: Cabinets médicaux qui prennent rendez-vous (par ville et spécialité)
+      operationId: listClinics
+      security: []
+      parameters:
+        - { name: city, in: query, schema: { type: string, enum: [Brazzaville, Pointe-Noire] } }
+        - { name: specialty, in: query, schema: { $ref: '#/components/schemas/Specialty' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Clinic' } }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/health/clinics/{id}:
+    get:
+      tags: [Santé]
+      summary: Un cabinet, ses heures et ses actes
+      operationId: getClinic
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Clinic' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/health/clinics/{id}/slots:
+    get:
+      tags: [Santé]
+      summary: Créneaux d'un jour pour un acte (libres ou pris ; les créneaux passés sont omis)
+      operationId: getClinicSlots
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+        - { name: serviceId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, slots]
+                properties:
+                  date: { type: string, format: date }
+                  slots:
+                    type: array
+                    items:
+                      type: object
+                      required: [time, free]
+                      properties:
+                        time: { type: string }
+                        free: { type: boolean }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/health/clinics/{id}/appointments:
+    post:
+      tags: [Santé]
+      summary: Prendre rendez-vous, payé d'avance (panier à payer) ou sur place
+      description: >-
+        409 slot_taken, already_booked, clinic_unavailable, own_clinic ; 422 slot_unavailable,
+        in_past, too_far, payment_unavailable. Sur place, checkoutId et orderId sont null.
+      operationId: bookAppointment
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [serviceId, date, time, pay, patient]
+              properties:
+                serviceId: { type: string, format: uuid }
+                date: { type: string, format: date }
+                time: { type: string, pattern: '^\d{2}:\d{2}$' }
+                pay: { type: string, enum: [online, onsite] }
+                patient: { type: string, minLength: 2, maxLength: 80 }
+                reason: { type: string, maxLength: 300 }
+      responses:
+        '201':
+          description: Rendez-vous créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [appointmentId, checkoutId, orderId, total]
+                properties:
+                  appointmentId: { type: string, format: uuid }
+                  checkoutId: { type: [string, 'null'], format: uuid }
+                  orderId: { type: [string, 'null'], format: uuid }
+                  total: { type: integer }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/health/appointments:
+    get:
+      tags: [Santé]
+      summary: Mes rendez-vous (les plus récents d'abord)
+      operationId: listMyAppointments
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Appointment' } }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/health/appointments/{id}/cancel:
+    post:
+      tags: [Santé]
+      summary: Annuler jusqu'à 2 h avant (remboursé s'il est payé d'avance)
+      description: 409 too_late_to_cancel, not_cancellable.
+      operationId: cancelAppointment
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Appointment' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/clinic:
+    get:
+      tags: [Santé]
+      summary: La fiche de mon cabinet et mes actes
+      description: 403 not_a_clinic. « profile » est null tant que la fiche n'est pas remplie.
+      operationId: getSellerClinic
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerClinic' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Santé]
+      summary: Remplir la fiche du cabinet (praticien, adresse, paiement accepté, heures)
+      description: 422 bad_hours.
+      operationId: putSellerClinic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [practitioner, specialty, address, hours]
+              properties:
+                practitioner: { type: string, minLength: 3, maxLength: 100 }
+                specialty: { $ref: '#/components/schemas/Specialty' }
+                address: { type: string, minLength: 3, maxLength: 200 }
+                landmark: { type: string, maxLength: 200 }
+                about: { type: string, maxLength: 1000 }
+                payment: { $ref: '#/components/schemas/ClinicPayment' }
+                hours: { type: array, items: { $ref: '#/components/schemas/ClinicHours' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerClinic' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/seller/clinic/services:
+    post:
+      tags: [Santé]
+      summary: Ajouter un acte (consultation, contrôle…) avec sa durée et son prix
+      description: 409 clinic_profile_missing.
+      operationId: createClinicService
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, minutes, price]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 100 }
+                minutes: { type: integer, enum: [15, 20, 30, 45, 60] }
+                price: { type: integer, minimum: 2000, maximum: 200000 }
+      responses:
+        '201':
+          description: Créé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerClinic' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/clinic/services/{id}:
+    patch:
+      tags: [Santé]
+      summary: Changer le prix d'un acte, le retirer ou le remettre
+      operationId: updateClinicService
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                price: { type: integer, minimum: 2000, maximum: 200000 }
+                active: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerClinic' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/seller/appointments:
+    get:
+      tags: [Santé]
+      summary: Agenda du cabinet pour un jour (aujourd'hui par défaut)
+      operationId: listSellerAppointments
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Appointment' } }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/seller/appointments/{id}/done:
+    post:
+      tags: [Santé]
+      summary: Consultation faite (à partir de l'heure) — payée d'avance, versée 48 h après
+      description: 409 not_started, invalid_transition.
+      operationId: markAppointmentDone
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Appointment' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/appointments/{id}/no-show:
+    post:
+      tags: [Santé]
+      summary: Patient absent (rendez-vous sur place seulement)
+      description: 409 paid_online, not_started, invalid_transition.
+      operationId: markAppointmentNoShow
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Appointment' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/appointments/{id}/cancel:
+    post:
+      tags: [Santé]
+      summary: Le cabinet annule un rendez-vous à venir (patient prévenu, remboursé s'il a payé)
+      description: 409 already_started, invalid_transition.
+      operationId: cancelSellerAppointment
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200': { $ref: '#/components/responses/Appointment' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /v1/events:
@@ -7561,6 +7840,11 @@ components:
               reason: { type: string, minLength: 3, maxLength: 300 }
 
   responses:
+    Appointment:
+      description: Le rendez-vous à jour
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Appointment' }
     LaundryStep:
       description: Étape enregistrée (le client est prévenu)
       content:
@@ -8534,6 +8818,7 @@ components:
                 stay,
                 rental,
                 lesson,
+                appointment,
               ],
           }
         errand:
@@ -8834,6 +9119,7 @@ components:
               stay,
               rental,
               lesson,
+              appointment,
             ]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
@@ -8945,6 +9231,45 @@ components:
                 deposit: { type: integer, description: Caution à régler sur place }
                 note: { type: [string, 'null'] }
                 pickedUpAt: { type: [string, 'null'], format: date-time }
+        appointment:
+          description: >-
+            Rendez-vous médecin payé d'avance — figé à la réservation ; deliveredAt quand le
+            cabinet a marqué la consultation faite.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required:
+                [
+                  appointmentId,
+                  clinicId,
+                  clinic,
+                  practitioner,
+                  specialty,
+                  address,
+                  landmark,
+                  serviceId,
+                  service,
+                  minutes,
+                  price,
+                  patient,
+                  startsAt,
+                  reason,
+                ]
+              properties:
+                appointmentId: { type: string, format: uuid }
+                clinicId: { type: string, format: uuid }
+                clinic: { type: string }
+                practitioner: { type: string }
+                specialty: { $ref: '#/components/schemas/Specialty' }
+                address: { type: string }
+                landmark: { type: string }
+                serviceId: { type: string, format: uuid }
+                service: { type: string }
+                minutes: { type: integer }
+                price: { type: integer }
+                patient: { type: string }
+                startsAt: { type: string, format: date-time }
+                reason: { type: [string, 'null'] }
         lesson:
           description: >-
             Cours — une séance (n / total du forfait), figée à la réservation ; deliveredAt quand
@@ -9348,6 +9673,123 @@ components:
                 bio: { type: string }
                 areas: { type: string }
         courses: { type: array, items: { $ref: '#/components/schemas/LessonCourse' } }
+    Specialty:
+      type: string
+      enum:
+        [
+          generaliste,
+          pediatre,
+          gynecologue,
+          dentiste,
+          ophtalmologue,
+          dermatologue,
+          cardiologue,
+          autre,
+        ]
+    ClinicPayment:
+      type: string
+      enum: [both, online, onsite]
+      description: both = au choix du patient ; online = d'avance par Mobile Money ; onsite = sur place
+    ClinicHours:
+      type: object
+      required: [day, from, to]
+      properties:
+        day: { type: integer, minimum: 1, maximum: 7, description: 1 = lundi … 7 = dimanche }
+        from: { type: string, pattern: '^\d{2}:\d{2}$' }
+        to: { type: string, pattern: '^\d{2}:\d{2}$' }
+    ClinicService:
+      type: object
+      required: [id, title, minutes, price, active]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        minutes: { type: integer }
+        price: { type: integer }
+        active: { type: boolean }
+    ClinicProfile:
+      type: object
+      required:
+        [
+          id,
+          clinic,
+          city,
+          zone,
+          verified,
+          practitioner,
+          specialty,
+          address,
+          landmark,
+          about,
+          payment,
+          hours,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        clinic: { type: string }
+        city: { type: string }
+        zone: { type: string }
+        verified: { type: boolean }
+        practitioner: { type: string }
+        specialty: { $ref: '#/components/schemas/Specialty' }
+        address: { type: string }
+        landmark: { type: string }
+        about: { type: string }
+        payment: { $ref: '#/components/schemas/ClinicPayment' }
+        hours: { type: array, items: { $ref: '#/components/schemas/ClinicHours' } }
+    Clinic:
+      allOf:
+        - { $ref: '#/components/schemas/ClinicProfile' }
+        - type: object
+          required: [services]
+          properties:
+            services: { type: array, items: { $ref: '#/components/schemas/ClinicService' } }
+    SellerClinic:
+      type: object
+      required: [profile, services]
+      properties:
+        profile:
+          oneOf:
+            - type: 'null'
+            - { $ref: '#/components/schemas/ClinicProfile' }
+        services: { type: array, items: { $ref: '#/components/schemas/ClinicService' } }
+    Appointment:
+      type: object
+      required:
+        [
+          id,
+          clinicId,
+          clinic,
+          practitioner,
+          address,
+          service,
+          minutes,
+          price,
+          patient,
+          phone,
+          reason,
+          startsAt,
+          pay,
+          orderId,
+          status,
+          doneAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        clinicId: { type: string, format: uuid }
+        clinic: { type: string }
+        practitioner: { type: string }
+        address: { type: string }
+        service: { type: string }
+        minutes: { type: integer }
+        price: { type: integer }
+        patient: { type: string }
+        phone: { type: string }
+        reason: { type: [string, 'null'] }
+        startsAt: { type: string, format: date-time }
+        pay: { type: string, enum: [online, onsite] }
+        orderId: { type: [string, 'null'], format: uuid }
+        status: { type: string, enum: [pending_payment, booked, done, no_show, cancelled] }
+        doneAt: { type: [string, 'null'], format: date-time }
     PotPurpose:
       type: string
       enum: [mariage, deuil, anniversaire, sante, projet, autre]
@@ -9731,7 +10173,20 @@ components:
         location: { $ref: '#/components/schemas/GeoPoint' }
     ShopType:
       type: string
-      enum: [shop, restaurant, artisan, pharmacy, bus, pressing, events, hotel, rental, tutoring]
+      enum:
+        [
+          shop,
+          restaurant,
+          artisan,
+          pharmacy,
+          bus,
+          pressing,
+          events,
+          hotel,
+          rental,
+          tutoring,
+          clinic,
+        ]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =

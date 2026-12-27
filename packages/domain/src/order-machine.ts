@@ -58,6 +58,7 @@ export type OrderEvent =
   | { type: 'stay_cancelled'; reason: string }
   | { type: 'rental_cancelled'; reason: string }
   | { type: 'lesson_cancelled'; reason: string }
+  | { type: 'appointment_cancelled'; reason: string }
   | { type: 'service_failed'; reason: string }
   | { type: 'support_cancelled'; reason: string }
   | { type: 'rider_picked_up' }
@@ -200,6 +201,11 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderEventType, TransitionDef>> 
   // (job_done), puis 48 h de réclamation ; annulable (remboursée) jusqu'à 24 h avant, par le
   // professeur avant la séance, ou si elle n'est jamais marquée faite.
   lesson_cancelled: {
+    from: ['preparing'],
+    to: ['cancelled'],
+    actors: ['buyer', 'seller', 'system'],
+  },
+  appointment_cancelled: {
     from: ['preparing'],
     to: ['cancelled'],
     actors: ['buyer', 'seller', 'system'],
@@ -359,6 +365,9 @@ export function transitionOrder(
 
     case 'lesson_cancelled':
       cancel(`lesson_cancelled: ${event.reason}`);
+      break;
+    case 'appointment_cancelled':
+      cancel(`appointment_cancelled: ${event.reason}`);
       break;
 
     case 'service_delivered':

@@ -59,7 +59,8 @@ interface OrderInfo {
     | 'event'
     | 'stay'
     | 'rental'
-    | 'lesson';
+    | 'lesson'
+    | 'appointment';
   recipient_phone: string;
   sender_name: string | null;
   event_title: string | null;
@@ -74,6 +75,7 @@ interface OrderInfo {
     withDriver: boolean;
     deposit: number;
   } | null;
+  appointment: { appointmentId: string; clinic: string } | null;
   lesson: {
     tutor: string;
     title: string;
@@ -95,7 +97,7 @@ async function orderInfo(db: Db, orderId: string): Promise<OrderInfo> {
             b.id AS buyer_id, b.phone AS buyer_phone, su.id AS seller_user_id, su.phone AS seller_phone,
             o.kind::text AS kind, o.shipping_address->>'phone' AS recipient_phone,
             o.pickup_address->>'name' AS sender_name, o.event->>'title' AS event_title, o.stay,
-            o.rental, o.lesson
+            o.rental, o.lesson, o.appointment
      FROM orders o
      JOIN users b ON b.id = o.buyer_id
      JOIN seller_profiles s ON s.id = o.seller_id
@@ -228,6 +230,36 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
             toSeller(o, 'order_cancelled', { ref, refund: '' }),
           ];
         }
+        case 'order.disputed':
+          return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
+        default:
+          return [];
+      }
+    }
+    if (o.kind === 'appointment' && o.appointment) {
+      // Rendez-vous payé d'avance : les messages sont ceux du rendez-vous (comme sur place).
+      const id = o.appointment.appointmentId;
+      switch (event.topic) {
+        case 'order.paid':
+          return appointmentMessages(db, 'appointment.booked', id, {});
+        case 'order.cancelled':
+          return appointmentMessages(db, 'appointment.cancelled', id, {
+            refund: o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '',
+          });
+        case 'order.delivered':
+          return [
+            toBuyer(o, 'appointment_done', {
+              clinic: o.appointment.clinic,
+              deadline: formatDate(o.dispute_window_ends_at),
+            }),
+          ];
+        case 'order.completed':
+          return [
+            toSeller(o, 'seller_order_completed', {
+              ref,
+              amount: formatXaf(Number(event.payload.sellerNet ?? 0)),
+            }),
+          ];
         case 'order.disputed':
           return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
         default:
@@ -773,6 +805,10 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
         },
       ];
     }
+    case 'appointment.booked':
+    case 'appointment.reminder':
+    case 'appointment.cancelled':
+      return appointmentMessages(db, event.topic, event.aggregate_id, p);
     case 'pot.donation':
     case 'pot.closed':
     case 'pot.paid_out':
@@ -1148,6 +1184,93 @@ export async function ackNotification(
     [id, userId, ctx.clock.now()],
   );
   return rowCount === 1;
+}
+
+/** Rendez-vous médecin (payé d'avance ou sur place) : confirmation, rappel, annulation. */
+async function appointmentMessages(
+  db: Db,
+  topic: string,
+  appointmentId: string,
+  p: Record<string, unknown>,
+): Promise<Message[]> {
+  const { rows } = await db.query<{
+    patient_id: string;
+    patient_phone: string;
+    patient_name: string;
+    clinic_user_id: string;
+    clinic_phone: string;
+    clinic: string;
+    practitioner: string;
+    address: string;
+    service: string;
+    starts_at: Date;
+    pay: string;
+    price: number;
+  }>(
+    `SELECT a.patient_id, u.phone AS patient_phone, a.patient_name, s.user_id AS clinic_user_id,
+            cu.phone AS clinic_phone, s.shop_name AS clinic, p.practitioner, p.address,
+            sv.title AS service, a.starts_at, a.pay, sv.price::int AS price
+     FROM appointments a
+     JOIN users u ON u.id = a.patient_id
+     JOIN seller_profiles s ON s.id = a.seller_id
+     JOIN users cu ON cu.id = s.user_id
+     JOIN clinic_profiles p ON p.seller_id = a.seller_id
+     JOIN clinic_services sv ON sv.id = a.service_id
+     WHERE a.id = $1`,
+    [appointmentId],
+  );
+  const a = rows[0];
+  if (!a) return [];
+  const when = formatDate(a.starts_at);
+  const patient = (template: string, variables: Record<string, string>, channel = 'sms') => ({
+    userId: a.patient_id,
+    recipient: a.patient_phone,
+    channel: channel as 'sms' | 'whatsapp' | 'push',
+    template,
+    variables,
+    url: '/sante/rendez-vous',
+  });
+  const clinic = (template: string, variables: Record<string, string>) => ({
+    userId: a.clinic_user_id,
+    recipient: a.clinic_phone,
+    channel: 'push' as const,
+    template,
+    variables,
+    url: '/vendeur/agenda',
+    pushOnly: true,
+  });
+  switch (topic) {
+    case 'appointment.booked':
+      return [
+        patient('appointment_booked', {
+          practitioner: a.practitioner,
+          clinic: a.clinic,
+          when,
+          address: a.address,
+          pay: a.pay === 'online' ? 'payé' : `à régler sur place : ${formatXaf(a.price)}`,
+        }),
+        clinic('appointment_new', { patient: a.patient_name, service: a.service, when }),
+      ];
+    case 'appointment.reminder':
+      return [
+        patient('appointment_reminder', {
+          practitioner: a.practitioner,
+          when,
+          address: a.address,
+        }),
+      ];
+    case 'appointment.cancelled':
+      return [
+        patient('appointment_cancelled', {
+          practitioner: a.practitioner,
+          when,
+          refund: String(p.refund ?? ''),
+        }),
+        clinic('appointment_cancelled_clinic', { patient: a.patient_name, when }),
+      ];
+    default:
+      return [];
+  }
 }
 
 async function potMessages(

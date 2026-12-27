@@ -300,6 +300,7 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
               'hotel',
               'rental',
               'tutoring',
+              'clinic',
             ])
             .optional(),
         })

@@ -108,6 +108,16 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : retour du véhicule confirmé (${v.ref}). Un problème ? Signalez-le dans l'application avant ${v.deadline}.`,
   rental_cancelled: (v) =>
     `Zandu : location ${v.ref} annulée.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
+  appointment_booked: (v) =>
+    `Zandu : rendez-vous avec ${v.practitioner} (${v.clinic}) le ${v.when}, ${v.address}. Consultation ${v.pay}. Annulation possible jusqu'à 2 h avant.`,
+  appointment_new: (v) => `Zandu : nouveau rendez-vous, ${v.patient} — ${v.service}, le ${v.when}.`,
+  appointment_reminder: (v) =>
+    `Zandu : rappel, rendez-vous demain avec ${v.practitioner} le ${v.when}, ${v.address}. Empêché ? Annulez dans l'appli jusqu'à 2 h avant.`,
+  appointment_cancelled: (v) =>
+    `Zandu : rendez-vous avec ${v.practitioner} du ${v.when} annulé.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
+  appointment_cancelled_clinic: (v) => `Zandu : rendez-vous de ${v.patient} du ${v.when} annulé.`,
+  appointment_done: (v) =>
+    `Zandu : consultation chez ${v.clinic} marquée faite. Un problème ? Signalez-le avant ${v.deadline}.`,
   lesson_paid: (v) =>
     `Zandu : cours « ${v.title} » avec ${v.tutor} réservé pour ${v.student} (${v.count} séance(s), première le ${v.when}). Le professeur n'est payé qu'après chaque séance.`,
   lesson_new: (v) =>
@@ -228,6 +238,12 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   rental_picked: { title: 'Clés remises', fallback: false },
   rental_returned: { title: 'Véhicule rendu', fallback: false },
   rental_cancelled: { title: 'Location annulée', fallback: false },
+  appointment_booked: { title: 'Rendez-vous confirmé', fallback: false },
+  appointment_new: { title: 'Nouveau rendez-vous', fallback: false },
+  appointment_reminder: { title: 'Rendez-vous demain', fallback: false },
+  appointment_cancelled: { title: 'Rendez-vous annulé', fallback: false },
+  appointment_cancelled_clinic: { title: 'Rendez-vous annulé', fallback: false },
+  appointment_done: { title: 'Consultation faite', fallback: false },
   lesson_paid: { title: 'Cours réservé', fallback: false },
   lesson_new: { title: 'Nouvel élève', fallback: true },
   lesson_done: { title: 'Séance faite', fallback: false },
