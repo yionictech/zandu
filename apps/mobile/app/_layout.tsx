@@ -89,6 +89,9 @@ export default function RootLayout() {
                 <Stack.Screen name="artisans/index" options={{ title: t.booking.title }} />
                 <Stack.Screen name="artisans/[id]" options={{ title: t.booking.title }} />
                 <Stack.Screen name="devis" options={{ title: t.booking.myRequests }} />
+                <Stack.Screen name="location/index" options={{ title: t.rentals.title }} />
+                <Stack.Screen name="location/[id]" options={{ title: t.rentals.title }} />
+                <Stack.Screen name="vendeur/location" options={{ title: t.rentals.link }} />
                 <Stack.Screen name="hotels/index" options={{ title: t.stays.title }} />
                 <Stack.Screen name="hotels/[id]" options={{ title: t.stays.title }} />
                 <Stack.Screen name="vendeur/hotel" options={{ title: t.stays.link }} />

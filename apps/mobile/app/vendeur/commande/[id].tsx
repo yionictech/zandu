@@ -415,6 +415,120 @@ function StayWork({ order }: { order: Detail }) {
   );
 }
 
+function RentalWork({ order }: { order: Detail }) {
+  const queryClient = useQueryClient();
+  const [code, setCode] = useState('');
+  const [reason, setReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const r = order.rental!;
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['seller'] });
+  const pickup = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/seller/orders/{id}/job-done', {
+          params: { path: { id: order.id } },
+          body: { code },
+        }),
+      ),
+    onSuccess: refresh,
+    onError: () => setCode(''),
+  });
+  const back = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/seller/rentals/{id}/return', { params: { path: { id: order.id } } }),
+      ),
+    onSuccess: refresh,
+  });
+  const cancel = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/seller/rentals/{id}/cancel', {
+          params: { path: { id: order.id } },
+          body: { reason: reason.trim() },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+  return (
+    <>
+      <Card testID="seller-rental-card">
+        <Eyebrow>{t.rentals.range(formatDay(r.start), formatDay(r.end))}</Eyebrow>
+        <Text style={styles.cardTitle}>
+          {r.vehicle} · {t.rentals.daysCount(r.days)}
+        </Text>
+        {r.withDriver ? <Text style={styles.small}>{t.rentals.withDriver}</Text> : null}
+        {r.deposit > 0 ? (
+          <Text style={styles.small}>{t.rentals.deposit(formatXaf(r.deposit))}</Text>
+        ) : null}
+        {r.note ? <Text style={styles.small}>{r.note}</Text> : null}
+      </Card>
+      {r.pickedUpAt ? (
+        <Card highlight>
+          <Eyebrow color={colors.brand}>{t.rentals.returnTitle}</Eyebrow>
+          <Text style={styles.small}>{t.rentals.returnHint}</Text>
+          <ErrorText message={back.error ? errorMessage(back.error) : null} />
+          <Button
+            label={t.rentals.returnConfirm}
+            onPress={() => back.mutate()}
+            loading={back.isPending}
+            testID="seller-rental-return"
+          />
+        </Card>
+      ) : (
+        <>
+          <Card highlight>
+            <Eyebrow color={colors.brand}>{t.rentals.pickupTitle}</Eyebrow>
+            <Text style={styles.small}>{t.rentals.pickupHint}</Text>
+            <CodeInput
+              value={code}
+              onChange={setCode}
+              length={6}
+              label={t.rentals.pickupTitle}
+              testID="seller-job-code"
+            />
+            <ErrorText message={pickup.error ? errorMessage(pickup.error) : null} />
+            <Button
+              label={t.rentals.pickupConfirm}
+              onPress={() => pickup.mutate()}
+              disabled={code.length !== 6}
+              loading={pickup.isPending}
+              testID="seller-job-confirm"
+            />
+          </Card>
+          {cancelling ? (
+            <Card>
+              <Field
+                label={t.rentals.hostCancelReason}
+                value={reason}
+                onChangeText={setReason}
+                maxLength={300}
+                testID="seller-rental-cancel-reason"
+              />
+              <ErrorText message={cancel.error ? errorMessage(cancel.error) : null} />
+              <Button
+                label={t.rentals.hostCancel}
+                variant="secondary"
+                onPress={() => cancel.mutate()}
+                disabled={reason.trim().length < 3}
+                loading={cancel.isPending}
+                testID="seller-rental-cancel-confirm"
+              />
+            </Card>
+          ) : (
+            <Button
+              label={t.rentals.hostCancel}
+              variant="ghost"
+              onPress={() => setCancelling(true)}
+              testID="seller-rental-cancel"
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 function LaundryWork({ order }: { order: Detail }) {
   const queryClient = useQueryClient();
   const [code, setCode] = useState('');
@@ -855,7 +969,7 @@ function SellerOrderDetail({ id }: { id: string }) {
           </View>
         </>
       )
-    ) : o.status === 'preparing' && o.kind !== 'booking' && o.kind !== 'laundry' ? (
+    ) : o.status === 'preparing' && (o.kind ?? 'shop') === 'shop' ? (
       refusing ? (
         refuseFooter
       ) : (
@@ -922,6 +1036,8 @@ function SellerOrderDetail({ id }: { id: string }) {
         <LaundryWork order={o} />
       ) : o.status === 'preparing' && o.kind === 'stay' && o.stay ? (
         <StayWork order={o} />
+      ) : o.status === 'preparing' && o.kind === 'rental' && o.rental ? (
+        <RentalWork order={o} />
       ) : o.status === 'preparing' ? (
         <Preparing order={o} />
       ) : o.status === 'ready_for_pickup' ? (

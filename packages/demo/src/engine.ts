@@ -50,10 +50,18 @@ import {
   arrivalOpen,
   congoDate,
   nightsOf,
+  pickupOpen,
+  rentalCancellable,
+  rentalDatesError,
+  rentalDays,
+  rentalNoShow,
+  RENTALS,
+  rentalTotal,
   stayCancellable,
   stayDatesError,
   stayNights,
   stayNoShow,
+  withDriver,
   STAYS,
 } from '@zandu/domain';
 import {
@@ -303,6 +311,13 @@ export class DemoApi {
       if (stayNoShow(o.stay.checkIn, new Date(now)))
         this.cancel(o, 'stay_cancelled', 'stay_cancelled: no_show', true);
     }
+    // Location : véhicule jamais retiré 24 h après l'heure de retrait → annulé, remboursé.
+    for (const o of this.state.orders) {
+      if (o.kind !== 'rental' || o.status !== 'preparing' || !o.rental || o.rental.pickedUpAt)
+        continue;
+      if (rentalNoShow(o.rental.start, new Date(now)))
+        this.cancel(o, 'rental_cancelled', 'rental_cancelled: no_show', true);
+    }
     // Gaz et eau : un rappel par échéance d'abonnement.
     for (const r of this.state.refillSubscriptions ?? []) {
       if (!r.active) continue;
@@ -427,12 +442,12 @@ export class DemoApi {
   private subtotal(o: DOrder): number {
     if (o.errand) return o.errand.budget; // courses au marché : le budget payé
     if (o.service) return o.serviceTotal ?? 0; // recharge ou facture : le montant payé
-    if (o.ticket || o.event || o.stay) return o.ticketTotal ?? 0; // billets, nuits d'hôtel
+    if (o.ticket || o.event || o.stay || o.rental) return o.ticketTotal ?? 0; // billets, nuits, jours
     return o.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0);
   }
   private commission(o: DOrder): number {
     if (o.service) return o.serviceMargin ?? 0;
-    if (o.ticket || o.event || o.stay) return o.ticketCommission ?? 0;
+    if (o.ticket || o.event || o.stay || o.rental) return o.ticketCommission ?? 0;
     return o.items.reduce((n, i) => n + i.commission, 0);
   }
   private sellerNet(o: DOrder): number {
@@ -498,6 +513,7 @@ export class DemoApi {
       event: o.event ?? null,
       laundry: o.laundry ?? null,
       stay: o.stay ?? null,
+      rental: o.rental ?? null,
       errand: o.errand
         ? {
             lines: o.errand.lines,
@@ -813,6 +829,33 @@ export class DemoApi {
           'Billets vendus',
           `${codes.length} billet(s) vendu(s) pour « ${o.event!.title} ».`,
           '/vendeur/evenements',
+        );
+        continue;
+      }
+      if (o.kind === 'rental' && o.rental) {
+        // Location : confirmée ; code de retrait par SMS, à donner au loueur contre les clés.
+        o.sellerAcceptDeadline = null;
+        this.moveTo(o, 'preparing', 'booking_confirmed');
+        o.handoverCode = this.digits(6);
+        this.sms(o.shippingAddress.phone, 'rental_code', {
+          code: o.handoverCode,
+          ref: o.publicRef,
+          agency: o.rental.agency,
+          address: o.rental.address,
+        });
+        this.notify(
+          o.buyerId,
+          'rental_paid',
+          'Location payée',
+          `${o.rental.vehicle} chez ${o.rental.agency}, ${o.rental.days} jour(s). Code de retrait : ${o.handoverCode}, à donner au loueur contre les clés.${o.rental.deposit ? ` Caution sur place : ${o.rental.deposit.toLocaleString('fr-FR')} FCFA.` : ''}`,
+          `/commande/${o.id}`,
+        );
+        this.notify(
+          this.shop(o.sellerId).userId,
+          'rental_new',
+          'Nouvelle location',
+          `${o.rental.vehicle}${o.rental.withDriver ? ' avec chauffeur' : ''}, ${o.rental.days} jour(s) à partir du ${o.rental.start.slice(8, 10)}/${o.rental.start.slice(5, 7)}. Au retrait, demandez le code du client.`,
+          '/vendeur/location',
         );
         continue;
       }
@@ -1179,7 +1222,8 @@ export class DemoApi {
       o.kind !== 'ticket' &&
       o.kind !== 'laundry' &&
       o.kind !== 'event' &&
-      o.kind !== 'stay'
+      o.kind !== 'stay' &&
+      o.kind !== 'rental'
     )
       return; // pas de vendeur
     const amount = this.sellerNet(o);
@@ -2621,11 +2665,31 @@ export class DemoApi {
           (x) =>
             x.id === ctx.params.id &&
             x.sellerId === shop.id &&
-            (x.kind === 'booking' || x.kind === 'laundry' || x.kind === 'stay'),
+            (x.kind === 'booking' ||
+              x.kind === 'laundry' ||
+              x.kind === 'stay' ||
+              x.kind === 'rental'),
         );
         if (!o) throw notFound('Commande');
         if (o.status !== 'preparing')
           throw conflict('invalid_transition', 'Rendez-vous pas en cours');
+        if (o.kind === 'rental' && o.rental) {
+          // Location : les clés contre le code, le jour du retrait ; le retour se confirme ensuite.
+          if (o.rental.pickedUpAt) throw conflict('already_picked_up', 'Véhicule déjà retiré');
+          if (!pickupOpen(o.rental.start, this.now()))
+            throw conflict('arrival_closed', 'La remise des clés se confirme le jour du retrait');
+          if (ctx.body.code !== o.handoverCode)
+            throw new DemoError(422, 'invalid_handover_code', 'Code du client incorrect');
+          o.rental = { ...o.rental, pickedUpAt: this.iso() };
+          this.notify(
+            o.buyerId,
+            'rental_picked',
+            'Clés remises',
+            `Bonne route ! Retour du ${o.rental.vehicle} prévu le ${o.rental.end.slice(8, 10)}/${o.rental.end.slice(5, 7)}.`,
+            `/commande/${o.id}`,
+          );
+          return { id: o.id, status: o.status };
+        }
         if (o.kind === 'stay' && o.stay) {
           // Hôtel : la clé contre le code, à partir du jour d'arrivée seulement.
           if (!arrivalOpen(o.stay.checkIn, this.now()))
@@ -3215,6 +3279,391 @@ export class DemoApi {
           o,
           'stay_cancelled',
           `stay_cancelled: hôte : ${String(body.reason ?? '')}`,
+          true,
+        );
+        return { id: o.id, status: o.status };
+      },
+    );
+
+    // Location de voitures --------------------------------------------------------------
+    const RENTALS_CATEGORY = '10000000-0000-4000-8000-000000000018';
+    const agencies = () => (this.state.rentals ??= []);
+    type Ag = NonNullable<DemoState['rentals']>[number];
+    type Veh = Ag['vehicles'][number];
+    const busy = (vehicleId: string, dates: { start: string; end: string } | null) =>
+      !!dates &&
+      this.state.orders.some(
+        (o) =>
+          o.kind === 'rental' &&
+          o.rental?.vehicleId === vehicleId &&
+          !['cancelled', 'refunded', 'completed', 'delivered'].includes(o.status) &&
+          o.rental.start < dates.end &&
+          dates.start < o.rental.end,
+      );
+    const vehicleView = (a: Ag, v: Veh, dates: { start: string; end: string } | null) => {
+      const shop = this.shop(a.sellerId);
+      return {
+        id: v.id,
+        agencyId: shop.id,
+        agency: shop.shopName,
+        city: shop.city,
+        zone: this.zone(shop.pickupZoneId).name,
+        verified: shop.verificationStatus === 'verified',
+        address: a.address,
+        landmark: a.landmark,
+        conditions: a.conditions,
+        name: v.name,
+        category: v.category,
+        seats: v.seats,
+        automatic: v.automatic,
+        airCon: v.airCon,
+        description: v.description,
+        price: v.price,
+        driver: v.driver,
+        driverPrice: v.driverPrice,
+        deposit: v.deposit,
+        active: v.active,
+        available: v.active && !busy(v.id, dates),
+        photo: v.photo ? photoUrl(v.photo) : null,
+      };
+    };
+    const findVehicle = (id: string) => {
+      for (const a of agencies()) {
+        const v = a.vehicles.find((x) => x.id === id);
+        if (v) return { a, v };
+      }
+      return null;
+    };
+    const rentalDates = (query: URLSearchParams | Record<string, unknown>) => {
+      const get = (k: string) =>
+        query instanceof URLSearchParams ? query.get(k) : (query[k] as string | undefined);
+      const start = get('start');
+      const end = get('end');
+      if (!start && !end) return null;
+      if (!start || !end)
+        throw new DemoError(400, 'validation_error', 'start et end vont ensemble');
+      const error = rentalDatesError(start, end, this.now());
+      if (error)
+        throw new DemoError(
+          422,
+          error,
+          {
+            bad_dates: 'Le retour doit suivre le retrait',
+            in_past: 'Choisissez un retrait à partir d’aujourd’hui',
+            too_long: `${RENTALS.maxDays} jours au plus`,
+            too_far: `Réservation jusqu’à ${RENTALS.maxAdvanceDays} jours à l’avance`,
+          }[error],
+        );
+      return { start, end };
+    };
+    const agencyOf = (user: DUser) => {
+      const shop = this.shopOf(user);
+      if (shop.shopType !== 'rental')
+        throw new DemoError(403, 'not_a_rental', 'Réservé aux loueurs de véhicules');
+      return shop;
+    };
+    const agencyView = (sellerId: string): S['SellerRental'] => {
+      const a = agencies().find((x) => x.sellerId === sellerId);
+      return {
+        profile: a ? { address: a.address, landmark: a.landmark, conditions: a.conditions } : null,
+        vehicles: a ? a.vehicles.map((v) => vehicleView(a, v, null)) : [],
+      };
+    };
+
+    this.on('GET', '/v1/rentals/vehicles', ({ query }): Ok<'/v1/rentals/vehicles', 'get'> => {
+      const city = query.get('city');
+      const category = query.get('category');
+      const driver = query.get('driver');
+      const dates = rentalDates(query);
+      return {
+        items: agencies()
+          .filter((a) => {
+            const shop = this.shop(a.sellerId);
+            return shop.isOpen && (!city || shop.city === city);
+          })
+          .flatMap((a) =>
+            a.vehicles
+              .filter((v) => v.active && (!category || v.category === category))
+              .filter((v) =>
+                driver === 'true'
+                  ? v.driver !== 'no'
+                  : driver === 'false'
+                    ? v.driver !== 'always'
+                    : true,
+              )
+              .map((v) => vehicleView(a, v, dates)),
+          )
+          .sort((x, y) => x.price - y.price),
+      };
+    });
+    this.on(
+      'GET',
+      '/v1/rentals/vehicles/{id}',
+      ({ params, query }): Ok<'/v1/rentals/vehicles/{id}', 'get'> => {
+        const found = findVehicle(String(params.id));
+        if (!found) throw notFound('Véhicule');
+        return vehicleView(found.a, found.v, rentalDates(query));
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/rentals/vehicles/{id}/bookings',
+      (ctx): Ok<'/v1/rentals/vehicles/{id}/bookings', 'post', 201> => {
+        const me = ctx.user();
+        const found = findVehicle(String(ctx.params.id));
+        if (!found || !found.v.active) throw notFound('Véhicule');
+        const { a, v } = found;
+        const shop = this.shop(a.sellerId);
+        if (!shop.isOpen)
+          throw conflict('agency_unavailable', 'Ce loueur ne prend pas de réservation');
+        if (shop.userId === me.id)
+          throw conflict('own_vehicle', 'Vous ne pouvez pas louer votre véhicule');
+        const dates = rentalDates(ctx.body);
+        if (!dates) throw new DemoError(400, 'validation_error', 'Dates manquantes');
+        if (busy(v.id, dates))
+          throw conflict('vehicle_busy', 'Ce véhicule est déjà loué à ces dates');
+        const driver = withDriver(v.driver, Boolean(ctx.body.driver));
+        if (driver === null)
+          throw new DemoError(422, 'driver_unavailable', 'Ce véhicule se loue sans chauffeur');
+        const days = rentalDays(dates.start, dates.end);
+        const total = rentalTotal(days, v.price, v.driverPrice, driver);
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: shop.id,
+          status: 'pending_payment',
+          items: [],
+          deliveryFee: 0,
+          courierShare: 0,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: shop.pickupZoneId,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: me.fullName || 'Client Zandu',
+            phone: me.phone,
+            landmark: a.address,
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'rental_booked', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'rental',
+          rental: {
+            agencyId: shop.id,
+            agency: shop.shopName,
+            address: a.address,
+            landmark: a.landmark,
+            city: shop.city,
+            vehicleId: v.id,
+            vehicle: v.name,
+            category: v.category,
+            start: dates.start,
+            end: dates.end,
+            days,
+            withDriver: driver,
+            pricePerDay: v.price,
+            driverPrice: driver ? v.driverPrice : 0,
+            deposit: v.deposit,
+            note: String(ctx.body.note ?? '').trim() || null,
+            pickedUpAt: null,
+          },
+          ticketTotal: total,
+          ticketCommission: lineCommission(total, commissionRateBps(RENTALS_CATEGORY)),
+        };
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        return { checkoutId: checkout.id, orderId: order.id, total, days };
+      },
+      201,
+    );
+    this.on(
+      'POST',
+      '/v1/rentals/orders/{id}/cancel',
+      ({ params, user }): Ok<'/v1/rentals/orders/{id}/cancel', 'post'> => {
+        const me = user();
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.buyerId === me.id && x.kind === 'rental',
+        );
+        if (!o || !o.rental) throw notFound('Commande');
+        if (
+          o.status !== 'preparing' ||
+          o.rental.pickedUpAt ||
+          !rentalCancellable(o.rental.start, this.now())
+        )
+          throw conflict(
+            'too_late_to_cancel',
+            `Annulation possible jusqu'à ${RENTALS.cancelUntilHours} h avant le retrait`,
+          );
+        this.cancel(o, 'rental_cancelled', 'rental_cancelled: client', true);
+        return { id: o.id, status: o.status };
+      },
+    );
+    this.on('GET', '/v1/seller/rental', ({ user }): Ok<'/v1/seller/rental', 'get'> =>
+      agencyView(agencyOf(user()).id),
+    );
+    this.on('PUT', '/v1/seller/rental', ({ user, body }): Ok<'/v1/seller/rental', 'put'> => {
+      const shop = agencyOf(user());
+      const address = String(body.address ?? '').trim();
+      if (address.length < 3) throw new DemoError(400, 'validation_error', 'Adresse trop courte');
+      const fields = {
+        address,
+        landmark: String(body.landmark ?? '').trim(),
+        conditions: String(body.conditions ?? '').trim(),
+      };
+      const a = agencies().find((x) => x.sellerId === shop.id);
+      if (a) Object.assign(a, fields);
+      else agencies().push({ sellerId: shop.id, ...fields, vehicles: [] });
+      return agencyView(shop.id);
+    });
+    this.on(
+      'POST',
+      '/v1/seller/rental/vehicles',
+      ({ user, body }): Ok<'/v1/seller/rental/vehicles', 'post', 201> => {
+        const shop = agencyOf(user());
+        const a = agencies().find((x) => x.sellerId === shop.id);
+        if (!a) throw conflict('rental_profile_missing', 'Renseignez d’abord l’adresse');
+        const price = Number(body.price);
+        const seats = Number(body.seats);
+        const category = String(body.category) as S['VehicleCategory'];
+        const driver = (body.driver ?? 'optional') as S['DriverOption'];
+        if (
+          String(body.name ?? '').trim().length < 2 ||
+          !(price >= RENTALS.minPrice && price <= RENTALS.maxPrice) ||
+          !(seats >= 2 && seats <= 30) ||
+          !(RENTALS.categories as readonly string[]).includes(category) ||
+          !['no', 'optional', 'always'].includes(driver)
+        )
+          throw new DemoError(400, 'validation_error', 'Véhicule incomplet');
+        a.vehicles.push({
+          id: this.deps.newId(),
+          name: String(body.name).trim(),
+          category,
+          seats,
+          automatic: Boolean(body.automatic),
+          airCon: body.airCon === undefined ? true : Boolean(body.airCon),
+          description: String(body.description ?? '').trim(),
+          price,
+          driver,
+          driverPrice: driver === 'no' ? 0 : Number(body.driverPrice ?? 0),
+          deposit: Number(body.deposit ?? 0),
+          photo: null,
+          active: true,
+        });
+        return agencyView(shop.id);
+      },
+      201,
+    );
+    this.on(
+      'PATCH',
+      '/v1/seller/rental/vehicles/{id}',
+      ({ user, params, body }): Ok<'/v1/seller/rental/vehicles/{id}', 'patch'> => {
+        const shop = agencyOf(user());
+        const v = agencies()
+          .find((x) => x.sellerId === shop.id)
+          ?.vehicles.find((x) => x.id === params.id);
+        if (!v) throw notFound('Véhicule');
+        if (body.price !== undefined) v.price = Number(body.price);
+        if (body.driverPrice !== undefined) v.driverPrice = Number(body.driverPrice);
+        if (body.deposit !== undefined) v.deposit = Number(body.deposit);
+        if (body.active !== undefined) v.active = Boolean(body.active);
+        return agencyView(shop.id);
+      },
+    );
+    this.on('GET', '/v1/seller/rentals', ({ user }): Ok<'/v1/seller/rentals', 'get'> => {
+      const shop = agencyOf(user());
+      const weekAgo = congoDate(new Date(this.now().getTime() - 7 * 86_400_000));
+      return {
+        items: this.state.orders
+          .filter(
+            (o) =>
+              o.kind === 'rental' &&
+              o.sellerId === shop.id &&
+              o.rental &&
+              ['preparing', 'delivered', 'completed', 'disputed'].includes(o.status) &&
+              o.rental.end >= weekAgo,
+          )
+          .sort((x, y) => x.rental!.start.localeCompare(y.rental!.start))
+          .map((o) => ({
+            orderId: o.id,
+            ref: o.publicRef,
+            status: o.status,
+            customer: o.shippingAddress.recipientName,
+            phone: o.shippingAddress.phone,
+            note: o.rental!.note,
+            vehicle: o.rental!.vehicle,
+            start: o.rental!.start,
+            end: o.rental!.end,
+            days: o.rental!.days,
+            withDriver: o.rental!.withDriver,
+            deposit: o.rental!.deposit,
+            amount: o.ticketTotal ?? 0,
+            pickedUpAt: o.rental!.pickedUpAt,
+            returnedAt: o.deliveredAt,
+          })),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/seller/rentals/{id}/return',
+      ({ user, params }): Ok<'/v1/seller/rentals/{id}/return', 'post'> => {
+        const shop = agencyOf(user());
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.sellerId === shop.id && x.kind === 'rental',
+        );
+        if (!o || !o.rental) throw notFound('Commande');
+        if (!o.rental.pickedUpAt)
+          throw conflict('not_picked_up', 'Le client n’a pas encore retiré le véhicule');
+        if (o.status !== 'preparing') throw conflict('invalid_transition', 'Location terminée');
+        o.deliveredAt = this.iso();
+        o.disputeWindowEndsAt = this.iso(DISPUTE_WINDOW_HOURS * 3_600_000);
+        this.moveTo(o, 'delivered', 'job_done');
+        this.notify(
+          o.buyerId,
+          'rental_returned',
+          'Véhicule rendu',
+          `Retour du ${o.rental.vehicle} confirmé. Un problème ? Signalez-le sous 48 h.`,
+          `/commande/${o.id}`,
+        );
+        return { id: o.id, status: o.status };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/rentals/{id}/cancel',
+      ({ user, params, body }): Ok<'/v1/seller/rentals/{id}/cancel', 'post'> => {
+        const shop = agencyOf(user());
+        const o = this.state.orders.find(
+          (x) => x.id === params.id && x.sellerId === shop.id && x.kind === 'rental',
+        );
+        if (!o || !o.rental) throw notFound('Commande');
+        if (o.rental.pickedUpAt) throw conflict('already_picked_up', 'Véhicule déjà retiré');
+        if (o.status !== 'preparing')
+          throw conflict('invalid_transition', 'Location déjà terminée ou annulée');
+        this.cancel(
+          o,
+          'rental_cancelled',
+          `rental_cancelled: loueur : ${String(body.reason ?? '')}`,
           true,
         );
         return { id: o.id, status: o.status };

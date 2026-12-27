@@ -115,7 +115,7 @@ const delivery = {
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
     const { call, login } = demo();
-    expect(call(null, 'GET', '/v1/categories')).toHaveLength(16);
+    expect(call(null, 'GET', '/v1/categories')).toHaveLength(17);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });
@@ -699,6 +699,58 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       status: 'completed',
     });
     advance(stayStart - advance(0));
+
+    // Location de voitures : recherche aux dates, location avec chauffeur, retrait, retour.
+    const rentStart = advance(0);
+    const rentDay = (days: number) =>
+      new Date(rentStart + 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+    const rentDates = { start: rentDay(1), end: rentDay(3) };
+    const cars = call<{ items: Array<Record<string, any>> }>(null, 'GET', '/v1/rentals/vehicles', {
+      query: { city: 'Pointe-Noire', ...rentDates, driver: 'true' },
+    }).items;
+    expect(cars.map((c) => c.name)).not.toContain('Pick-up double cabine');
+    const berline = cars.find((c) => c.category === 'berline')!;
+    expect(berline).toMatchObject({ price: 30_000, available: true, deposit: 100_000 });
+    const rent = call(buyer, 'POST', '/v1/rentals/vehicles/{id}/bookings', {
+      params: { id: berline.id },
+      body: { ...rentDates, driver: true },
+      expect: 201,
+    });
+    expect(rent).toMatchObject({ total: 80_000, days: 2 });
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: rent.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(20_000);
+    const renter = login(DEMO_ACCOUNTS.rental.phone);
+    const rentCode = lastCode('+242066123498', 'rental_code');
+    expect(
+      call(null, 'GET', '/v1/rentals/vehicles/{id}', {
+        params: { id: berline.id },
+        query: rentDates,
+      }).available,
+    ).toBe(false);
+    const pickupCar = (status?: number) =>
+      call(renter, 'POST', '/v1/seller/orders/{id}/job-done', {
+        params: { id: rent.orderId },
+        body: { code: rentCode },
+        expect: status,
+      });
+    expect(pickupCar(409).error.code).toBe('arrival_closed');
+    advance(86_400_000);
+    expect(pickupCar()).toMatchObject({ status: 'preparing' });
+    expect(call(renter, 'GET', '/v1/seller/rentals').items[0].pickedUpAt).toBeTruthy();
+    advance(2 * 86_400_000);
+    expect(
+      call(renter, 'POST', '/v1/seller/rentals/{id}/return', { params: { id: rent.orderId } }),
+    ).toMatchObject({ status: 'delivered' });
+    advance(49 * 3_600_000);
+    expect(call(buyer, 'GET', '/v1/orders/{id}', { params: { id: rent.orderId } })).toMatchObject({
+      kind: 'rental',
+      status: 'completed',
+    });
+    advance(rentStart - advance(0));
 
     // Pressing : pièces, collecte, prêt, retour avec le code du client.
     const pressings = call(null, 'GET', '/v1/pressings', { query: { city: 'Pointe-Noire' } }).items;

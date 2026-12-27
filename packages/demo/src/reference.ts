@@ -90,6 +90,12 @@ export const CATEGORIES = [
     name: 'Hébergement',
   },
   {
+    id: '10000000-0000-4000-8000-000000000018',
+    parentId: null,
+    slug: 'location-vehicules',
+    name: 'Location de véhicules',
+  },
+  {
     id: '10000000-0000-4000-8000-000000000014',
     parentId: '10000000-0000-4000-8000-000000000012',
     slug: 'eau',

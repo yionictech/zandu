@@ -231,6 +231,7 @@ export const fr = {
     pressing: 'Pressing à domicile',
     events: 'Billetterie',
     hotels: 'Hôtels',
+    rentals: 'Location de voitures',
   },
   stays: {
     title: 'Hôtels et maisons d’hôtes',
@@ -312,6 +313,102 @@ export const fr = {
     arrivalConfirm: 'Confirmer l’arrivée',
     hostCancel: 'Annuler la réservation (client remboursé)',
     hostCancelReason: 'Raison (envoyée au client)',
+  },
+  rentals: {
+    title: 'Location de voitures',
+    intro:
+      'Avec ou sans chauffeur, à la journée. Payez par Mobile Money : le loueur n’est payé qu’après le retour du véhicule ; annulation remboursée jusqu’à 24 h avant.',
+    start: 'Retrait',
+    days: 'Jours',
+    daysCount: (n: number) => `${n} jour${n > 1 ? 's' : ''}`,
+    range: (from: string, to: string) => `Du ${from} au ${to}`,
+    driverToggle: 'Avec chauffeur',
+    driverToggleHint: 'Un chauffeur du loueur conduit pour vous.',
+    all: 'Tous',
+    category: {
+      citadine: 'Citadine',
+      berline: 'Berline',
+      suv: '4x4 / SUV',
+      pickup: 'Pick-up',
+      minibus: 'Minibus',
+    } as Record<string, string>,
+    none: 'Aucun véhicule libre à ces dates dans votre ville.',
+    perDay: (price: string) => `${price} / jour`,
+    busy: 'Déjà loué à ces dates',
+    seats: (n: number) => `${n} places`,
+    automatic: 'Automatique',
+    manual: 'Manuelle',
+    airCon: 'Climatisé',
+    driverOnly: 'Avec chauffeur',
+    noDriver: 'Sans chauffeur',
+    driverPrice: (price: string) => `Chauffeur : ${price} / jour`,
+    deposit: (amount: string) => `Caution à régler sur place : ${amount} (rendue au retour)`,
+    noDeposit: 'Pas de caution',
+    conditions: 'Conditions du loueur',
+    pickupAt: 'Retrait',
+    note: 'Message pour le loueur (facultatif)',
+    pay: (amount: string) => `Payer ${amount}`,
+    rules:
+      'Votre paiement reste bloqué chez Zandu : le loueur est payé après le retour du véhicule, sans réclamation de votre part sous 48 h. Retrait à partir de 8 h le premier jour.',
+    headline: (status: string, vehicle: string) =>
+      status === 'pending_payment'
+        ? `${vehicle} : à payer`
+        : status === 'preparing'
+          ? `${vehicle} : location confirmée`
+          : status === 'delivered'
+            ? `${vehicle} : véhicule rendu`
+            : status === 'completed'
+              ? `${vehicle} : location terminée`
+              : status === 'cancelled' || status === 'refunded'
+                ? `${vehicle} : location annulée`
+                : vehicle,
+    booked: 'Location confirmée',
+    pickedUp: 'Véhicule retiré',
+    returned: 'Véhicule rendu',
+    code: 'Au retrait, donnez votre code (reçu par SMS) au loueur, contre les clés.',
+    withDriver: 'Avec chauffeur',
+    cancel: 'Annuler la location',
+    cancelHint: 'Annulation remboursée en entier jusqu’à 24 h avant le retrait.',
+    link: 'Ma location de véhicules',
+    linkHint: 'Locations du jour, véhicules, fiche du loueur.',
+    shopToggle: 'Loueur de véhicules',
+    shopToggleHint: 'Louez vos voitures, avec ou sans chauffeur, à la journée.',
+    profile: 'Fiche du loueur',
+    profileHint: 'Renseignez l’adresse de retrait pour ajouter vos véhicules.',
+    address: 'Adresse de retrait',
+    landmark: 'Repère',
+    conditionsLabel: 'Conditions (permis, caution, carburant…)',
+    save: 'Enregistrer',
+    saved: 'Fiche enregistrée.',
+    vehicles: 'Véhicules',
+    noVehicles: 'Aucun véhicule pour l’instant.',
+    addVehicle: 'Ajouter un véhicule',
+    vehicleName: 'Nom (ex. Berline climatisée)',
+    vehiclePrice: 'Prix d’un jour (FCFA)',
+    vehicleSeats: 'Places',
+    vehicleDriverPrice: 'Chauffeur, par jour (FCFA)',
+    vehicleDeposit: 'Caution (FCFA)',
+    driverOption: {
+      no: 'Sans chauffeur',
+      optional: 'Chauffeur au choix',
+      always: 'Avec chauffeur',
+    } as Record<string, string>,
+    withdraw: 'Retirer',
+    restore: 'Remettre',
+    bookings: 'Locations',
+    noBookings: 'Aucune location à venir.',
+    today: 'Retrait aujourd’hui',
+    out: 'En cours',
+    pickupTitle: 'Remise des clés',
+    pickupHint:
+      'Demandez au client son code à 6 chiffres (reçu par SMS) avant de remettre les clés.',
+    pickupConfirm: 'Clés remises',
+    returnTitle: 'Retour du véhicule',
+    returnHint:
+      'Vérifiez le véhicule avec le client, rendez la caution, puis confirmez le retour : vous êtes payé 48 h après.',
+    returnConfirm: 'Véhicule rendu',
+    hostCancel: 'Annuler la location',
+    hostCancelReason: 'Raison (panne, accident…)',
   },
   events: {
     title: 'Billetterie',

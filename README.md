@@ -85,8 +85,10 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
   passage), remboursement si l'événement est annulé. Guide : [billetterie](docs/exploitation/billetterie.md).
 - **Hôtels et maisons d'hôtes** : chambres libres aux dates choisies, nuits payées d'avance,
   arrivée avec le code du client, hôte payé après l'arrivée. Guide : [hôtels](docs/exploitation/hotels.md).
-- **358 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), vingt-trois parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Location de voitures** : avec ou sans chauffeur, à la journée, retrait contre le code du
+  client, loueur payé après le retour. Guide : [location](docs/exploitation/location.md).
+- **364 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), vingt-quatre parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -129,7 +131,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 358 tests
+pnpm test            # 364 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

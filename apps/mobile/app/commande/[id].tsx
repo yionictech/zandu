@@ -21,7 +21,7 @@ import { Timeline } from '../../src/ui/Timeline';
 import { CodeInput } from '../../src/ui/CodeInput';
 import { QrCode } from '../../src/ui/QrCode';
 import { formatDay } from '../../src/stayDates';
-import { stayCancellable } from '@zandu/domain';
+import { rentalCancellable, stayCancellable } from '@zandu/domain';
 import { DEMO, SERVER_PICKER } from '../../src/config';
 import { apiUrl, fetchOnServer, recetteHeaders } from '../../src/server';
 
@@ -522,6 +522,72 @@ function StayPanel({ order, onChange }: { order: Order; onChange: () => void }) 
   );
 }
 
+/** Location de voitures : dates, retrait, code de retrait, caution, annulation 24 h avant. */
+function RentalPanel({ order, onChange }: { order: Order; onChange: () => void }) {
+  const r = order.rental!;
+  const cancel = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/rentals/orders/{id}/cancel', { params: { path: { id: order.id } } }),
+      ),
+    onSuccess: onChange,
+  });
+  const waiting = order.status === 'preparing' && !r.pickedUpAt;
+  const cancellable = waiting && rentalCancellable(r.start, new Date());
+  return (
+    <>
+      <Card highlight={order.status === 'preparing'} testID="rental-card">
+        <Eyebrow>
+          {order.deliveredAt
+            ? t.rentals.returned
+            : r.pickedUpAt
+              ? t.rentals.pickedUp
+              : waiting
+                ? t.rentals.booked
+                : t.rentals.title}
+        </Eyebrow>
+        <Text style={styles.body}>
+          {t.rentals.range(formatDay(r.start), formatDay(r.end))} · {t.rentals.daysCount(r.days)}
+        </Text>
+        <Text style={styles.muted}>
+          {r.vehicle}
+          {r.withDriver ? ` · ${t.rentals.withDriver}` : ''}
+        </Text>
+        <Text style={styles.muted}>
+          {r.agency} · {r.address}
+        </Text>
+        {r.deposit > 0 && !order.deliveredAt ? (
+          <Text style={styles.muted}>{t.rentals.deposit(formatXaf(r.deposit))}</Text>
+        ) : null}
+        {waiting ? (
+          <>
+            <Note icon={Lock}>{t.rentals.code}</Note>
+            {SERVER_PICKER || DEMO ? (
+              <RecipientTestCode
+                phone={String(order.shippingAddress.phone)}
+                template="rental_code"
+              />
+            ) : null}
+          </>
+        ) : null}
+      </Card>
+      <ErrorText message={cancel.error ? errorMessage(cancel.error) : null} />
+      {cancellable ? (
+        <>
+          <Text style={styles.muted}>{t.rentals.cancelHint}</Text>
+          <Button
+            label={t.rentals.cancel}
+            variant="secondary"
+            onPress={() => cancel.mutate()}
+            loading={cancel.isPending}
+            testID="rental-cancel"
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
 /** Billetterie : un QR code par billet, code de secours, annulation jusqu'à 24 h avant. */
 function EventPanel({ order, onChange }: { order: Order; onChange: () => void }) {
   const e = order.event!;
@@ -949,9 +1015,11 @@ export default function OrderScreen() {
         ? t.events.count(o.event.tickets.reduce((n, x) => n + x.count, 0))
         : o.kind === 'stay' && o.stay
           ? t.stays.nightsCount(o.stay.nights)
-          : o.items.length === 1
-            ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
-            : t.common.items(count);
+          : o.kind === 'rental' && o.rental
+            ? t.rentals.daysCount(o.rental.days)
+            : o.items.length === 1
+              ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
+              : t.common.items(count);
   const done = o.status === 'delivered' || o.status === 'completed';
 
   return (
@@ -997,9 +1065,11 @@ export default function OrderScreen() {
                     ? t.events.headline(o.status, o.event.title)
                     : o.kind === 'stay' && o.stay
                       ? t.stays.headline(o.status, o.stay.hotel)
-                      : o.kind === 'ticket' && o.ticket
-                        ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
-                        : t.orders.headline(o.status, o.seller.shopName)}
+                      : o.kind === 'rental' && o.rental
+                        ? t.rentals.headline(o.status, o.rental.vehicle)
+                        : o.kind === 'ticket' && o.ticket
+                          ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
+                          : t.orders.headline(o.status, o.seller.shopName)}
         </Text>
         <Text style={styles.muted}>
           {isParcel ? kindLabel : o.seller.shopName} · {formatDateTime(o.createdAt)}
@@ -1014,6 +1084,8 @@ export default function OrderScreen() {
         <EventPanel order={o} onChange={refresh} />
       ) : o.kind === 'stay' && o.stay && o.status !== 'pending_payment' ? (
         <StayPanel order={o} onChange={refresh} />
+      ) : o.kind === 'rental' && o.rental && o.status !== 'pending_payment' ? (
+        <RentalPanel order={o} onChange={refresh} />
       ) : o.kind === 'ticket' && o.ticket && o.status !== 'pending_payment' ? (
         <TicketPanel order={o} onChange={refresh} />
       ) : o.kind === 'service' && o.service ? (
@@ -1065,7 +1137,8 @@ export default function OrderScreen() {
       o.kind !== 'ticket' &&
       o.kind !== 'laundry' &&
       o.kind !== 'event' &&
-      o.kind !== 'stay' ? (
+      o.kind !== 'stay' &&
+      o.kind !== 'rental' ? (
         <RiderReviewForm orderId={o.id} />
       ) : null}
 
@@ -1074,7 +1147,8 @@ export default function OrderScreen() {
       o.kind === 'ticket' ||
       o.kind === 'laundry' ||
       o.kind === 'event' ||
-      o.kind === 'stay' ? null : (
+      o.kind === 'stay' ||
+      o.kind === 'rental' ? null : (
         <Card>
           <Timeline history={o.history} />
         </Card>
@@ -1085,7 +1159,8 @@ export default function OrderScreen() {
       o.kind === 'ticket' ||
       o.kind === 'laundry' ||
       o.kind === 'event' ||
-      o.kind === 'stay' ? null : (
+      o.kind === 'stay' ||
+      o.kind === 'rental' ? null : (
         <Card>
           <Eyebrow>{t.orders.shippedTo}</Eyebrow>
           <Text style={styles.body}>

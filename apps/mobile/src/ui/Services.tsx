@@ -2,6 +2,7 @@ import { useRouter, type Href } from 'expo-router';
 import {
   BedDouble,
   Bike,
+  Car,
   Gift,
   Megaphone,
   Bus,
@@ -41,6 +42,7 @@ const SERVICES: Service[] = [
   { key: 'bus', label: t.services.bus, icon: Bus, href: '/bus' },
   { key: 'evenements', label: t.services.events, icon: Ticket, href: '/evenements' },
   { key: 'hotels', label: t.services.hotels, icon: BedDouble, href: '/hotels' },
+  { key: 'location', label: t.services.rentals, icon: Car, href: '/location' },
   { key: 'listings', label: t.services.listings, icon: Megaphone, href: '/annonces' },
   { key: 'topup', label: t.services.topup, icon: Smartphone, href: '/recharges' },
   { key: 'loyalty', label: t.services.loyalty, icon: Gift, href: '/fidelite' },

@@ -257,6 +257,21 @@ export default function SellerDashboard() {
             </Card>
           </Pressable>
         ) : null}
+        {s.shopType === 'rental' ? (
+          <Pressable
+            onPress={() => router.push('/vendeur/location')}
+            accessibilityRole="button"
+            testID="seller-rental-link"
+          >
+            <Card highlight>
+              <View style={styles.row}>
+                <Text style={styles.cardTitle}>{t.rentals.link}</Text>
+                <Text style={styles.link}>{t.vendor.details}</Text>
+              </View>
+              <Text style={styles.muted}>{t.rentals.linkHint}</Text>
+            </Card>
+          </Pressable>
+        ) : null}
         {s.shopType === 'hotel' ? (
           <Pressable
             onPress={() => router.push('/vendeur/hotel')}

@@ -28,7 +28,15 @@ function MyShop() {
       isOpen?: boolean;
       defaultPrepMinutes?: PrepMinutes;
       shopType?:
-        'shop' | 'restaurant' | 'artisan' | 'bus' | 'pharmacy' | 'pressing' | 'events' | 'hotel';
+        | 'shop'
+        | 'restaurant'
+        | 'artisan'
+        | 'bus'
+        | 'pharmacy'
+        | 'pressing'
+        | 'events'
+        | 'hotel'
+        | 'rental';
     }) => unwrap(await api.PATCH('/v1/seller/shop', { body })),
     onSuccess: (updated) => {
       queryClient.setQueryData(sellerKeys.shop, updated);
@@ -177,6 +185,22 @@ function MyShop() {
             label={t.stays.shopToggle}
             disabled={update.isPending}
             testID="shop-hotel-toggle"
+          />
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text style={styles.cardTitle}>{t.rentals.shopToggle}</Text>
+            <Text style={styles.muted}>{t.rentals.shopToggleHint}</Text>
+          </View>
+          <Toggle
+            value={shopType === 'rental'}
+            onChange={(next) => update.mutate({ shopType: next ? 'rental' : 'shop' })}
+            label={t.rentals.shopToggle}
+            disabled={update.isPending}
+            testID="shop-rental-toggle"
           />
         </View>
       </Card>

@@ -161,9 +161,11 @@ export interface DOrder {
     | 'ticket'
     | 'laundry'
     | 'event'
-    | 'stay';
+    | 'stay'
+    | 'rental';
   /** Hôtel : séjour figé à la réservation (montant et commission dans ticketTotal). */
   stay?: NonNullable<S['OrderCore']['stay']>;
+  rental?: NonNullable<S['OrderCore']['rental']>;
   /** Billetterie : événement figé à l'achat (montant et commission dans ticketTotal). */
   event?: NonNullable<S['OrderCore']['event']>;
   /** Pressing : créneau de collecte, repères, étapes. */
@@ -372,6 +374,28 @@ export interface DemoState {
       guests: number;
       price: number;
       quantity: number;
+      photo: string | null;
+      active: boolean;
+    }>;
+  }>;
+  /** Location de voitures : fiche du loueur et véhicules (jours loués : commandes « rental »). */
+  rentals?: Array<{
+    sellerId: string;
+    address: string;
+    landmark: string;
+    conditions: string;
+    vehicles: Array<{
+      id: string;
+      name: string;
+      category: S['VehicleCategory'];
+      seats: number;
+      automatic: boolean;
+      airCon: boolean;
+      description: string;
+      price: number;
+      driver: S['DriverOption'];
+      driverPrice: number;
+      deposit: number;
       photo: string | null;
       active: boolean;
     }>;
