@@ -13,6 +13,7 @@ import { assertAmount, assertPositiveAmount, prorate, sum } from './money.js';
  *   liability:courier_payable:<id>     dû au partenaire de livraison
  *   liability:refunds_in_transit       remboursements décidés, pas encore confirmés
  *   liability:payouts_in_transit       reversements envoyés, pas encore confirmés
+ *   liability:pot:<id>                 cagnotte : dons reçus, pas encore versés
  *   liability:suspense                 paiements tardifs à rembourser, écarts à expliquer
  *   liability:platform_funding         apports de Zandu sur son compte agrégateur
  *   revenue:commission                 commissions de la plateforme
@@ -40,6 +41,9 @@ export const courierPayableAccount = (partnerId: string): string =>
 /** Dû au fournisseur de recharges et de factures (agrégateur de services). */
 export const supplierPayableAccount = (supplier: string): string =>
   `liability:supplier_payable:${supplier}`;
+
+/** Dons d'une cagnotte, en attente de versement à l'organisateur. */
+export const potAccount = (potId: string): string => `liability:pot:${potId}`;
 
 export type AccountType = 'asset' | 'liability' | 'revenue' | 'expense';
 
@@ -73,7 +77,10 @@ export type JournalKind =
   | 'payout_reversed'
   | 'provider_fee'
   | 'reconciliation_adjustment'
-  | 'loyalty_restored';
+  | 'loyalty_restored'
+  | 'pot_donation_captured'
+  | 'pot_payout_reserved'
+  | 'pot_payout_reversed';
 
 export interface JournalLine {
   account: string;
@@ -315,6 +322,69 @@ export function settleRefund(input: {
     [
       { account: PlatformAccounts.refundsInTransit, amount: input.amount },
       { account: providerCashAccount(input.provider), amount: -input.amount },
+    ],
+  );
+}
+
+/** Don confirmé : l'argent entre chez l'agrégateur, au compte de la cagnotte. */
+export function capturePotDonation(input: {
+  paymentId: string;
+  provider: string;
+  potId: string;
+  amount: number;
+}): Journal {
+  assertPositiveAmount(input.amount);
+  return journal(
+    'pot_donation_captured',
+    `capture:${input.paymentId}`,
+    { paymentId: input.paymentId },
+    [
+      { account: providerCashAccount(input.provider), amount: input.amount },
+      { account: potAccount(input.potId), amount: -input.amount },
+    ],
+  );
+}
+
+/**
+ * Clôture de la cagnotte : tout le solde quitte son compte ; les frais de service vont en
+ * commission, le reste part en reversement vers l'organisateur.
+ */
+export function reservePotPayout(input: {
+  payoutId: string;
+  potId: string;
+  collected: number;
+  fee: number;
+}): Journal {
+  assertPositiveAmount(input.collected, 'montant collecté');
+  assertAmount(input.fee, 'frais');
+  const net = input.collected - input.fee;
+  assertPositiveAmount(net, 'montant versé');
+  return journal(
+    'pot_payout_reserved',
+    `payout_reserve:${input.payoutId}`,
+    { payoutId: input.payoutId },
+    [
+      { account: potAccount(input.potId), amount: input.collected },
+      { account: PlatformAccounts.commissionRevenue, amount: -input.fee },
+      { account: PlatformAccounts.payoutsInTransit, amount: -net },
+    ],
+  );
+}
+
+/** Échec définitif du versement de la cagnotte : le montant revient sur son compte. */
+export function reversePotPayout(input: {
+  payoutId: string;
+  potId: string;
+  amount: number;
+}): Journal {
+  assertPositiveAmount(input.amount);
+  return journal(
+    'pot_payout_reversed',
+    `payout_reverse:${input.payoutId}`,
+    { payoutId: input.payoutId },
+    [
+      { account: PlatformAccounts.payoutsInTransit, amount: input.amount },
+      { account: potAccount(input.potId), amount: -input.amount },
     ],
   );
 }

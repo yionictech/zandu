@@ -22,3 +22,4 @@ export * from './laundry.js';
 export * from './events.js';
 export * from './stays.js';
 export * from './rentals.js';
+export * from './pots.js';

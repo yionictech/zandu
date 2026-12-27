@@ -22,6 +22,7 @@ import { runRefillReminders } from '../modules/refills/refills.routes.js';
 import { runLaundryDeadlines } from '../modules/laundry/laundry.routes.js';
 import { runEventsHeld } from '../modules/events/events.routes.js';
 import { runRentalNoShows } from '../modules/rentals/rentals.routes.js';
+import { runPotDeadlines, runTontineReminders } from '../modules/pots/pots.routes.js';
 import { runStayNoShows } from '../modules/stays/stays.routes.js';
 import { runServices } from '../modules/services/services.routes.js';
 
@@ -68,6 +69,8 @@ export const SWEEPERS: ReadonlyArray<[string, (ctx: AppContext) => Promise<numbe
   ['runEventsHeld', runEventsHeld],
   ['runStayNoShows', runStayNoShows],
   ['runRentalNoShows', runRentalNoShows],
+  ['runPotDeadlines', runPotDeadlines],
+  ['runTontineReminders', runTontineReminders],
   ['orderDeadlines', orderDeadlines],
   // Abonnements gaz et eau échus : rappel (envoyé par dispatchOutbox dans la même passe).
   ['runRefillReminders', runRefillReminders],

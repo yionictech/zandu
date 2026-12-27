@@ -2,6 +2,7 @@ import {
   payableAmount,
   reservePayout,
   reversePayout,
+  reversePotPayout,
   sellerPayableAccount,
   settlePayout,
   formatXaf,
@@ -121,7 +122,9 @@ export async function schedulePayout(
 }
 
 interface PayoutRow extends DisbursementRow {
-  seller_id: string;
+  seller_id: string | null;
+  pot_id: string | null;
+  /** Vendeur, ou organisateur de la cagnotte. */
   seller_user_id: string;
   msisdn: string;
   operator: MobileOperator;
@@ -133,8 +136,10 @@ export const payoutSpec: DisbursementSpec<PayoutRow> = {
   async lock(tx, id) {
     const { rows } = await tx.query<PayoutRow>(
       `SELECT p.id, p.amount, p.status, p.attempts, p.provider, p.provider_ref, p.seller_id,
-              s.user_id AS seller_user_id, p.msisdn, p.operator
-       FROM payouts p JOIN seller_profiles s ON s.id = p.seller_id
+              p.pot_id, coalesce(s.user_id, pt.owner_id) AS seller_user_id, p.msisdn, p.operator
+       FROM payouts p
+       LEFT JOIN seller_profiles s ON s.id = p.seller_id
+       LEFT JOIN pots pt ON pt.id = p.pot_id
        WHERE p.id = $1 FOR UPDATE OF p`,
       [id],
     );
@@ -147,7 +152,7 @@ export const payoutSpec: DisbursementSpec<PayoutRow> = {
       currency: 'XAF',
       msisdn: row.msisdn,
       operator: row.operator,
-      description: 'Reversement Zandu',
+      description: row.pot_id ? 'Cagnotte Zandu' : 'Reversement Zandu',
     }),
   async onSucceeded(ctx, tx, row) {
     await postJournal(
@@ -157,17 +162,19 @@ export const payoutSpec: DisbursementSpec<PayoutRow> = {
     );
     await publish(
       tx,
-      'payout.succeeded',
+      row.pot_id ? 'pot.paid_out' : 'payout.succeeded',
       { type: 'payout', id: row.id },
-      { userId: row.seller_user_id, amount: row.amount },
+      { userId: row.seller_user_id, amount: row.amount, potId: row.pot_id },
       ctx.clock.now(),
     );
   },
   async onFinalFailure(ctx, tx, row, reason) {
-    // Le montant revient sur le solde du vendeur ; un agent reprend la main.
+    // Le montant revient sur le solde du vendeur (ou de la cagnotte) ; un agent reprend la main.
     await postJournal(
       tx,
-      reversePayout({ payoutId: row.id, sellerId: row.seller_id, amount: row.amount }),
+      row.pot_id
+        ? reversePotPayout({ payoutId: row.id, potId: row.pot_id, amount: row.amount })
+        : reversePayout({ payoutId: row.id, sellerId: row.seller_id!, amount: row.amount }),
       ctx.clock.now(),
     );
     await publish(

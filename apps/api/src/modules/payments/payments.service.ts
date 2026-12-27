@@ -1,4 +1,5 @@
 import {
+  capturePotDonation,
   DomainError,
   applyPaymentSignal,
   captureLatePayment,
@@ -251,11 +252,62 @@ export async function applyCollectionSignal(
     );
   }
 
-  const { rows: checkouts } = await tx.query<{ status: string; points_used: number }>(
-    'SELECT status, points_used::int AS points_used FROM checkouts WHERE id = $1 FOR UPDATE',
+  const { rows: checkouts } = await tx.query<{
+    status: string;
+    points_used: number;
+    pot_id: string | null;
+  }>(
+    'SELECT status, points_used::int AS points_used, pot_id FROM checkouts WHERE id = $1 FOR UPDATE',
     [payment.checkout_id],
   );
-  if (!change.lateSuccess && checkouts[0]?.status === 'awaiting_payment') {
+  // Cagnotte : le don va au compte de la cagnotte, si elle est encore ouverte.
+  const potId = checkouts[0]?.pot_id ?? null;
+  const potOpen = potId
+    ? (
+        await tx.query<{ status: string }>('SELECT status FROM pots WHERE id = $1 FOR UPDATE', [
+          potId,
+        ])
+      ).rows[0]?.status === 'open'
+    : false;
+  if (potId && potOpen && !change.lateSuccess && checkouts[0]?.status === 'awaiting_payment') {
+    await tx.query(`UPDATE checkouts SET status = 'paid', paid_at = $2 WHERE id = $1`, [
+      payment.checkout_id,
+      now,
+    ]);
+    await postJournal(
+      tx,
+      capturePotDonation({
+        paymentId,
+        provider: payment.provider,
+        potId,
+        amount: payment.amount,
+      }),
+      now,
+    );
+    const { rows: donations } = await tx.query<{ id: string }>(
+      `UPDATE pot_donations SET status = 'paid', paid_at = $2 WHERE checkout_id = $1 RETURNING id`,
+      [payment.checkout_id, now],
+    );
+    await tx.query(
+      'UPDATE pots SET collected = collected + $2, donors = donors + 1 WHERE id = $1',
+      [potId, payment.amount],
+    );
+    await publish(
+      tx,
+      'pot.donation',
+      { type: 'pot', id: potId },
+      { donationId: donations[0]?.id, amount: payment.amount },
+      now,
+    );
+    return;
+  }
+  if (potId) {
+    // Cagnotte close entre-temps : le don est rendu (paiement tardif).
+    await tx.query(`UPDATE pot_donations SET status = 'refunded' WHERE checkout_id = $1`, [
+      payment.checkout_id,
+    ]);
+  }
+  if (!potId && !change.lateSuccess && checkouts[0]?.status === 'awaiting_payment') {
     await tx.query(`UPDATE checkouts SET status = 'paid', paid_at = $2 WHERE id = $1`, [
       payment.checkout_id,
       now,

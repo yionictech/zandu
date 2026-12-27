@@ -1,7 +1,8 @@
-import { formatXaf } from '@zandu/domain';
+import { formatXaf, roundDueDate, type TontineFrequency } from '@zandu/domain';
 import type { AppContext } from '../../context.js';
 import { withTx, type Db } from '../../db/pool.js';
 import { conversationOf } from '../conversations/participants.js';
+import { shortName } from '../orders/orders.routes.js';
 import { PushTokenInvalidError, type Channel } from './sender.js';
 import { PUSH, pushBody, render } from './templates.js';
 
@@ -709,6 +710,15 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
         },
       ];
     }
+    case 'pot.donation':
+    case 'pot.closed':
+    case 'pot.paid_out':
+      return potMessages(db, event.topic, event.aggregate_id, p);
+    case 'tontine.joined':
+    case 'tontine.started':
+    case 'tontine.declared':
+    case 'tontine.reminder':
+      return tontineMessages(db, event.topic, event.aggregate_id, p);
     case 'loyalty.earned':
     case 'loyalty.referral_bonus': {
       // Points gagnés : une simple nouvelle sur le téléphone (et dans le centre de notifications).
@@ -1075,4 +1085,166 @@ export async function ackNotification(
     [id, userId, ctx.clock.now()],
   );
   return rowCount === 1;
+}
+
+async function potMessages(
+  db: Db,
+  topic: string,
+  aggregateId: string,
+  p: Record<string, unknown>,
+): Promise<Message[]> {
+  // pot.paid_out porte l'id du reversement ; les autres, celui de la cagnotte.
+  const potId = topic === 'pot.paid_out' ? String(p.potId) : aggregateId;
+  const { rows } = await db.query<{
+    owner_id: string;
+    phone: string;
+    title: string;
+    code: string;
+    collected: number;
+    fee_taken: number;
+  }>(
+    `SELECT p.owner_id, u.phone, p.title, p.code, p.collected::bigint AS collected,
+            p.fee_taken::bigint AS fee_taken
+     FROM pots p JOIN users u ON u.id = p.owner_id WHERE p.id = $1`,
+    [potId],
+  );
+  const pot = rows[0];
+  if (!pot) return [];
+  const base = { userId: pot.owner_id, recipient: pot.phone, url: `/cagnotte/${pot.code}` };
+  if (topic === 'pot.donation')
+    return [
+      {
+        ...base,
+        channel: 'push',
+        template: 'pot_donation',
+        variables: {
+          amount: formatXaf(Number(p.amount)),
+          title: pot.title,
+          total: formatXaf(Number(pot.collected)),
+        },
+        pushOnly: true,
+      },
+    ];
+  if (topic === 'pot.closed') {
+    if (Number(pot.collected) <= 0) return [];
+    const fee = Number(pot.fee_taken);
+    return [
+      {
+        ...base,
+        channel: 'whatsapp',
+        template: 'pot_closed',
+        variables: {
+          title: pot.title,
+          net: formatXaf(Number(pot.collected) - fee),
+          fee: formatXaf(fee),
+        },
+      },
+    ];
+  }
+  return [
+    {
+      ...base,
+      channel: 'whatsapp',
+      template: 'pot_paid_out',
+      variables: { amount: formatXaf(Number(p.amount)) },
+    },
+  ];
+}
+
+async function tontineMessages(
+  db: Db,
+  topic: string,
+  tontineId: string,
+  p: Record<string, unknown>,
+): Promise<Message[]> {
+  const { rows: t } = await db.query<{
+    name: string;
+    amount: number;
+    start_date: string | null;
+    frequency: TontineFrequency;
+    owner_id: string;
+  }>(
+    `SELECT name, amount::bigint AS amount, to_char(start_date, 'YYYY-MM-DD') AS start_date,
+            frequency, owner_id FROM tontines WHERE id = $1`,
+    [tontineId],
+  );
+  const tn = t[0];
+  if (!tn) return [];
+  const { rows: members } = await db.query<{
+    user_id: string;
+    phone: string;
+    full_name: string | null;
+    position: number | null;
+  }>(
+    `SELECT m.user_id, u.phone, u.full_name, m.position FROM tontine_members m
+     JOIN users u ON u.id = m.user_id WHERE m.tontine_id = $1`,
+    [tontineId],
+  );
+  const url = `/tontine/${tontineId}`;
+  const name = (id: unknown) =>
+    shortName(members.find((m) => m.user_id === id)?.full_name ?? 'Un membre');
+  const to = (m: (typeof members)[number], channel: 'push' | 'whatsapp') => ({
+    userId: m.user_id,
+    recipient: m.phone,
+    channel,
+    url,
+    ...(channel === 'push' ? { pushOnly: true } : {}),
+  });
+  switch (topic) {
+    case 'tontine.joined': {
+      const owner = members.find((m) => m.user_id === tn.owner_id);
+      if (!owner || owner.user_id === p.userId) return [];
+      return [
+        {
+          ...to(owner, 'push'),
+          template: 'tontine_joined',
+          variables: { member: name(p.userId), name: tn.name },
+        },
+      ];
+    }
+    case 'tontine.started':
+      return members
+        .filter((m) => m.position !== null && tn.start_date)
+        .map((m) => ({
+          ...to(m, 'whatsapp'),
+          template: 'tontine_started',
+          variables: {
+            name: tn.name,
+            position: String(m.position! + 1),
+            date: roundDueDate(tn.start_date!, tn.frequency, m.position!),
+          },
+        }));
+    case 'tontine.declared': {
+      const beneficiary = members.find((m) => m.position === Number(p.round));
+      if (!beneficiary) return [];
+      return [
+        {
+          ...to(beneficiary, 'push'),
+          template: 'tontine_declared',
+          variables: {
+            payer: name(p.payerId),
+            amount: formatXaf(Number(tn.amount)),
+            name: tn.name,
+          },
+        },
+      ];
+    }
+    default: {
+      const payer = members.find((m) => m.user_id === p.payerId);
+      const beneficiary = members.find((m) => m.position === Number(p.round));
+      if (!payer || !beneficiary) return [];
+      return [
+        {
+          ...to(payer, 'whatsapp'),
+          template: 'tontine_reminder',
+          variables: {
+            name: tn.name,
+            amount: formatXaf(Number(tn.amount)),
+            beneficiary: name(beneficiary.user_id),
+            due: String(p.due),
+          },
+        },
+      ];
+    }
+  }
 }

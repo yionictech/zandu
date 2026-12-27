@@ -1136,6 +1136,213 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/pots': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes cagnottes */
+    get: operations['listMyPots'];
+    put?: never;
+    /**
+     * Ouvrir une cagnotte (mariage, deuil, anniversaire, santé, projet)
+     * @description Les dons sont payés par Mobile Money et bloqués au compte de la cagnotte ; à la clôture (par l'organisateur ou le lendemain de la date limite), le solde est versé sur le numéro choisi, frais de service de 3 % déduits. 422 bad_deadline (au plus 90 jours).
+     */
+    post: operations['createPot'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/pots/{code}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Page publique d'une cagnotte (lien partagé) */
+    get: operations['getPot'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/pots/{code}/donations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Donner (renvoie un panier à payer par Mobile Money)
+     * @description 409 pot_closed. Un don confirmé après la clôture est remboursé automatiquement.
+     */
+    post: operations['donateToPot'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/pots/{id}/close': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Clore sa cagnotte et recevoir le solde (relance un versement en échec) */
+    post: operations['closePot'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/tontines': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes tontines */
+    get: operations['listMyTontines'];
+    put?: never;
+    /** Créer une tontine (Zandu tient le tour de rôle ; l'épargne ne passe pas par Zandu) */
+    post: operations['createTontine'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/tontines/join': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Rejoindre une tontine avec son code
+     * @description 409 tontine_started, tontine_full.
+     */
+    post: operations['joinTontine'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/tontines/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Détail, membres et calendrier des tours (membres seulement) */
+    get: operations['getTontine'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/tontines/{id}/start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Lancer la tontine (organisateur) — ordre d'arrivée ou tirage au sort
+     * @description 409 tontine_started, not_enough_members. 422 in_past.
+     */
+    post: operations['startTontine'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/tontines/{id}/rounds/{round}/declare': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Déclarer avoir payé le bénéficiaire du tour */
+    post: operations['declareTontinePayment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/tontines/{id}/rounds/{round}/confirm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirmer la réception d'une part (bénéficiaire du tour)
+     * @description 403 not_beneficiary.
+     */
+    post: operations['confirmTontinePayment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/tontines/{id}/leave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Quitter une tontine pas encore lancée
+     * @description 409 owner_stays, tontine_started.
+     */
+    post: operations['leaveTontine'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/events': {
     parameters: {
       query?: never;
@@ -5187,6 +5394,78 @@ export interface components {
       vehicles: components['schemas']['RentalVehicle'][];
     };
     /** @enum {string} */
+    PotPurpose: 'mariage' | 'deuil' | 'anniversaire' | 'sante' | 'projet' | 'autre';
+    Pot: {
+      /** Format: uuid */
+      id: string;
+      /** @description Code de partage à 6 caractères */
+      code: string;
+      title: string;
+      description: string;
+      purpose: components['schemas']['PotPurpose'];
+      goal: number | null;
+      /** Format: date */
+      deadline: string;
+      /** @enum {string} */
+      status: 'open' | 'closed';
+      collected: number;
+      donors: number;
+      organizer: string;
+      mine: boolean;
+      /** Format: date-time */
+      closedAt: string | null;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    /** @enum {string} */
+    TontineFrequency: 'weekly' | 'monthly';
+    /** @enum {string} */
+    TontineStatus: 'forming' | 'active' | 'finished';
+    Tontine: {
+      /** Format: uuid */
+      id: string;
+      code: string;
+      name: string;
+      /** @description Part de chaque membre à chaque tour */
+      amount: number;
+      frequency: components['schemas']['TontineFrequency'];
+      maxMembers: number;
+      status: components['schemas']['TontineStatus'];
+      /** Format: date */
+      startDate: string | null;
+      mine: boolean;
+      /** @description Ce que reçoit le bénéficiaire d'un tour */
+      potAmount: number;
+      currentRound: number | null;
+      members: {
+        /** Format: uuid */
+        userId: string;
+        name: string;
+        position: number | null;
+        isMe: boolean;
+        phone: string;
+      }[];
+      rounds: {
+        round: number;
+        /** Format: date */
+        dueDate: string;
+        /** Format: uuid */
+        beneficiaryId: string;
+        beneficiary: string;
+        complete: boolean;
+        payments: {
+          /** Format: uuid */
+          payerId: string;
+          payer: string;
+          reference: string | null;
+          /** Format: date-time */
+          declaredAt: string | null;
+          /** Format: date-time */
+          confirmedAt: string | null;
+        }[];
+      }[];
+    };
+    /** @enum {string} */
     EventCategory: 'concert' | 'sport' | 'spectacle' | 'conference' | 'festival' | 'autre';
     Event: {
       /** Format: uuid */
@@ -5578,6 +5857,15 @@ export interface components {
           /** @constant */
           recorded: true;
         };
+      };
+    };
+    /** @description La tontine, ses membres et son calendrier */
+    Tontine: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['Tontine'];
       };
     };
     /** @description Nouveau statut */
@@ -7659,6 +7947,349 @@ export interface operations {
     };
     responses: {
       200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  listMyPots: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Pot'][];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  createPot: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          title: string;
+          description?: string;
+          purpose: components['schemas']['PotPurpose'];
+          goal?: number;
+          /** Format: date */
+          deadline: string;
+          /** @enum {string} */
+          payoutOperator: 'mtn' | 'airtel';
+          /** @description Par défaut le numéro du compte */
+          payoutPhone?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Créée */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Pot'];
+        };
+      };
+      422: components['responses']['Error'];
+    };
+  };
+  getPot: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Pot'] & {
+            donations: {
+              /** @description null pour un don anonyme */
+              name: string | null;
+              amount: number;
+              message: string | null;
+              /** Format: date-time */
+              at: string;
+            }[];
+          };
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  donateToPot: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          amount: number;
+          anonymous?: boolean;
+          displayName?: string;
+          message?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Panier créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            amount: number;
+            /** Format: uuid */
+            potId: string;
+          };
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  closePot: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Pot'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  listMyTontines: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              /** Format: uuid */
+              id: string;
+              name: string;
+              amount: number;
+              frequency: components['schemas']['TontineFrequency'];
+              status: components['schemas']['TontineStatus'];
+              members: number;
+              maxMembers: number;
+              /** Format: date */
+              startDate: string | null;
+            }[];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  createTontine: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+          amount: number;
+          frequency: components['schemas']['TontineFrequency'];
+          maxMembers: number;
+        };
+      };
+    };
+    responses: {
+      201: components['responses']['Tontine'];
+      401: components['responses']['Error'];
+    };
+  };
+  joinTontine: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          code: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['Tontine'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  getTontine: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['Tontine'];
+      404: components['responses']['Error'];
+    };
+  };
+  startTontine: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: date */
+          startDate: string;
+          /** @enum {string} */
+          order?: 'joined' | 'random';
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['Tontine'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  declareTontinePayment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+        round: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          /** @description Référence Mobile Money */
+          reference?: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['Tontine'];
+      404: components['responses']['Error'];
+    };
+  };
+  confirmTontinePayment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+        round: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          payerId: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['Tontine'];
+      403: components['responses']['Error'];
+      404: components['responses']['Error'];
+    };
+  };
+  leaveTontine: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
       404: components['responses']['Error'];
       409: components['responses']['Error'];
     };

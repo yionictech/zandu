@@ -51,6 +51,8 @@ tags:
     description: Hôtels et maisons d'hôtes (nuits payées d'avance, arrivée avec le code du client)
   - name: Location de voitures
     description: Véhicules avec ou sans chauffeur (retrait au code du client, payé après le retour)
+  - name: Cagnottes et tontines
+    description: Cagnottes (dons par Mobile Money, versés à la clôture) et tontines (suivi du tour de rôle).
   - name: Gaz et eau
     description: Abonnements de recharge (le catalogue des dépôts est le rayon « Gaz et eau »)
   - name: Catalogue
@@ -1840,6 +1842,287 @@ paths:
                 reason: { type: string, minLength: 3, maxLength: 300 }
       responses:
         '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/pots:
+    get:
+      tags: [Cagnottes et tontines]
+      summary: Mes cagnottes
+      operationId: listMyPots
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Pot' } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Ouvrir une cagnotte (mariage, deuil, anniversaire, santé, projet)
+      description: >-
+        Les dons sont payés par Mobile Money et bloqués au compte de la cagnotte ; à la clôture
+        (par l'organisateur ou le lendemain de la date limite), le solde est versé sur le numéro
+        choisi, frais de service de 3 % déduits. 422 bad_deadline (au plus 90 jours).
+      operationId: createPot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, purpose, deadline, payoutOperator]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 100 }
+                description: { type: string, maxLength: 2000 }
+                purpose: { $ref: '#/components/schemas/PotPurpose' }
+                goal: { type: integer, minimum: 1000, maximum: 50000000 }
+                deadline: { type: string, format: date }
+                payoutOperator: { type: string, enum: [mtn, airtel] }
+                payoutPhone: { type: string, description: Par défaut le numéro du compte }
+      responses:
+        '201':
+          description: Créée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pot' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/pots/{code}:
+    get:
+      tags: [Cagnottes et tontines]
+      summary: Page publique d'une cagnotte (lien partagé)
+      operationId: getPot
+      security: []
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Pot' }
+                  - type: object
+                    required: [donations]
+                    properties:
+                      donations:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, amount, message, at]
+                          properties:
+                            name: { type: [string, 'null'], description: null pour un don anonyme }
+                            amount: { type: integer }
+                            message: { type: [string, 'null'] }
+                            at: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/pots/{code}/donations:
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Donner (renvoie un panier à payer par Mobile Money)
+      description: 409 pot_closed. Un don confirmé après la clôture est remboursé automatiquement.
+      operationId: donateToPot
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: integer, minimum: 500, maximum: 1000000 }
+                anonymous: { type: boolean }
+                displayName: { type: string, minLength: 2, maxLength: 60 }
+                message: { type: string, maxLength: 300 }
+      responses:
+        '201':
+          description: Panier créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, amount, potId]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  amount: { type: integer }
+                  potId: { type: string, format: uuid }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/pots/{id}/close:
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Clore sa cagnotte et recevoir le solde (relance un versement en échec)
+      operationId: closePot
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pot' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/tontines:
+    get:
+      tags: [Cagnottes et tontines]
+      summary: Mes tontines
+      operationId: listMyTontines
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [id, name, amount, frequency, status, members, maxMembers, startDate]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        amount: { type: integer }
+                        frequency: { $ref: '#/components/schemas/TontineFrequency' }
+                        status: { $ref: '#/components/schemas/TontineStatus' }
+                        members: { type: integer }
+                        maxMembers: { type: integer }
+                        startDate: { type: [string, 'null'], format: date }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Créer une tontine (Zandu tient le tour de rôle ; l'épargne ne passe pas par Zandu)
+      operationId: createTontine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, amount, frequency, maxMembers]
+              properties:
+                name: { type: string, minLength: 3, maxLength: 80 }
+                amount: { type: integer, minimum: 1000, maximum: 2000000 }
+                frequency: { $ref: '#/components/schemas/TontineFrequency' }
+                maxMembers: { type: integer, minimum: 2, maximum: 30 }
+      responses:
+        '201': { $ref: '#/components/responses/Tontine' }
+        '401': { $ref: '#/components/responses/Error' }
+  /v1/tontines/join:
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Rejoindre une tontine avec son code
+      description: 409 tontine_started, tontine_full.
+      operationId: joinTontine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Tontine' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/tontines/{id}:
+    get:
+      tags: [Cagnottes et tontines]
+      summary: Détail, membres et calendrier des tours (membres seulement)
+      operationId: getTontine
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Tontine' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/tontines/{id}/start:
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Lancer la tontine (organisateur) — ordre d'arrivée ou tirage au sort
+      description: 409 tontine_started, not_enough_members. 422 in_past.
+      operationId: startTontine
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startDate]
+              properties:
+                startDate: { type: string, format: date }
+                order: { type: string, enum: [joined, random] }
+      responses:
+        '200': { $ref: '#/components/responses/Tontine' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/tontines/{id}/rounds/{round}/declare:
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Déclarer avoir payé le bénéficiaire du tour
+      operationId: declareTontinePayment
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: round, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reference: { type: string, maxLength: 80, description: Référence Mobile Money }
+      responses:
+        '200': { $ref: '#/components/responses/Tontine' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/tontines/{id}/rounds/{round}/confirm:
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Confirmer la réception d'une part (bénéficiaire du tour)
+      description: 403 not_beneficiary.
+      operationId: confirmTontinePayment
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: round, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payerId]
+              properties:
+                payerId: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/Tontine' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/tontines/{id}/leave:
+    post:
+      tags: [Cagnottes et tontines]
+      summary: Quitter une tontine pas encore lancée
+      description: 409 owner_stays, tontine_started.
+      operationId: leaveTontine
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /v1/events:
@@ -7089,6 +7372,11 @@ components:
             required: [recorded]
             properties:
               recorded: { type: boolean, const: true }
+    Tontine:
+      description: La tontine, ses membres et son calendrier
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Tontine' }
     OrderStatusChange:
       description: Nouveau statut
       content:
@@ -8651,6 +8939,112 @@ components:
                 landmark: { type: string }
                 conditions: { type: string }
         vehicles: { type: array, items: { $ref: '#/components/schemas/RentalVehicle' } }
+    PotPurpose:
+      type: string
+      enum: [mariage, deuil, anniversaire, sante, projet, autre]
+    Pot:
+      type: object
+      required:
+        [
+          id,
+          code,
+          title,
+          description,
+          purpose,
+          goal,
+          deadline,
+          status,
+          collected,
+          donors,
+          organizer,
+          mine,
+          closedAt,
+          createdAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, description: Code de partage à 6 caractères }
+        title: { type: string }
+        description: { type: string }
+        purpose: { $ref: '#/components/schemas/PotPurpose' }
+        goal: { type: [integer, 'null'] }
+        deadline: { type: string, format: date }
+        status: { type: string, enum: [open, closed] }
+        collected: { type: integer }
+        donors: { type: integer }
+        organizer: { type: string }
+        mine: { type: boolean }
+        closedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    TontineFrequency:
+      type: string
+      enum: [weekly, monthly]
+    TontineStatus:
+      type: string
+      enum: [forming, active, finished]
+    Tontine:
+      type: object
+      required:
+        [
+          id,
+          code,
+          name,
+          amount,
+          frequency,
+          maxMembers,
+          status,
+          startDate,
+          mine,
+          potAmount,
+          currentRound,
+          members,
+          rounds,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        amount: { type: integer, description: Part de chaque membre à chaque tour }
+        frequency: { $ref: '#/components/schemas/TontineFrequency' }
+        maxMembers: { type: integer }
+        status: { $ref: '#/components/schemas/TontineStatus' }
+        startDate: { type: [string, 'null'], format: date }
+        mine: { type: boolean }
+        potAmount: { type: integer, description: Ce que reçoit le bénéficiaire d'un tour }
+        currentRound: { type: [integer, 'null'] }
+        members:
+          type: array
+          items:
+            type: object
+            required: [userId, name, position, isMe, phone]
+            properties:
+              userId: { type: string, format: uuid }
+              name: { type: string }
+              position: { type: [integer, 'null'] }
+              isMe: { type: boolean }
+              phone: { type: string }
+        rounds:
+          type: array
+          items:
+            type: object
+            required: [round, dueDate, beneficiaryId, beneficiary, payments, complete]
+            properties:
+              round: { type: integer }
+              dueDate: { type: string, format: date }
+              beneficiaryId: { type: string, format: uuid }
+              beneficiary: { type: string }
+              complete: { type: boolean }
+              payments:
+                type: array
+                items:
+                  type: object
+                  required: [payerId, payer, reference, declaredAt, confirmedAt]
+                  properties:
+                    payerId: { type: string, format: uuid }
+                    payer: { type: string }
+                    reference: { type: [string, 'null'] }
+                    declaredAt: { type: [string, 'null'], format: date-time }
+                    confirmedAt: { type: [string, 'null'], format: date-time }
     EventCategory:
       type: string
       enum: [concert, sport, spectacle, conference, festival, autre]

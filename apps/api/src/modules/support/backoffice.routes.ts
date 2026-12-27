@@ -138,8 +138,9 @@ export function backofficeRoutes(ctx: AppContext): FastifyPluginAsync {
                        NULL::text AS beneficiary, p.operator::text AS operator, p.amount, p.status::text AS status
                      FROM payments p WHERE p.status IN ('succeeded', 'failed')`;
       const outSql = `SELECT 'payout' AS kind, coalesce(po.succeeded_at, po.created_at) AS at, o.public_ref AS reference,
-                        s.shop_name AS beneficiary, po.operator::text AS operator, -po.amount AS amount, po.status::text AS status
-                      FROM payouts po JOIN seller_profiles s ON s.id = po.seller_id LEFT JOIN orders o ON o.id = po.order_id
+                        coalesce(s.shop_name, 'Cagnotte ' || pt.code) AS beneficiary, po.operator::text AS operator, -po.amount AS amount, po.status::text AS status
+                      FROM payouts po LEFT JOIN seller_profiles s ON s.id = po.seller_id LEFT JOIN pots pt ON pt.id = po.pot_id
+                      LEFT JOIN orders o ON o.id = po.order_id
                       UNION ALL
                       SELECT 'refund', coalesce(r.succeeded_at, r.created_at), o.public_ref,
                         coalesce(b.full_name, o.shipping_address->>'recipientName'), pa.operator::text, -r.amount, r.status::text

@@ -108,6 +108,18 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : retour du véhicule confirmé (${v.ref}). Un problème ? Signalez-le dans l'application avant ${v.deadline}.`,
   rental_cancelled: (v) =>
     `Zandu : location ${v.ref} annulée.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
+  pot_donation: (v) =>
+    `Zandu : nouveau don de ${v.amount} pour « ${v.title} ». Total collecté : ${v.total}.`,
+  pot_closed: (v) =>
+    `Zandu : cagnotte « ${v.title} » close. ${v.net} partent sur votre Mobile Money (frais de service ${v.fee}).`,
+  pot_paid_out: (v) => `Zandu : ${v.amount} de votre cagnotte envoyés sur votre Mobile Money.`,
+  tontine_joined: (v) => `Zandu : ${v.member} a rejoint la tontine « ${v.name} ».`,
+  tontine_started: (v) =>
+    `Zandu : la tontine « ${v.name} » commence. Votre tour : n° ${v.position}, le ${v.date}. Le calendrier est dans l'application.`,
+  tontine_declared: (v) =>
+    `Zandu : ${v.payer} dit vous avoir payé ${v.amount} (tontine « ${v.name} »). Confirmez la réception dans l'application.`,
+  tontine_reminder: (v) =>
+    `Zandu : tontine « ${v.name} » — pensez à payer ${v.amount} à ${v.beneficiary} avant le ${v.due}, puis déclarez-le dans l'application.`,
   event_sold: (v) => `Zandu : ${v.count} billet(s) vendu(s) pour ${v.event} (${v.amount}).`,
   event_cancelled: (v) =>
     `Zandu : billets ${v.ref} annulés.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
@@ -206,6 +218,13 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   rental_picked: { title: 'Clés remises', fallback: false },
   rental_returned: { title: 'Véhicule rendu', fallback: false },
   rental_cancelled: { title: 'Location annulée', fallback: false },
+  pot_donation: { title: 'Nouveau don', fallback: false },
+  pot_closed: { title: 'Cagnotte close', fallback: true },
+  pot_paid_out: { title: 'Cagnotte versée', fallback: true },
+  tontine_joined: { title: 'Nouveau membre', fallback: false },
+  tontine_started: { title: 'Tontine lancée', fallback: true },
+  tontine_declared: { title: 'Part à confirmer', fallback: false },
+  tontine_reminder: { title: 'Tontine : échéance demain', fallback: true },
   errand_rider_assigned: { title: 'Le livreur part au marché', fallback: false },
   errand_purchased: { title: 'Courses achetées', fallback: true },
   ride_driver_coming: { title: 'Votre conducteur arrive', fallback: true },
