@@ -56,6 +56,7 @@ export type OrderEvent =
   | { type: 'event_held' }
   | { type: 'event_cancelled'; reason: string }
   | { type: 'stay_cancelled'; reason: string }
+  | { type: 'rental_cancelled'; reason: string }
   | { type: 'service_failed'; reason: string }
   | { type: 'support_cancelled'; reason: string }
   | { type: 'rider_picked_up' }
@@ -182,6 +183,14 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderEventType, TransitionDef>> 
   // code du client (job_done), puis 48 h de réclamation ; annulable (remboursé) jusqu'à 48 h
   // avant l'arrivée, par l'hôte avant l'arrivée, ou si le client n'est jamais venu.
   stay_cancelled: {
+    from: ['preparing'],
+    to: ['cancelled'],
+    actors: ['buyer', 'seller', 'system'],
+  },
+  // Location de voitures : confirmée au paiement (booking_confirmed), clés remises contre le
+  // code du client (la location reste « en cours »), retour confirmé par le loueur (job_done),
+  // puis 48 h de réclamation ; annulable (remboursée) avant le retrait.
+  rental_cancelled: {
     from: ['preparing'],
     to: ['cancelled'],
     actors: ['buyer', 'seller', 'system'],
@@ -333,6 +342,10 @@ export function transitionOrder(
 
     case 'stay_cancelled':
       cancel(`stay_cancelled: ${event.reason}`);
+      break;
+
+    case 'rental_cancelled':
+      cancel(`rental_cancelled: ${event.reason}`);
       break;
 
     case 'service_delivered':

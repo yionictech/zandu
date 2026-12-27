@@ -96,6 +96,18 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : arrivée confirmée (${v.ref}). Un problème avec la chambre ? Signalez-le dans l'application avant ${v.deadline}.`,
   stay_cancelled: (v) =>
     `Zandu : réservation ${v.ref} annulée.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
+  rental_paid: (v) =>
+    `Zandu : location ${v.ref} (${v.vehicle} chez ${v.agency}) ${v.dates} payée (${v.amount}). Votre code de retrait arrive par SMS.${v.deposit}`,
+  rental_new: (v) =>
+    `Zandu : nouvelle location ${v.ref} : ${v.vehicle}${v.driver} ${v.dates} (${v.amount}). Au retrait, demandez le code du client.`,
+  rental_code: (v) =>
+    `Zandu : code de retrait ${v.ref} chez ${v.agency} (${v.address}) : ${v.code}. Donnez-le au loueur contre les clés.`,
+  rental_picked: (v) =>
+    `Zandu : clés remises (${v.ref}). Bonne route ! Retour du ${v.vehicle} prévu le ${v.end}.`,
+  rental_returned: (v) =>
+    `Zandu : retour du véhicule confirmé (${v.ref}). Un problème ? Signalez-le dans l'application avant ${v.deadline}.`,
+  rental_cancelled: (v) =>
+    `Zandu : location ${v.ref} annulée.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
   event_sold: (v) => `Zandu : ${v.count} billet(s) vendu(s) pour ${v.event} (${v.amount}).`,
   event_cancelled: (v) =>
     `Zandu : billets ${v.ref} annulés.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
@@ -188,6 +200,12 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   stay_arrived: { title: 'Arrivée confirmée', fallback: false },
   stay_cancelled: { title: 'Réservation annulée', fallback: false },
   event_cancelled: { title: 'Billets annulés', fallback: false },
+  rental_paid: { title: 'Location payée', fallback: false },
+  rental_new: { title: 'Nouvelle location', fallback: true },
+  rental_code: { title: 'Code de retrait', fallback: false },
+  rental_picked: { title: 'Clés remises', fallback: false },
+  rental_returned: { title: 'Véhicule rendu', fallback: false },
+  rental_cancelled: { title: 'Location annulée', fallback: false },
   errand_rider_assigned: { title: 'Le livreur part au marché', fallback: false },
   errand_purchased: { title: 'Courses achetées', fallback: true },
   ride_driver_coming: { title: 'Votre conducteur arrive', fallback: true },

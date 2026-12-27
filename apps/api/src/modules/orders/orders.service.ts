@@ -1,5 +1,6 @@
 import type { TicketData } from '../bus/bus.routes.js';
 import type { EventData } from '../events/events.routes.js';
+import type { RentalData } from '../rentals/rentals.routes.js';
 import type { StayData } from '../stays/stays.routes.js';
 import type { LaundryData } from '../laundry/laundry.routes.js';
 import {
@@ -61,7 +62,8 @@ export interface OrderRow {
     | 'ticket'
     | 'laundry'
     | 'event'
-    | 'stay';
+    | 'stay'
+    | 'rental';
   pickup_zone_id: string | null;
   pickup_address: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -74,6 +76,7 @@ export interface OrderRow {
   laundry: LaundryData | null;
   event: EventData | null;
   stay: StayData | null;
+  rental: RentalData | null;
 }
 
 /** Course au marché : liste, budget, montant dépensé, ticket (clé privée), marché. */
@@ -274,7 +277,8 @@ async function runEffects(
             order.kind === 'ticket' ||
             order.kind === 'laundry' ||
             order.kind === 'event' ||
-            order.kind === 'stay') &&
+            order.kind === 'stay' ||
+            order.kind === 'rental') &&
           release.sellerNet > 0 &&
           (await payoutSettings(tx)).mode === 'automatic'
         ) {
@@ -360,7 +364,8 @@ export interface OrderView {
     | 'ticket'
     | 'laundry'
     | 'event'
-    | 'stay';
+    | 'stay'
+    | 'rental';
   /** Envoi de colis : où le livreur enlève le colis, et ce qu'il contient. */
   pickupAddress: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -385,6 +390,7 @@ export interface OrderView {
   laundry: LaundryData | null;
   event: EventData | null;
   stay: StayData | null;
+  rental: RentalData | null;
   /** Recharge ou facture : demande et réponse du fournisseur (code du compteur, référence). */
   service: {
     type: 'airtime' | 'data' | 'bill';
@@ -481,6 +487,7 @@ function toOrderView(r: OrderViewRow): OrderView {
     laundry: r.laundry ?? null,
     event: r.event ?? null,
     stay: r.stay ?? null,
+    rental: r.rental ?? null,
     service: r.service
       ? {
           type: r.service.type,

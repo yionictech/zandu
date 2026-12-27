@@ -49,6 +49,8 @@ tags:
     description: Billetterie d'événements (agenda, billets à QR code, contrôle à l'entrée)
   - name: Hôtels
     description: Hôtels et maisons d'hôtes (nuits payées d'avance, arrivée avec le code du client)
+  - name: Location de voitures
+    description: Véhicules avec ou sans chauffeur (retrait au code du client, payé après le retour)
   - name: Gaz et eau
     description: Abonnements de recharge (le catalogue des dépôts est le rayon « Gaz et eau »)
   - name: Catalogue
@@ -1565,6 +1567,281 @@ paths:
         '200': { $ref: '#/components/responses/OrderStatusChange' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/rentals/vehicles:
+    get:
+      tags: [Location de voitures]
+      summary: Véhicules à louer (libres aux dates choisies)
+      description: >-
+        Avec start et end (AAAA-MM-JJ, ensemble), « available » dit si le véhicule est libre.
+        driver=true garde les véhicules avec chauffeur possible, driver=false ceux sans chauffeur
+        possible. 422 bad_dates, in_past, too_long (30 jours), too_far (90 jours).
+      operationId: listRentalVehicles
+      parameters:
+        - { name: city, in: query, schema: { type: string, enum: [Brazzaville, Pointe-Noire] } }
+        - { name: start, in: query, schema: { type: string, format: date } }
+        - { name: end, in: query, schema: { type: string, format: date } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/VehicleCategory' } }
+        - { name: driver, in: query, schema: { type: string, enum: ['true', 'false'] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/RentalVehicle' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/rentals/vehicles/{id}:
+    get:
+      tags: [Location de voitures]
+      summary: Un véhicule (libre ou non aux dates choisies)
+      operationId: getRentalVehicle
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: start, in: query, schema: { type: string, format: date } }
+        - { name: end, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RentalVehicle' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/rentals/vehicles/{id}/bookings:
+    post:
+      tags: [Location de voitures]
+      summary: Louer un véhicule (jours payés d'avance, code de retrait par SMS)
+      description: >-
+        Crée le panier à payer ; le véhicule est tenu 15 minutes. 409 vehicle_busy,
+        agency_unavailable, own_vehicle ; 422 driver_unavailable et erreurs de dates.
+      operationId: bookRentalVehicle
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start, end]
+              properties:
+                start: { type: string, format: date }
+                end: { type: string, format: date }
+                driver: { type: boolean, default: false }
+                note: { type: string, maxLength: 300 }
+      responses:
+        '201':
+          description: Panier créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total, days]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { type: integer }
+                  days: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/rentals/orders/{id}/cancel:
+    post:
+      tags: [Location de voitures]
+      summary: Annuler sa location (remboursée) jusqu'à 24 h avant le retrait
+      description: 409 too_late_to_cancel.
+      operationId: cancelRental
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/rental:
+    get:
+      tags: [Location de voitures]
+      summary: Ma fiche de loueur et mes véhicules
+      description: 403 not_a_rental. « profile » est null tant que l'adresse n'est pas renseignée.
+      operationId: getSellerRental
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerRental' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Location de voitures]
+      summary: Renseigner ma fiche (adresse de retrait, repère, conditions)
+      operationId: putSellerRental
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: { type: string, minLength: 3, maxLength: 200 }
+                landmark: { type: string, maxLength: 200 }
+                conditions: { type: string, maxLength: 2000 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerRental' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/seller/rental/vehicles:
+    post:
+      tags: [Location de voitures]
+      summary: Ajouter un véhicule (prix d'un jour, chauffeur, caution)
+      description: 409 rental_profile_missing.
+      operationId: createSellerVehicle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, category, seats, price]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                category: { $ref: '#/components/schemas/VehicleCategory' }
+                seats: { type: integer, minimum: 2, maximum: 30 }
+                automatic: { type: boolean, default: false }
+                airCon: { type: boolean, default: true }
+                description: { type: string, maxLength: 1000 }
+                price: { type: integer, minimum: 10000, maximum: 500000 }
+                driver: { $ref: '#/components/schemas/DriverOption' }
+                driverPrice: { type: integer, minimum: 0, maximum: 100000 }
+                deposit: { type: integer, minimum: 0, maximum: 2000000 }
+                photoUploadId:
+                  { type: string, format: uuid, description: 'Photo (envoi « product_photo »)' }
+      responses:
+        '201':
+          description: Ajouté
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerRental' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/rental/vehicles/{id}:
+    patch:
+      tags: [Location de voitures]
+      summary: Changer le prix, la caution ou retirer un véhicule
+      operationId: updateSellerVehicle
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                price: { type: integer, minimum: 10000, maximum: 500000 }
+                driverPrice: { type: integer, minimum: 0, maximum: 100000 }
+                deposit: { type: integer, minimum: 0, maximum: 2000000 }
+                active: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerRental' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/seller/rentals:
+    get:
+      tags: [Location de voitures]
+      summary: Mes locations à venir et en cours (loueur)
+      description: >-
+        Retrait avec le code du client (POST /v1/seller/orders/{id}/job-done) à partir du jour
+        de retrait ; retour avec POST /v1/seller/rentals/{id}/return.
+      operationId: listSellerRentals
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          orderId,
+                          ref,
+                          status,
+                          customer,
+                          phone,
+                          note,
+                          vehicle,
+                          start,
+                          end,
+                          days,
+                          withDriver,
+                          deposit,
+                          amount,
+                          pickedUpAt,
+                          returnedAt,
+                        ]
+                      properties:
+                        orderId: { type: string, format: uuid }
+                        ref: { type: string }
+                        status: { $ref: '#/components/schemas/OrderStatus' }
+                        customer: { type: string }
+                        phone: { type: string }
+                        note: { type: [string, 'null'] }
+                        vehicle: { type: string }
+                        start: { type: string, format: date }
+                        end: { type: string, format: date }
+                        days: { type: integer }
+                        withDriver: { type: boolean }
+                        deposit: { type: integer }
+                        amount: { type: integer }
+                        pickedUpAt: { type: [string, 'null'], format: date-time }
+                        returnedAt: { type: [string, 'null'], format: date-time }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/seller/rentals/{id}/return:
+    post:
+      tags: [Location de voitures]
+      summary: Confirmer le retour du véhicule (48 h de réclamation, puis versement)
+      description: 409 not_picked_up.
+      operationId: returnSellerRental
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/rentals/{id}/cancel:
+    post:
+      tags: [Location de voitures]
+      summary: Annuler une location avant le retrait (client remboursé)
+      description: 409 already_picked_up.
+      operationId: cancelSellerRental
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/events:
     get:
       tags: [Événements]
@@ -2419,7 +2696,9 @@ paths:
       tags: [Vendeur]
       summary: Travail terminé, linge rendu ou client arrivé (code du client)
       description: >-
-        Artisan, pressing ou hôtel. Hôtel : à partir du jour d'arrivée (409 arrival_closed).
+        Artisan, pressing, hôtel ou loueur. Hôtel : à partir du jour d'arrivée ; location : remise
+        des clés à partir du jour de retrait (409 arrival_closed, already_picked_up), le statut
+        reste « preparing » jusqu'au retour (POST /v1/seller/rentals/{id}/return).
       operationId: sellerJobDone
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
@@ -7681,7 +7960,8 @@ components:
         kind:
           {
             type: string,
-            enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event, stay],
+            enum:
+              [shop, parcel, ride, errand, service, booking, ticket, laundry, event, stay, rental],
           }
         errand:
           description: Courses au marché (liste complète pour le livreur)
@@ -7967,7 +8247,7 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event, stay]
+          enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event, stay, rental]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
             course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ;
@@ -8033,6 +8313,51 @@ components:
                 guests: { type: integer }
                 pricePerNight: { type: integer }
                 note: { type: [string, 'null'] }
+        rental:
+          description: >-
+            Location de voitures — figée à la réservation ; pickedUpAt quand le loueur a remis les
+            clés contre le code du client (job-done), deliveredAt quand il a confirmé le retour.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required:
+                [
+                  agencyId,
+                  agency,
+                  address,
+                  landmark,
+                  city,
+                  vehicleId,
+                  vehicle,
+                  category,
+                  start,
+                  end,
+                  days,
+                  withDriver,
+                  pricePerDay,
+                  driverPrice,
+                  deposit,
+                  note,
+                  pickedUpAt,
+                ]
+              properties:
+                agencyId: { type: string, format: uuid }
+                agency: { type: string }
+                address: { type: string }
+                landmark: { type: string }
+                city: { type: string }
+                vehicleId: { type: string, format: uuid }
+                vehicle: { type: string }
+                category: { $ref: '#/components/schemas/VehicleCategory' }
+                start: { type: string, format: date }
+                end: { type: string, format: date }
+                days: { type: integer }
+                withDriver: { type: boolean }
+                pricePerDay: { type: integer }
+                driverPrice: { type: integer }
+                deposit: { type: integer, description: Caution à régler sur place }
+                note: { type: [string, 'null'] }
+                pickedUpAt: { type: [string, 'null'], format: date-time }
         laundry:
           description: >-
             Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par
@@ -8255,6 +8580,77 @@ components:
                 description: { type: string }
                 amenities: { type: array, items: { $ref: '#/components/schemas/HotelAmenity' } }
         rooms: { type: array, items: { $ref: '#/components/schemas/HotelRoom' } }
+    VehicleCategory:
+      type: string
+      enum: [citadine, berline, suv, pickup, minibus]
+    DriverOption:
+      type: string
+      enum: ['no', optional, always]
+      description: no = sans chauffeur ; optional = au choix du client ; always = avec chauffeur
+    RentalVehicle:
+      type: object
+      required:
+        [
+          id,
+          agencyId,
+          agency,
+          city,
+          zone,
+          verified,
+          address,
+          landmark,
+          conditions,
+          name,
+          category,
+          seats,
+          automatic,
+          airCon,
+          description,
+          price,
+          driver,
+          driverPrice,
+          deposit,
+          active,
+          available,
+          photo,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        agencyId: { type: string, format: uuid }
+        agency: { type: string }
+        city: { type: string }
+        zone: { type: string }
+        verified: { type: boolean }
+        address: { type: string }
+        landmark: { type: string }
+        conditions: { type: string }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/VehicleCategory' }
+        seats: { type: integer }
+        automatic: { type: boolean }
+        airCon: { type: boolean }
+        description: { type: string }
+        price: { type: integer, description: Prix d'un jour }
+        driver: { $ref: '#/components/schemas/DriverOption' }
+        driverPrice: { type: integer, description: 'Chauffeur, par jour' }
+        deposit: { type: integer, description: Caution à régler sur place }
+        active: { type: boolean }
+        available: { type: boolean, description: Libre aux dates demandées }
+        photo: { type: [string, 'null'] }
+    SellerRental:
+      type: object
+      required: [profile, vehicles]
+      properties:
+        profile:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [address, landmark, conditions]
+              properties:
+                address: { type: string }
+                landmark: { type: string }
+                conditions: { type: string }
+        vehicles: { type: array, items: { $ref: '#/components/schemas/RentalVehicle' } }
     EventCategory:
       type: string
       enum: [concert, sport, spectacle, conference, festival, autre]
@@ -8532,7 +8928,7 @@ components:
         location: { $ref: '#/components/schemas/GeoPoint' }
     ShopType:
       type: string
-      enum: [shop, restaurant, artisan, pharmacy, bus, pressing, events, hotel]
+      enum: [shop, restaurant, artisan, pharmacy, bus, pressing, events, hotel, rental]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =

@@ -298,6 +298,7 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
               'pressing',
               'events',
               'hotel',
+              'rental',
             ])
             .optional(),
         })

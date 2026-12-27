@@ -941,6 +941,201 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/rentals/vehicles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Véhicules à louer (libres aux dates choisies)
+     * @description Avec start et end (AAAA-MM-JJ, ensemble), « available » dit si le véhicule est libre. driver=true garde les véhicules avec chauffeur possible, driver=false ceux sans chauffeur possible. 422 bad_dates, in_past, too_long (30 jours), too_far (90 jours).
+     */
+    get: operations['listRentalVehicles'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/rentals/vehicles/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un véhicule (libre ou non aux dates choisies) */
+    get: operations['getRentalVehicle'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/rentals/vehicles/{id}/bookings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Louer un véhicule (jours payés d'avance, code de retrait par SMS)
+     * @description Crée le panier à payer ; le véhicule est tenu 15 minutes. 409 vehicle_busy, agency_unavailable, own_vehicle ; 422 driver_unavailable et erreurs de dates.
+     */
+    post: operations['bookRentalVehicle'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/rentals/orders/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Annuler sa location (remboursée) jusqu'à 24 h avant le retrait
+     * @description 409 too_late_to_cancel.
+     */
+    post: operations['cancelRental'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/rental': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Ma fiche de loueur et mes véhicules
+     * @description 403 not_a_rental. « profile » est null tant que l'adresse n'est pas renseignée.
+     */
+    get: operations['getSellerRental'];
+    /** Renseigner ma fiche (adresse de retrait, repère, conditions) */
+    put: operations['putSellerRental'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/rental/vehicles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ajouter un véhicule (prix d'un jour, chauffeur, caution)
+     * @description 409 rental_profile_missing.
+     */
+    post: operations['createSellerVehicle'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/rental/vehicles/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Changer le prix, la caution ou retirer un véhicule */
+    patch: operations['updateSellerVehicle'];
+    trace?: never;
+  };
+  '/v1/seller/rentals': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Mes locations à venir et en cours (loueur)
+     * @description Retrait avec le code du client (POST /v1/seller/orders/{id}/job-done) à partir du jour de retrait ; retour avec POST /v1/seller/rentals/{id}/return.
+     */
+    get: operations['listSellerRentals'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/rentals/{id}/return': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirmer le retour du véhicule (48 h de réclamation, puis versement)
+     * @description 409 not_picked_up.
+     */
+    post: operations['returnSellerRental'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/rentals/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Annuler une location avant le retrait (client remboursé)
+     * @description 409 already_picked_up.
+     */
+    post: operations['cancelSellerRental'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/events': {
     parameters: {
       query?: never;
@@ -1468,7 +1663,7 @@ export interface paths {
     put?: never;
     /**
      * Travail terminé, linge rendu ou client arrivé (code du client)
-     * @description Artisan, pressing ou hôtel. Hôtel : à partir du jour d'arrivée (409 arrival_closed).
+     * @description Artisan, pressing, hôtel ou loueur. Hôtel : à partir du jour d'arrivée ; location : remise des clés à partir du jour de retrait (409 arrival_closed, already_picked_up), le statut reste « preparing » jusqu'au retour (POST /v1/seller/rentals/{id}/return).
      */
     post: operations['sellerJobDone'];
     delete?: never;
@@ -4505,7 +4700,8 @@ export interface components {
         | 'ticket'
         | 'laundry'
         | 'event'
-        | 'stay';
+        | 'stay'
+        | 'rental';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -4717,7 +4913,8 @@ export interface components {
         | 'ticket'
         | 'laundry'
         | 'event'
-        | 'stay';
+        | 'stay'
+        | 'rental';
       /** @description Billetterie — événement figé à l'achat (billets dans /v1/events/orders/{id}/tickets) */
       event?: null | {
         /** Format: uuid */
@@ -4754,6 +4951,32 @@ export interface components {
         guests: number;
         pricePerNight: number;
         note: string | null;
+      };
+      /** @description Location de voitures — figée à la réservation ; pickedUpAt quand le loueur a remis les clés contre le code du client (job-done), deliveredAt quand il a confirmé le retour. */
+      rental?: null | {
+        /** Format: uuid */
+        agencyId: string;
+        agency: string;
+        address: string;
+        landmark: string;
+        city: string;
+        /** Format: uuid */
+        vehicleId: string;
+        vehicle: string;
+        category: components['schemas']['VehicleCategory'];
+        /** Format: date */
+        start: string;
+        /** Format: date */
+        end: string;
+        days: number;
+        withDriver: boolean;
+        pricePerDay: number;
+        driverPrice: number;
+        /** @description Caution à régler sur place */
+        deposit: number;
+        note: string | null;
+        /** Format: date-time */
+        pickedUpAt: string | null;
       };
       /** @description Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par le pressing. Le retour se valide avec le code du client (job-done). */
       laundry?: null | {
@@ -4917,6 +5140,51 @@ export interface components {
         amenities: components['schemas']['HotelAmenity'][];
       };
       rooms: components['schemas']['HotelRoom'][];
+    };
+    /** @enum {string} */
+    VehicleCategory: 'citadine' | 'berline' | 'suv' | 'pickup' | 'minibus';
+    /**
+     * @description no = sans chauffeur ; optional = au choix du client ; always = avec chauffeur
+     * @enum {string}
+     */
+    DriverOption: 'no' | 'optional' | 'always';
+    RentalVehicle: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      agencyId: string;
+      agency: string;
+      city: string;
+      zone: string;
+      verified: boolean;
+      address: string;
+      landmark: string;
+      conditions: string;
+      name: string;
+      category: components['schemas']['VehicleCategory'];
+      seats: number;
+      automatic: boolean;
+      airCon: boolean;
+      description: string;
+      /** @description Prix d'un jour */
+      price: number;
+      driver: components['schemas']['DriverOption'];
+      /** @description Chauffeur, par jour */
+      driverPrice: number;
+      /** @description Caution à régler sur place */
+      deposit: number;
+      active: boolean;
+      /** @description Libre aux dates demandées */
+      available: boolean;
+      photo: string | null;
+    };
+    SellerRental: {
+      profile: null | {
+        address: string;
+        landmark: string;
+        conditions: string;
+      };
+      vehicles: components['schemas']['RentalVehicle'][];
     };
     /** @enum {string} */
     EventCategory: 'concert' | 'sport' | 'spectacle' | 'conference' | 'festival' | 'autre';
@@ -5114,7 +5382,15 @@ export interface components {
      * @enum {string}
      */
     ShopType:
-      'shop' | 'restaurant' | 'artisan' | 'pharmacy' | 'bus' | 'pressing' | 'events' | 'hotel';
+      | 'shop'
+      | 'restaurant'
+      | 'artisan'
+      | 'pharmacy'
+      | 'bus'
+      | 'pressing'
+      | 'events'
+      | 'hotel'
+      | 'rental';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -7038,6 +7314,334 @@ export interface operations {
     };
   };
   cancelSellerStay: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  listRentalVehicles: {
+    parameters: {
+      query?: {
+        city?: 'Brazzaville' | 'Pointe-Noire';
+        start?: string;
+        end?: string;
+        category?: components['schemas']['VehicleCategory'];
+        driver?: 'true' | 'false';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['RentalVehicle'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  getRentalVehicle: {
+    parameters: {
+      query?: {
+        start?: string;
+        end?: string;
+      };
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RentalVehicle'];
+        };
+      };
+      404: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  bookRentalVehicle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: date */
+          start: string;
+          /** Format: date */
+          end: string;
+          /** @default false */
+          driver?: boolean;
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Panier créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: number;
+            days: number;
+          };
+        };
+      };
+      400: components['responses']['Error'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  cancelRental: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  getSellerRental: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerRental'];
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  putSellerRental: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          address: string;
+          landmark?: string;
+          conditions?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerRental'];
+        };
+      };
+      400: components['responses']['Error'];
+      403: components['responses']['Error'];
+    };
+  };
+  createSellerVehicle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+          category: components['schemas']['VehicleCategory'];
+          seats: number;
+          /** @default false */
+          automatic?: boolean;
+          /** @default true */
+          airCon?: boolean;
+          description?: string;
+          price: number;
+          driver?: components['schemas']['DriverOption'];
+          driverPrice?: number;
+          deposit?: number;
+          /**
+           * Format: uuid
+           * @description Photo (envoi « product_photo »)
+           */
+          photoUploadId?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Ajouté */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerRental'];
+        };
+      };
+      400: components['responses']['Error'];
+      403: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  updateSellerVehicle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          price?: number;
+          driverPrice?: number;
+          deposit?: number;
+          active?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerRental'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  listSellerRentals: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              /** Format: uuid */
+              orderId: string;
+              ref: string;
+              status: components['schemas']['OrderStatus'];
+              customer: string;
+              phone: string;
+              note: string | null;
+              vehicle: string;
+              /** Format: date */
+              start: string;
+              /** Format: date */
+              end: string;
+              days: number;
+              withDriver: boolean;
+              deposit: number;
+              amount: number;
+              /** Format: date-time */
+              pickedUpAt: string | null;
+              /** Format: date-time */
+              returnedAt: string | null;
+            }[];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  returnSellerRental: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  cancelSellerRental: {
     parameters: {
       query?: never;
       header?: never;

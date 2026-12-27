@@ -56,11 +56,22 @@ interface OrderInfo {
     | 'ticket'
     | 'laundry'
     | 'event'
-    | 'stay';
+    | 'stay'
+    | 'rental';
   recipient_phone: string;
   sender_name: string | null;
   event_title: string | null;
   stay: { hotel: string; checkIn: string; checkOut: string; nights: number } | null;
+  rental: {
+    agency: string;
+    vehicle: string;
+    address: string;
+    start: string;
+    end: string;
+    days: number;
+    withDriver: boolean;
+    deposit: number;
+  } | null;
 }
 
 /** « 12/01 » : jour et mois d'une date de séjour. */
@@ -72,7 +83,8 @@ async function orderInfo(db: Db, orderId: string): Promise<OrderInfo> {
             o.seller_accept_deadline, o.dispute_window_ends_at,
             b.id AS buyer_id, b.phone AS buyer_phone, su.id AS seller_user_id, su.phone AS seller_phone,
             o.kind::text AS kind, o.shipping_address->>'phone' AS recipient_phone,
-            o.pickup_address->>'name' AS sender_name, o.event->>'title' AS event_title, o.stay
+            o.pickup_address->>'name' AS sender_name, o.event->>'title' AS event_title, o.stay,
+            o.rental
      FROM orders o
      JOIN users b ON b.id = o.buyer_id
      JOIN seller_profiles s ON s.id = o.seller_id
@@ -202,6 +214,65 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
           const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
           return [
             toBuyer(o, 'order_cancelled', { ref, refund }),
+            toSeller(o, 'order_cancelled', { ref, refund: '' }),
+          ];
+        }
+        case 'order.disputed':
+          return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
+        default:
+          return [];
+      }
+    }
+    if (o.kind === 'rental' && o.rental) {
+      // Location : payée, code de retrait par SMS, clés remises, retour confirmé, loueur payé.
+      const r = o.rental;
+      const dates = `du ${frDay(r.start)} au ${frDay(r.end)}`;
+      switch (event.topic) {
+        case 'order.paid':
+          return [
+            toBuyer(o, 'rental_paid', {
+              ref,
+              vehicle: r.vehicle,
+              agency: r.agency,
+              dates,
+              amount: formatXaf(o.total),
+              deposit:
+                r.deposit > 0 ? ` Caution à régler sur place : ${formatXaf(r.deposit)}.` : '',
+            }),
+            toSeller(o, 'rental_new', {
+              ref,
+              vehicle: r.vehicle,
+              dates,
+              driver: r.withDriver ? ' avec chauffeur' : '',
+              amount: formatXaf(o.items_subtotal),
+            }),
+          ];
+        case 'order.handover_code':
+          return [
+            toBuyer(
+              o,
+              'rental_code',
+              { ref, agency: r.agency, address: r.address, code: String(event.payload.code) },
+              'sms',
+            ),
+          ];
+        case 'order.picked_up':
+          return [toBuyer(o, 'rental_picked', { ref, vehicle: r.vehicle, end: frDay(r.end) })];
+        case 'order.delivered':
+          return [
+            toBuyer(o, 'rental_returned', { ref, deadline: formatDate(o.dispute_window_ends_at) }),
+          ];
+        case 'order.completed':
+          return [
+            toSeller(o, 'seller_order_completed', {
+              ref,
+              amount: formatXaf(Number(event.payload.sellerNet ?? 0)),
+            }),
+          ];
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [
+            toBuyer(o, 'rental_cancelled', { ref, refund }, 'sms'),
             toSeller(o, 'order_cancelled', { ref, refund: '' }),
           ];
         }

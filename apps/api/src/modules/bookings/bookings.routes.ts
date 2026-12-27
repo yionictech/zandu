@@ -1,5 +1,6 @@
 import {
   arrivalOpen,
+  pickupOpen,
   isInCongo,
   lineCommission,
   parseCongoMobile,
@@ -18,6 +19,7 @@ import { COVER_KEY_SQL } from '../media/media.service.js';
 import { publish } from '../notifications/outbox.js';
 import { applyOrderEvent, handoverHash, lockOrder } from '../orders/orders.service.js';
 import { shopOf } from '../seller/seller.routes.js';
+import type { RentalData } from '../rentals/rentals.routes.js';
 import type { StayData } from '../stays/stays.routes.js';
 
 const IdParam = z.object({ id: z.uuid() });
@@ -324,7 +326,10 @@ export function bookingRoutes(ctx: AppContext): FastifyPluginAsync {
           const order = await lockOrder(tx, id);
           if (
             order.seller_id !== shop.id ||
-            (order.kind !== 'booking' && order.kind !== 'laundry' && order.kind !== 'stay')
+            (order.kind !== 'booking' &&
+              order.kind !== 'laundry' &&
+              order.kind !== 'stay' &&
+              order.kind !== 'rental')
           )
             throw notFound('Commande');
           // Hôtel : la clé contre le code, à partir du jour d'arrivée seulement.
@@ -333,6 +338,12 @@ export function bookingRoutes(ctx: AppContext): FastifyPluginAsync {
             order.status === 'preparing' &&
             !arrivalOpen((order.stay as StayData).checkIn, now())
           )
+            return { error: 'arrival_closed' as const };
+          // Location : les clés contre le code, le jour du retrait ; le retour se confirme ensuite.
+          const rental = order.kind === 'rental' ? (order.rental as RentalData) : null;
+          if (rental && (rental.pickedUpAt || order.status !== 'preparing'))
+            throw new HttpError(409, 'already_picked_up', 'Le véhicule a déjà été retiré');
+          if (rental && !pickupOpen(rental.start, now()))
             return { error: 'arrival_closed' as const };
           const { rows } = await tx.query<{
             id: string;
@@ -357,10 +368,23 @@ export function bookingRoutes(ctx: AppContext): FastifyPluginAsync {
             `UPDATE deliveries SET status = 'delivered', delivered_at = $2 WHERE id = $1`,
             [d.id, now()],
           );
+          if (rental) {
+            await tx.query(
+              `UPDATE orders SET rental = jsonb_set(rental, '{pickedUpAt}', to_jsonb($2::text))
+               WHERE id = $1`,
+              [id, now().toISOString()],
+            );
+            await publish(tx, 'order.picked_up', { type: 'order', id }, {}, now());
+            return { id, status: order.status };
+          }
           return applyOrderEvent(ctx, tx, id, { type: 'job_done' }, a);
         });
         if ('error' in result && result.error === 'arrival_closed')
-          throw new HttpError(409, 'arrival_closed', 'L’arrivée se confirme le jour d’arrivée');
+          throw new HttpError(
+            409,
+            'arrival_closed',
+            'La remise des clés se confirme le jour prévu (arrivée ou retrait)',
+          );
         if ('error' in result)
           throw result.error === 'handover_locked'
             ? new HttpError(423, 'handover_locked', 'Trop de codes erronés : contactez le support')
