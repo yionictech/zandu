@@ -51,7 +51,16 @@ import {
   congoDate,
   nightsOf,
   pickupOpen,
+  appointmentCancellable,
+  appointmentDoneOpen,
+  appointmentStart,
+  appointmentUnconfirmed,
+  daySlots,
+  HEALTH,
+  normalizeHours,
+  reminderDue,
   lessonCancellable,
+  lessonStart,
   lessonDoneOpen,
   lessonEnd,
   LESSONS,
@@ -333,6 +342,38 @@ export class DemoApi {
       if (rentalNoShow(o.rental.start, new Date(now)))
         this.cancel(o, 'rental_cancelled', 'rental_cancelled: no_show', true);
     }
+    // Rendez-vous médecin : rappel la veille ; payé d'avance jamais marqué fait → remboursé.
+    for (const a of this.state.appointments ?? []) {
+      if (this.appointmentStatus(a) !== 'booked') continue;
+      const at = new Date(a.startsAt);
+      if (!a.remindedAt && reminderDue(at, new Date(now))) {
+        a.remindedAt = new Date(now).toISOString();
+        const c = this.state.clinics?.find((x) => x.sellerId === a.sellerId);
+        this.sms(
+          this.state.users.find((u) => u.id === a.patientId)!.phone,
+          'appointment_reminder',
+          {
+            practitioner: c?.practitioner ?? '',
+            when: this.whenLabel(a.startsAt),
+            address: c?.address ?? '',
+          },
+        );
+        this.notify(
+          a.patientId,
+          'appointment_reminder',
+          'Rendez-vous demain',
+          `Rappel : ${c?.practitioner ?? 'votre médecin'}, ${this.whenLabel(a.startsAt)}, ${c?.address ?? ''}.`,
+          '/sante/rendez-vous',
+        );
+      }
+      if (a.orderId && appointmentUnconfirmed(at, new Date(now))) {
+        const o = this.state.orders.find((x) => x.id === a.orderId);
+        if (o && o.status === 'preparing') {
+          a.status = 'cancelled';
+          this.cancel(o, 'appointment_cancelled', 'appointment_cancelled: not_confirmed', true);
+        }
+      }
+    }
     // Cours : séance jamais marquée faite 48 h après sa fin → remboursée.
     for (const o of this.state.orders) {
       if (o.kind !== 'lesson' || o.status !== 'preparing' || !o.lesson) continue;
@@ -488,12 +529,14 @@ export class DemoApi {
   private subtotal(o: DOrder): number {
     if (o.errand) return o.errand.budget; // courses au marché : le budget payé
     if (o.service) return o.serviceTotal ?? 0; // recharge ou facture : le montant payé
-    if (o.ticket || o.event || o.stay || o.rental || o.lesson) return o.ticketTotal ?? 0; // billets, nuits, jours
+    if (o.ticket || o.event || o.stay || o.rental || o.lesson || o.appointment)
+      return o.ticketTotal ?? 0; // billets, nuits, jours
     return o.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0);
   }
   private commission(o: DOrder): number {
     if (o.service) return o.serviceMargin ?? 0;
-    if (o.ticket || o.event || o.stay || o.rental || o.lesson) return o.ticketCommission ?? 0;
+    if (o.ticket || o.event || o.stay || o.rental || o.lesson || o.appointment)
+      return o.ticketCommission ?? 0;
     return o.items.reduce((n, i) => n + i.commission, 0);
   }
   private sellerNet(o: DOrder): number {
@@ -561,6 +604,7 @@ export class DemoApi {
       stay: o.stay ?? null,
       rental: o.rental ?? null,
       lesson: o.lesson ?? null,
+      appointment: o.appointment ?? null,
       errand: o.errand
         ? {
             lines: o.errand.lines,
@@ -930,6 +974,13 @@ export class DemoApi {
           `${codes.length} billet(s) vendu(s) pour « ${o.event!.title} ».`,
           '/vendeur/evenements',
         );
+        continue;
+      }
+      if (o.kind === 'appointment' && o.appointment) {
+        // Rendez-vous payé d'avance : confirmé, sans code.
+        o.sellerAcceptDeadline = null;
+        this.moveTo(o, 'preparing', 'booking_confirmed');
+        this.appointmentBooked(o.appointment.appointmentId);
         continue;
       }
       if (o.kind === 'lesson' && o.lesson) {
@@ -1354,7 +1405,8 @@ export class DemoApi {
       o.kind !== 'event' &&
       o.kind !== 'stay' &&
       o.kind !== 'rental' &&
-      o.kind !== 'lesson'
+      o.kind !== 'lesson' &&
+      o.kind !== 'appointment'
     )
       return; // pas de vendeur
     const amount = this.sellerNet(o);
@@ -1457,6 +1509,57 @@ export class DemoApi {
     });
     this.paymentSucceeded((pay.body as S['Payment']).id);
     return c.orders[0]!.id;
+  }
+
+  /** Date et heure lisibles (heure de Brazzaville). */
+  private whenLabel(iso: string): string {
+    return new Date(iso).toLocaleString('fr-FR', {
+      timeZone: 'Africa/Brazzaville',
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  /** État d'un rendez-vous : celui de sa commande s'il est payé d'avance. */
+  private appointmentStatus(
+    a: NonNullable<DemoState['appointments']>[number],
+  ): S['Appointment']['status'] {
+    if (!a.orderId) return a.status;
+    const o = this.state.orders.find((x) => x.id === a.orderId);
+    if (!o) return 'cancelled';
+    if (o.status === 'pending_payment') {
+      const c = this.state.checkouts.find((x) => x.id === o.checkoutId);
+      return c && c.expiresAt > this.iso() ? 'pending_payment' : 'cancelled';
+    }
+    if (o.status === 'preparing') return 'booked';
+    if (['delivered', 'completed', 'disputed'].includes(o.status)) return 'done';
+    return 'cancelled';
+  }
+
+  /** Rendez-vous confirmé : messages au patient et au cabinet. */
+  private appointmentBooked(id: string): void {
+    const a = this.state.appointments?.find((x) => x.id === id);
+    const c = a && this.state.clinics?.find((x) => x.sellerId === a.sellerId);
+    if (!a || !c) return;
+    const service = c.services.find((s) => s.id === a.serviceId)!;
+    const when = this.whenLabel(a.startsAt);
+    this.notify(
+      a.patientId,
+      'appointment_booked',
+      'Rendez-vous confirmé',
+      `${c.practitioner}, ${when}, ${c.address}. ${a.pay === 'online' ? 'Consultation payée.' : `À régler sur place : ${formatXaf(service.price)}.`} Annulation possible jusqu'à 2 h avant.`,
+      '/sante/rendez-vous',
+    );
+    this.notify(
+      this.shop(a.sellerId).userId,
+      'appointment_new',
+      'Nouveau rendez-vous',
+      `${a.patientName} — ${service.title}, ${when}.`,
+      '/vendeur/agenda',
+    );
   }
 
   /** Données de départ : un paiement validé sans attendre le code PIN. */
@@ -3803,6 +3906,460 @@ export class DemoApi {
           true,
         );
         return { id: o.id, status: o.status };
+      },
+    );
+
+    // Santé : rendez-vous médecin ------------------------------------------------------
+    const HEALTH_CATEGORY = '10000000-0000-4000-8000-000000000020';
+    const clinics = () => (this.state.clinics ??= []);
+    const appointments = () => (this.state.appointments ??= []);
+    type Cl = NonNullable<DemoState['clinics']>[number];
+    type Ap = NonNullable<DemoState['appointments']>[number];
+    const profileView = (c: Cl): S['ClinicProfile'] => {
+      const shop = this.shop(c.sellerId);
+      return {
+        id: shop.id,
+        clinic: shop.shopName,
+        city: shop.city,
+        zone: this.zone(shop.pickupZoneId).name,
+        verified: shop.verificationStatus === 'verified',
+        practitioner: c.practitioner,
+        specialty: c.specialty,
+        address: c.address,
+        landmark: c.landmark,
+        about: c.about,
+        payment: c.payment,
+        hours: c.hours,
+      };
+    };
+    const clinicView = (c: Cl): S['Clinic'] => ({
+      ...profileView(c),
+      services: c.services.filter((s) => s.active),
+    });
+    const findClinic = (id: string) => {
+      const c = clinics().find((x) => x.sellerId === id);
+      if (!c || this.shop(c.sellerId).shopType !== 'clinic') throw notFound('Cabinet');
+      return c;
+    };
+    const holds = (sellerId: string) =>
+      appointments().filter(
+        (a) => a.sellerId === sellerId && this.appointmentStatus(a) !== 'cancelled',
+      );
+    const apView = (a: Ap): S['Appointment'] => {
+      const c = clinics().find((x) => x.sellerId === a.sellerId)!;
+      const service = c.services.find((s) => s.id === a.serviceId)!;
+      const o = a.orderId ? this.state.orders.find((x) => x.id === a.orderId) : null;
+      return {
+        id: a.id,
+        clinicId: a.sellerId,
+        clinic: this.shop(a.sellerId).shopName,
+        practitioner: c.practitioner,
+        address: c.address,
+        service: service.title,
+        minutes: service.minutes,
+        price: service.price,
+        patient: a.patientName,
+        phone: this.state.users.find((u) => u.id === a.patientId)?.phone ?? '',
+        reason: a.reason,
+        startsAt: a.startsAt,
+        pay: a.pay,
+        orderId: a.orderId,
+        status: this.appointmentStatus(a),
+        doneAt: a.doneAt ?? o?.deliveredAt ?? null,
+      };
+    };
+    const domainHealth = <T>(run: () => T): T => {
+      try {
+        return run();
+      } catch (error) {
+        if (error instanceof DomainError) throw new DemoError(422, error.code, error.message);
+        throw error;
+      }
+    };
+    const cancelAp = (a: Ap, reason: string) => {
+      a.status = 'cancelled';
+      const o = a.orderId ? this.state.orders.find((x) => x.id === a.orderId) : null;
+      if (o) this.cancel(o, 'appointment_cancelled', `appointment_cancelled: ${reason}`, true);
+      const c = clinics().find((x) => x.sellerId === a.sellerId)!;
+      this.notify(
+        a.patientId,
+        'appointment_cancelled',
+        'Rendez-vous annulé',
+        `Rendez-vous avec ${c.practitioner} du ${this.whenLabel(a.startsAt)} annulé.${o?.refundedAmount ? ` ${formatXaf(o.refundedAmount)} vous sont remboursés.` : ''}`,
+        '/sante/rendez-vous',
+      );
+    };
+
+    this.on('GET', '/v1/health/clinics', ({ query }): Ok<'/v1/health/clinics', 'get'> => {
+      const city = query.get('city');
+      const specialty = query.get('specialty');
+      return {
+        items: clinics()
+          .filter((c) => {
+            const shop = this.shop(c.sellerId);
+            return (
+              shop.shopType === 'clinic' &&
+              shop.isOpen &&
+              shop.verificationStatus !== 'suspended' &&
+              (!city || shop.city === city) &&
+              (!specialty || c.specialty === specialty) &&
+              c.services.some((s) => s.active)
+            );
+          })
+          .map(clinicView),
+      };
+    });
+    this.on('GET', '/v1/health/clinics/{id}', ({ params }): Ok<'/v1/health/clinics/{id}', 'get'> =>
+      clinicView(findClinic(String(params.id))),
+    );
+    this.on(
+      'GET',
+      '/v1/health/clinics/{id}/slots',
+      ({ params, query }): Ok<'/v1/health/clinics/{id}/slots', 'get'> => {
+        const c = findClinic(String(params.id));
+        const date = String(query.get('date') ?? '');
+        const service = c.services.find((s) => s.id === query.get('serviceId') && s.active);
+        if (!service || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw notFound('Cabinet');
+        const busy = holds(c.sellerId);
+        const soon = this.now().getTime() + 30 * 60_000;
+        return {
+          date,
+          slots: daySlots(date, c.hours, service.minutes)
+            .map((time) => {
+              const start = lessonStart(date, time).getTime();
+              const end = start + service.minutes * 60_000;
+              return {
+                time,
+                start,
+                free: !busy.some(
+                  (b) => Date.parse(b.startsAt) < end && start < Date.parse(b.endsAt),
+                ),
+              };
+            })
+            .filter((s) => s.start >= soon)
+            .map(({ time, free }) => ({ time, free })),
+        };
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/health/clinics/{id}/appointments',
+      (ctx): Ok<'/v1/health/clinics/{id}/appointments', 'post', 201> => {
+        const me = ctx.user();
+        const c = findClinic(String(ctx.params.id));
+        const shop = this.shop(c.sellerId);
+        const service = c.services.find((s) => s.id === ctx.body.serviceId && s.active);
+        if (!service) throw notFound('Cabinet');
+        if (!shop.isOpen)
+          throw conflict('clinic_unavailable', 'Ce cabinet ne prend pas de rendez-vous');
+        if (shop.userId === me.id)
+          throw conflict('own_clinic', 'Vous ne pouvez pas prendre rendez-vous chez vous');
+        const pay = ctx.body.pay === 'online' ? 'online' : 'onsite';
+        const patient = String(ctx.body.patient ?? '').trim();
+        if (patient.length < 2) throw new DemoError(400, 'validation_error', 'Nom du patient');
+        if (c.payment !== 'both' && c.payment !== pay)
+          throw new DemoError(
+            422,
+            'payment_unavailable',
+            c.payment === 'online'
+              ? 'Ce cabinet demande le paiement à la réservation'
+              : 'Ce cabinet se règle sur place',
+          );
+        const date = String(ctx.body.date);
+        const start = domainHealth(() =>
+          appointmentStart(date, String(ctx.body.time), c.hours, service.minutes, this.now()),
+        );
+        const end = new Date(start.getTime() + service.minutes * 60_000);
+        const mine = holds(c.sellerId);
+        if (
+          mine.some(
+            (b) => Date.parse(b.startsAt) < end.getTime() && start.getTime() < Date.parse(b.endsAt),
+          )
+        )
+          throw conflict('slot_taken', 'Ce créneau vient d’être pris');
+        if (
+          mine.some(
+            (b) =>
+              b.patientId === me.id &&
+              b.startsAt > this.iso() &&
+              congoDate(new Date(b.startsAt)) === date,
+          )
+        )
+          throw conflict('already_booked', 'Vous avez déjà un rendez-vous ce jour-là ici');
+        const a: Ap = {
+          id: this.deps.newId(),
+          sellerId: c.sellerId,
+          serviceId: service.id,
+          patientId: me.id,
+          patientName: patient,
+          reason: String(ctx.body.reason ?? '').trim() || null,
+          startsAt: start.toISOString(),
+          endsAt: end.toISOString(),
+          pay,
+          orderId: null,
+          status: 'booked',
+          remindedAt: null,
+          doneAt: null,
+          createdAt: this.iso(),
+        };
+        appointments().unshift(a);
+        if (pay === 'onsite') {
+          this.appointmentBooked(a.id);
+          return { appointmentId: a.id, checkoutId: null, orderId: null, total: service.price };
+        }
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: me.id,
+          sellerId: shop.id,
+          status: 'pending_payment',
+          items: [],
+          deliveryFee: 0,
+          courierShare: 0,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: shop.pickupZoneId,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: me.fullName || 'Client Zandu',
+            phone: me.phone,
+            landmark: c.address,
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'appointment_booked', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+          kind: 'appointment',
+          appointment: {
+            appointmentId: a.id,
+            clinicId: shop.id,
+            clinic: shop.shopName,
+            practitioner: c.practitioner,
+            specialty: c.specialty,
+            address: c.address,
+            landmark: c.landmark,
+            serviceId: service.id,
+            service: service.title,
+            minutes: service.minutes,
+            price: service.price,
+            patient,
+            startsAt: a.startsAt,
+            reason: a.reason,
+          },
+          ticketTotal: service.price,
+          ticketCommission: lineCommission(service.price, commissionRateBps(HEALTH_CATEGORY)),
+        };
+        checkout.orderIds = [order.id];
+        a.orderId = order.id;
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        return {
+          appointmentId: a.id,
+          checkoutId: checkout.id,
+          orderId: order.id,
+          total: service.price,
+        };
+      },
+      201,
+    );
+    this.on('GET', '/v1/health/appointments', ({ user }): Ok<'/v1/health/appointments', 'get'> => {
+      const me = user();
+      return {
+        items: appointments()
+          .filter((a) => a.patientId === me.id)
+          .sort((x, y) => y.startsAt.localeCompare(x.startsAt))
+          .map(apView),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/health/appointments/{id}/cancel',
+      ({ user, params }): Ok<'/v1/health/appointments/{id}/cancel', 'post'> => {
+        const me = user();
+        const a = appointments().find((x) => x.id === params.id && x.patientId === me.id);
+        if (!a) throw notFound('Rendez-vous');
+        const status = this.appointmentStatus(a);
+        if (status !== 'booked' && status !== 'pending_payment')
+          throw conflict('not_cancellable', 'Ce rendez-vous n’est plus à venir');
+        if (!appointmentCancellable(new Date(a.startsAt), this.now()))
+          throw conflict(
+            'too_late_to_cancel',
+            `Annulation possible jusqu'à ${HEALTH.cancelUntilHours} h avant`,
+          );
+        cancelAp(a, 'patient');
+        return apView(a);
+      },
+    );
+    const clinicOf = (u: DUser) => {
+      const shop = this.shopOf(u);
+      if (shop.shopType !== 'clinic')
+        throw new DemoError(403, 'not_a_clinic', 'Réservé aux cabinets médicaux');
+      return shop;
+    };
+    const sellerClinic = (sellerId: string): S['SellerClinic'] => {
+      const c = clinics().find((x) => x.sellerId === sellerId);
+      return { profile: c ? profileView(c) : null, services: c ? c.services : [] };
+    };
+    this.on('GET', '/v1/seller/clinic', ({ user }): Ok<'/v1/seller/clinic', 'get'> =>
+      sellerClinic(clinicOf(user()).id),
+    );
+    this.on('PUT', '/v1/seller/clinic', ({ user, body }): Ok<'/v1/seller/clinic', 'put'> => {
+      const shop = clinicOf(user());
+      const hours = domainHealth(() => normalizeHours((body.hours ?? []) as S['ClinicHours'][]));
+      const practitioner = String(body.practitioner ?? '').trim();
+      const address = String(body.address ?? '').trim();
+      if (
+        practitioner.length < 3 ||
+        address.length < 3 ||
+        !(HEALTH.specialties as readonly string[]).includes(String(body.specialty))
+      )
+        throw new DemoError(400, 'validation_error', 'Fiche incomplète');
+      const fields = {
+        practitioner,
+        specialty: body.specialty as S['Specialty'],
+        address,
+        landmark: String(body.landmark ?? '').trim(),
+        about: String(body.about ?? '').trim(),
+        payment: ((HEALTH.payments as readonly string[]).includes(String(body.payment))
+          ? body.payment
+          : 'both') as S['ClinicPayment'],
+        hours,
+      };
+      const c = clinics().find((x) => x.sellerId === shop.id);
+      if (c) Object.assign(c, fields);
+      else clinics().push({ sellerId: shop.id, services: [], ...fields });
+      return sellerClinic(shop.id);
+    });
+    this.on(
+      'POST',
+      '/v1/seller/clinic/services',
+      ({ user, body }): Ok<'/v1/seller/clinic/services', 'post', 201> => {
+        const shop = clinicOf(user());
+        const c = clinics().find((x) => x.sellerId === shop.id);
+        if (!c) throw conflict('clinic_profile_missing', 'Renseignez d’abord la fiche du cabinet');
+        const minutes = Number(body.minutes);
+        const price = Number(body.price);
+        const title = String(body.title ?? '').trim();
+        if (
+          title.length < 3 ||
+          !(HEALTH.durations as readonly number[]).includes(minutes) ||
+          !(price >= HEALTH.minPrice && price <= HEALTH.maxPrice)
+        )
+          throw new DemoError(400, 'validation_error', 'Acte incomplet');
+        c.services.push({ id: this.deps.newId(), title, minutes, price, active: true });
+        return sellerClinic(shop.id);
+      },
+      201,
+    );
+    this.on(
+      'PATCH',
+      '/v1/seller/clinic/services/{id}',
+      ({ user, params, body }): Ok<'/v1/seller/clinic/services/{id}', 'patch'> => {
+        const shop = clinicOf(user());
+        const s = clinics()
+          .find((x) => x.sellerId === shop.id)
+          ?.services.find((x) => x.id === params.id);
+        if (!s) throw notFound('Acte');
+        if (body.price !== undefined) s.price = Number(body.price);
+        if (body.active !== undefined) s.active = Boolean(body.active);
+        return sellerClinic(shop.id);
+      },
+    );
+    this.on(
+      'GET',
+      '/v1/seller/appointments',
+      ({ user, query }): Ok<'/v1/seller/appointments', 'get'> => {
+        const shop = clinicOf(user());
+        const date = query.get('date') ?? congoDate(this.now());
+        return {
+          items: appointments()
+            .filter(
+              (a) =>
+                a.sellerId === shop.id &&
+                congoDate(new Date(a.startsAt)) === date &&
+                this.appointmentStatus(a) !== 'pending_payment',
+            )
+            .sort((x, y) => x.startsAt.localeCompare(y.startsAt))
+            .map(apView),
+        };
+      },
+    );
+    const ownAp = (u: DUser, id: string) => {
+      const shop = clinicOf(u);
+      const a = appointments().find((x) => x.id === id && x.sellerId === shop.id);
+      if (!a) throw notFound('Rendez-vous');
+      if (this.appointmentStatus(a) !== 'booked')
+        throw conflict('invalid_transition', 'Rendez-vous déjà traité ou annulé');
+      return a;
+    };
+    this.on(
+      'POST',
+      '/v1/seller/appointments/{id}/done',
+      ({ user, params }): Ok<'/v1/seller/appointments/{id}/done', 'post'> => {
+        const a = ownAp(user(), String(params.id));
+        if (!appointmentDoneOpen(new Date(a.startsAt), this.now()))
+          throw conflict('not_started', 'Le rendez-vous n’a pas encore commencé');
+        a.status = 'done';
+        a.doneAt = this.iso();
+        const o = a.orderId ? this.state.orders.find((x) => x.id === a.orderId) : null;
+        if (o) {
+          o.deliveredAt = this.iso();
+          o.disputeWindowEndsAt = this.iso(DISPUTE_WINDOW_HOURS * 3_600_000);
+          this.moveTo(o, 'delivered', 'job_done');
+          this.notify(
+            o.buyerId,
+            'appointment_done',
+            'Consultation faite',
+            `Consultation chez ${o.appointment!.clinic} marquée faite. Un problème ? Signalez-le sous 48 h.`,
+            `/commande/${o.id}`,
+          );
+        }
+        return apView(a);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/appointments/{id}/no-show',
+      ({ user, params }): Ok<'/v1/seller/appointments/{id}/no-show', 'post'> => {
+        const a = ownAp(user(), String(params.id));
+        if (a.pay !== 'onsite')
+          throw conflict(
+            'paid_online',
+            'Payé d’avance : marquez la consultation faite ou annulez-la',
+          );
+        if (!appointmentDoneOpen(new Date(a.startsAt), this.now()))
+          throw conflict('not_started', 'Le rendez-vous n’a pas encore commencé');
+        a.status = 'no_show';
+        return apView(a);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/appointments/{id}/cancel',
+      ({ user, params, body }): Ok<'/v1/seller/appointments/{id}/cancel', 'post'> => {
+        const a = ownAp(user(), String(params.id));
+        if (a.startsAt <= this.iso())
+          throw conflict('already_started', 'Le rendez-vous a déjà commencé');
+        cancelAp(a, `cabinet : ${String(body.reason ?? '')}`);
+        return apView(a);
       },
     );
 

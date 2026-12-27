@@ -21,7 +21,12 @@ import { Timeline } from '../../src/ui/Timeline';
 import { CodeInput } from '../../src/ui/CodeInput';
 import { QrCode } from '../../src/ui/QrCode';
 import { formatDay } from '../../src/stayDates';
-import { lessonCancellable, rentalCancellable, stayCancellable } from '@zandu/domain';
+import {
+  appointmentCancellable,
+  lessonCancellable,
+  rentalCancellable,
+  stayCancellable,
+} from '@zandu/domain';
 import { DEMO, SERVER_PICKER } from '../../src/config';
 import { apiUrl, fetchOnServer, recetteHeaders } from '../../src/server';
 
@@ -588,6 +593,50 @@ function RentalPanel({ order, onChange }: { order: Order; onChange: () => void }
   );
 }
 
+/** Rendez-vous médecin payé d'avance : cabinet, heure, patient ; annulation 2 h avant. */
+function AppointmentPanel({ order, onChange }: { order: Order; onChange: () => void }) {
+  const a = order.appointment!;
+  const cancel = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/v1/health/appointments/{id}/cancel', {
+          params: { path: { id: a.appointmentId } },
+        }),
+      ),
+    onSuccess: onChange,
+  });
+  const cancellable =
+    order.status === 'preparing' && appointmentCancellable(new Date(a.startsAt), new Date());
+  return (
+    <>
+      <Card highlight={order.status === 'preparing'} testID="appointment-card">
+        <Eyebrow>{t.health.booked}</Eyebrow>
+        <Text style={styles.body}>{formatDateTime(a.startsAt)}</Text>
+        <Text style={styles.muted}>
+          {a.practitioner} · {a.service}
+        </Text>
+        <Text style={styles.muted}>
+          {a.clinic} · {a.address}
+        </Text>
+        <Text style={styles.muted}>{a.patient}</Text>
+      </Card>
+      <ErrorText message={cancel.error ? errorMessage(cancel.error) : null} />
+      {cancellable ? (
+        <>
+          <Text style={styles.muted}>{t.health.cancelHint}</Text>
+          <Button
+            label={t.health.cancel}
+            variant="secondary"
+            onPress={() => cancel.mutate()}
+            loading={cancel.isPending}
+            testID="appointment-cancel"
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
 /** Cours : une séance du forfait, élève, lieu, annulation remboursée jusqu'à 24 h avant. */
 function LessonPanel({ order, onChange }: { order: Order; onChange: () => void }) {
   const l = order.lesson!;
@@ -1060,9 +1109,11 @@ export default function OrderScreen() {
             ? t.rentals.daysCount(o.rental.days)
             : o.kind === 'lesson' && o.lesson
               ? t.lessons.session(o.lesson.session, o.lesson.sessions)
-              : o.items.length === 1
-                ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
-                : t.common.items(count);
+              : o.kind === 'appointment' && o.appointment
+                ? o.appointment.service
+                : o.items.length === 1
+                  ? `${o.items[0]!.quantity} × ${o.items[0]!.title}`
+                  : t.common.items(count);
   const done = o.status === 'delivered' || o.status === 'completed';
 
   return (
@@ -1112,9 +1163,11 @@ export default function OrderScreen() {
                         ? t.rentals.headline(o.status, o.rental.vehicle)
                         : o.kind === 'lesson' && o.lesson
                           ? t.lessons.headline(o.status, o.lesson.title)
-                          : o.kind === 'ticket' && o.ticket
-                            ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
-                            : t.orders.headline(o.status, o.seller.shopName)}
+                          : o.kind === 'appointment' && o.appointment
+                            ? t.health.headline(o.status, o.appointment.practitioner)
+                            : o.kind === 'ticket' && o.ticket
+                              ? t.bus.headline(o.status, o.ticket.fromCity, o.ticket.toCity)
+                              : t.orders.headline(o.status, o.seller.shopName)}
         </Text>
         <Text style={styles.muted}>
           {isParcel ? kindLabel : o.seller.shopName} · {formatDateTime(o.createdAt)}
@@ -1133,6 +1186,8 @@ export default function OrderScreen() {
         <RentalPanel order={o} onChange={refresh} />
       ) : o.kind === 'lesson' && o.lesson && o.status !== 'pending_payment' ? (
         <LessonPanel order={o} onChange={refresh} />
+      ) : o.kind === 'appointment' && o.appointment && o.status !== 'pending_payment' ? (
+        <AppointmentPanel order={o} onChange={refresh} />
       ) : o.kind === 'ticket' && o.ticket && o.status !== 'pending_payment' ? (
         <TicketPanel order={o} onChange={refresh} />
       ) : o.kind === 'service' && o.service ? (
@@ -1186,7 +1241,8 @@ export default function OrderScreen() {
       o.kind !== 'event' &&
       o.kind !== 'stay' &&
       o.kind !== 'rental' &&
-      o.kind !== 'lesson' ? (
+      o.kind !== 'lesson' &&
+      o.kind !== 'appointment' ? (
         <RiderReviewForm orderId={o.id} />
       ) : null}
 
@@ -1197,7 +1253,8 @@ export default function OrderScreen() {
       o.kind === 'event' ||
       o.kind === 'stay' ||
       o.kind === 'rental' ||
-      o.kind === 'lesson' ? null : (
+      o.kind === 'lesson' ||
+      o.kind === 'appointment' ? null : (
         <Card>
           <Timeline history={o.history} />
         </Card>
@@ -1210,7 +1267,8 @@ export default function OrderScreen() {
       o.kind === 'event' ||
       o.kind === 'stay' ||
       o.kind === 'rental' ||
-      o.kind === 'lesson' ? null : (
+      o.kind === 'lesson' ||
+      o.kind === 'appointment' ? null : (
         <Card>
           <Eyebrow>{t.orders.shippedTo}</Eyebrow>
           <Text style={styles.body}>

@@ -163,12 +163,15 @@ export interface DOrder {
     | 'event'
     | 'stay'
     | 'rental'
-    | 'lesson';
+    | 'lesson'
+    | 'appointment';
   /** Hôtel : séjour figé à la réservation (montant et commission dans ticketTotal). */
   stay?: NonNullable<S['OrderCore']['stay']>;
   rental?: NonNullable<S['OrderCore']['rental']>;
   /** Cours : une séance d'un forfait (montant et commission dans ticketTotal). */
   lesson?: NonNullable<S['OrderCore']['lesson']>;
+  /** Rendez-vous médecin payé d'avance (montant et commission dans ticketTotal). */
+  appointment?: NonNullable<S['OrderCore']['appointment']>;
   /** Billetterie : événement figé à l'achat (montant et commission dans ticketTotal). */
   event?: NonNullable<S['OrderCore']['event']>;
   /** Pressing : créneau de collecte, repères, étapes. */
@@ -437,6 +440,34 @@ export interface DemoState {
     }>;
   }>;
   /** Location de voitures : fiche du loueur et véhicules (jours loués : commandes « rental »). */
+  /** Santé : fiche des cabinets, leurs actes, et les rendez-vous (payés ou sur place). */
+  clinics?: Array<{
+    sellerId: string;
+    practitioner: string;
+    specialty: S['Specialty'];
+    address: string;
+    landmark: string;
+    about: string;
+    payment: S['ClinicPayment'];
+    hours: S['ClinicHours'][];
+    services: S['ClinicService'][];
+  }>;
+  appointments?: Array<{
+    id: string;
+    sellerId: string;
+    serviceId: string;
+    patientId: string;
+    patientName: string;
+    reason: string | null;
+    startsAt: string;
+    endsAt: string;
+    pay: 'online' | 'onsite';
+    orderId: string | null;
+    status: 'booked' | 'done' | 'no_show' | 'cancelled';
+    remindedAt: string | null;
+    doneAt: string | null;
+    createdAt: string;
+  }>;
   /** Cours et soutien scolaire : fiche du professeur et ses cours. */
   tutors?: Array<{
     sellerId: string;

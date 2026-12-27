@@ -3,6 +3,7 @@ import {
   BedDouble,
   Car,
   GraduationCap,
+  Stethoscope,
   Bike,
   Bus,
   Cross,
@@ -35,7 +36,8 @@ const ROLES: Array<{
     | '/vendeur/evenements'
     | '/vendeur/hotel'
     | '/vendeur/location'
-    | '/vendeur/cours';
+    | '/vendeur/cours'
+    | '/vendeur/agenda';
 }> = [
   { role: 'buyer', icon: ShoppingBag, home: '/' },
   { role: 'seller', icon: Store, home: '/vendeur' },
@@ -48,6 +50,7 @@ const ROLES: Array<{
   { role: 'hotel', icon: BedDouble, home: '/vendeur/hotel' },
   { role: 'rental', icon: Car, home: '/vendeur/location' },
   { role: 'tutor', icon: GraduationCap, home: '/vendeur/cours' },
+  { role: 'clinic', icon: Stethoscope, home: '/vendeur/agenda' },
 ];
 
 /**

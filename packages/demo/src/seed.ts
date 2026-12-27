@@ -66,6 +66,12 @@ export const DEMO_ACCOUNTS = {
     label: 'professeure',
     detail: 'Florence Ndinga · Cours Réussite (maths et physique, séances faites)',
   },
+  clinic: {
+    phone: '+242061000016',
+    name: 'Dr Didier Okemba',
+    label: 'médecin',
+    detail: 'Dr Didier Okemba · Cabinet médical Les Palmiers (agenda, consultations)',
+  },
   pressing: {
     phone: '+242061000010',
     name: 'Albertine Bouanga',
@@ -192,6 +198,14 @@ const SHOPS = [
     name: 'Cours Réussite',
     operator: 'airtel',
     categories: ['cours-soutien-scolaire'],
+  },
+  {
+    key: 'clinic',
+    phone: '+242061000016',
+    owner: 'Dr Didier Okemba',
+    name: 'Cabinet médical Les Palmiers',
+    operator: 'mtn',
+    categories: ['sante-rendez-vous'],
   },
   {
     key: 'pressing',
@@ -602,6 +616,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'hotel' || s.key === 'hotel2' ? { shopType: 'hotel' as const } : {}),
       ...(s.key === 'rental' ? { shopType: 'rental' as const } : {}),
       ...(s.key === 'tutor' ? { shopType: 'tutoring' as const } : {}),
+      ...(s.key === 'clinic' ? { shopType: 'clinic' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
@@ -1245,6 +1260,93 @@ export function createDemoState(deps: EngineDeps): DemoState {
     if (done.status >= 400) throw new Error(JSON.stringify(done.body));
     offset = realNow.getTime() - real().getTime();
     api.tick();
+  }
+
+  // Santé : un cabinet de médecine générale. L'acheteuse a rendez-vous demain matin (à régler
+  // sur place) ; l'agenda du jour a une consultation passée à marquer faite et une à venir.
+  const general = deps.newId();
+  const child = deps.newId();
+  const morning = { from: '08:00', to: '12:00' };
+  state.clinics = [
+    {
+      sellerId: shopIds.clinic!,
+      practitioner: 'Dr Didier Okemba',
+      specialty: 'generaliste',
+      address: 'Boulevard Lumumba, immeuble Les Palmiers, 1er étage',
+      landmark: 'Face à la pharmacie, entrée à gauche',
+      about: 'Médecine générale, suivi des enfants, certificats. Consultation sur rendez-vous.',
+      payment: 'both',
+      hours: [
+        ...[1, 2, 3, 4, 5].flatMap((day) => [
+          { day, ...morning },
+          { day, from: '15:00', to: '18:00' },
+        ]),
+        { day: 6, ...morning },
+      ],
+      services: [
+        {
+          id: general,
+          title: 'Consultation de médecine générale',
+          minutes: 30,
+          price: 10_000,
+          active: true,
+        },
+        {
+          id: child,
+          title: 'Consultation enfant (moins de 15 ans)',
+          minutes: 30,
+          price: 8000,
+          active: true,
+        },
+        { id: deps.newId(), title: 'Certificat médical', minutes: 15, price: 5000, active: true },
+      ],
+    },
+  ];
+  {
+    const at = (iso: string, minutes: number) => ({
+      startsAt: iso,
+      endsAt: new Date(Date.parse(iso) + minutes * 60_000).toISOString(),
+    });
+    const halfHour = (ms: number) => new Date(Math.floor(ms / 1_800_000) * 1_800_000).toISOString();
+    const christelle = state.users.find((u) => u.phone === '+242055443322')!;
+    const base = {
+      sellerId: shopIds.clinic!,
+      reason: null,
+      pay: 'onsite' as const,
+      orderId: null,
+      status: 'booked' as const,
+      remindedAt: null,
+      doneAt: null,
+      createdAt: when(-3),
+    };
+    state.appointments = [
+      {
+        ...base,
+        id: deps.newId(),
+        serviceId: child,
+        patientId: prisca.id,
+        patientName: 'Junior Nkounkou',
+        reason: 'Fièvre depuis deux jours, toux.',
+        ...at(new Date(`${dayOf(1)}T08:00:00Z`).toISOString(), 30),
+      },
+      {
+        ...base,
+        id: deps.newId(),
+        serviceId: general,
+        patientId: christelle.id,
+        patientName: 'Christelle Ngoma',
+        ...at(halfHour(realNow.getTime() - 3_600_000), 30),
+      },
+      {
+        ...base,
+        id: deps.newId(),
+        serviceId: general,
+        patientId: grace.id,
+        patientName: 'Grâce Loemba',
+        reason: 'Renouvellement d’ordonnance.',
+        ...at(halfHour(realNow.getTime() + 2 * 3_600_000), 30),
+      },
+    ];
   }
 
   // Pharmacies de garde : les deux pharmacies se relaient chaque nuit (19 h → 8 h).

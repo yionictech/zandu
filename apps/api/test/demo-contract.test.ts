@@ -201,6 +201,84 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
     expect(call(tutor, 'GET', '/v1/seller/tutoring').courses).toHaveLength(3);
     advance(lessonStart - advance(0));
 
+    // Santé : rendez-vous de demain (sur place) ; agenda du médecin ; rendez-vous payé d'avance.
+    const healthStart = advance(0);
+    const doctor = login(DEMO_ACCOUNTS.clinic.phone);
+    const cabinets = call(null, 'GET', '/v1/health/clinics', {
+      query: { city: 'Pointe-Noire', specialty: 'generaliste' },
+    }).items;
+    expect(cabinets).toHaveLength(1);
+    const cab = cabinets[0];
+    expect(cab.services.map((s: { price: number }) => s.price)).toEqual([10_000, 8000, 5000]);
+    const myVisits = call(buyer, 'GET', '/v1/health/appointments').items;
+    expect(myVisits[0]).toMatchObject({ status: 'booked', pay: 'onsite' });
+    const agenda = call(doctor, 'GET', '/v1/seller/appointments').items;
+    expect(agenda).toHaveLength(2);
+    expect(
+      call(doctor, 'POST', '/v1/seller/appointments/{id}/done', { params: { id: agenda[0].id } })
+        .status,
+    ).toBe('done');
+    expect(
+      call(doctor, 'POST', '/v1/seller/appointments/{id}/done', {
+        params: { id: agenda[1].id },
+        expect: 409,
+      }).error.code,
+    ).toBe('not_started');
+    // Mercredi prochain (heure du cabinet : 15 h à 18 h)
+    let visitDay = advance(0) + 2 * 86_400_000;
+    while (new Date(visitDay).getUTCDay() !== 3) visitDay += 86_400_000;
+    const visitDate = new Date(visitDay).toISOString().slice(0, 10);
+    const slotsDay = call(null, 'GET', '/v1/health/clinics/{id}/slots', {
+      params: { id: cab.id },
+      query: { date: visitDate, serviceId: cab.services[0].id },
+    });
+    expect(slotsDay.slots).toHaveLength(14);
+    const visit = call(buyer, 'POST', '/v1/health/clinics/{id}/appointments', {
+      params: { id: cab.id },
+      body: {
+        serviceId: cab.services[0].id,
+        date: visitDate,
+        time: '15:30',
+        pay: 'online',
+        patient: 'Prisca Nkounkou',
+      },
+      expect: 201,
+    });
+    expect(visit).toMatchObject({ total: 10_000 });
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: visit.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(20_000);
+    expect(call(buyer, 'GET', '/v1/orders/{id}', { params: { id: visit.orderId } })).toMatchObject({
+      kind: 'appointment',
+      status: 'preparing',
+    });
+    expect(
+      call(buyer, 'POST', '/v1/health/clinics/{id}/appointments', {
+        params: { id: cab.id },
+        body: {
+          serviceId: cab.services[0].id,
+          date: visitDate,
+          time: '15:30',
+          pay: 'onsite',
+          patient: 'Autre',
+        },
+        expect: 409,
+      }).error.code,
+    ).toBe('slot_taken');
+    expect(
+      call(buyer, 'POST', '/v1/health/appointments/{id}/cancel', {
+        params: { id: visit.appointmentId },
+      }).status,
+    ).toBe('cancelled');
+    expect(call(buyer, 'GET', '/v1/orders/{id}', { params: { id: visit.orderId } }).status).toBe(
+      'refunded',
+    );
+    expect(call(doctor, 'GET', '/v1/seller/clinic').services).toHaveLength(3);
+    advance(healthStart - advance(0));
+
     const seller = login(DEMO_ACCOUNTS.seller.phone);
     const dashboard = call(seller, 'GET', '/v1/seller/dashboard');
     expect(dashboard.toAccept.count).toBe(1);

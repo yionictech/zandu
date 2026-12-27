@@ -93,8 +93,11 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Cours et soutien scolaire** : professeurs par matière, niveau et lieu, séance ou forfait de
   4 ou 8 séances payé d'avance, professeur payé après chaque séance faite. Guide :
   [cours et soutien](docs/exploitation/cours-et-soutien.md).
-- **376 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), vingt-six parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Rendez-vous médecin** : cabinets par spécialité, créneaux libres, paiement d'avance (médecin
+  payé après la consultation) ou sur place, rappel la veille, annulation jusqu'à 2 h avant. Guide :
+  [santé](docs/exploitation/sante-rendez-vous.md).
+- **381 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), vingt-sept parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -137,7 +140,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 376 tests
+pnpm test            # 381 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 
