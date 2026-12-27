@@ -115,7 +115,7 @@ const delivery = {
 describe('Démonstration locale ⇄ contrat OpenAPI', () => {
   it('données de départ : catalogue, boutiques, commandes à traiter dans chaque espace', () => {
     const { call, login } = demo();
-    expect(call(null, 'GET', '/v1/categories')).toHaveLength(17);
+    expect(call(null, 'GET', '/v1/categories')).toHaveLength(18);
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });

@@ -1343,6 +1343,195 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/lessons/courses': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Cours particuliers et soutien scolaire (par ville, matière, niveau, lieu) */
+    get: operations['listLessonCourses'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/lessons/courses/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un cours, avec les séances déjà prises chez le professeur */
+    get: operations['getLessonCourse'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/lessons/courses/{id}/bookings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Réserver une séance ou un forfait (4 ou 8 séances, une par semaine) payé d'avance
+     * @description Une commande « lesson » par séance, dans un seul panier à payer. 409 slot_taken, tutor_unavailable, own_course ; 422 slot_unavailable, in_past, too_far, landmark_required (cours à domicile).
+     */
+    post: operations['bookLesson'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/lessons/orders/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Annuler une séance (remboursée) jusqu'à 24 h avant
+     * @description 409 too_late_to_cancel.
+     */
+    post: operations['cancelLesson'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/tutoring': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Ma fiche de professeur et mes cours
+     * @description 403 not_a_tutor. « profile » est null tant que la présentation n'est pas écrite.
+     */
+    get: operations['getSellerTutoring'];
+    /** Écrire sa présentation et ses quartiers */
+    put: operations['putSellerTutoring'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/tutoring/courses': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ajouter un cours (matière, niveau, lieu, durée, prix, créneaux)
+     * @description 409 tutor_profile_missing ; 422 bad_slot.
+     */
+    post: operations['createTutorCourse'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/tutoring/courses/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Changer le prix, les créneaux, retirer ou remettre un cours */
+    patch: operations['updateTutorCourse'];
+    trace?: never;
+  };
+  '/v1/seller/lessons': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes séances payées (à venir et des 7 derniers jours) */
+    get: operations['listSellerLessons'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/lessons/{id}/done': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Séance faite (après l'heure de fin) — 48 h de réclamation, puis versement
+     * @description 409 lesson_not_finished.
+     */
+    post: operations['markLessonDone'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/lessons/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Annuler une séance à venir (parent remboursé)
+     * @description 409 lesson_started.
+     */
+    post: operations['cancelSellerLesson'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/events': {
     parameters: {
       query?: never;
@@ -4908,7 +5097,8 @@ export interface components {
         | 'laundry'
         | 'event'
         | 'stay'
-        | 'rental';
+        | 'rental'
+        | 'lesson';
       /** @description Courses au marché (liste complète pour le livreur) */
       errand: null | {
         lines: string[];
@@ -5121,7 +5311,8 @@ export interface components {
         | 'laundry'
         | 'event'
         | 'stay'
-        | 'rental';
+        | 'rental'
+        | 'lesson';
       /** @description Billetterie — événement figé à l'achat (billets dans /v1/events/orders/{id}/tickets) */
       event?: null | {
         /** Format: uuid */
@@ -5184,6 +5375,27 @@ export interface components {
         note: string | null;
         /** Format: date-time */
         pickedUpAt: string | null;
+      };
+      /** @description Cours — une séance (n / total du forfait), figée à la réservation ; deliveredAt quand le professeur l'a marquée faite. */
+      lesson?: null | {
+        /** Format: uuid */
+        tutorId: string;
+        tutor: string;
+        /** Format: uuid */
+        courseId: string;
+        title: string;
+        subject: components['schemas']['LessonSubject'];
+        level: components['schemas']['LessonLevel'];
+        mode: components['schemas']['LessonMode'];
+        place: string;
+        student: string;
+        /** Format: date-time */
+        startsAt: string;
+        minutes: number;
+        session: number;
+        sessions: number;
+        price: number;
+        note: string | null;
       };
       /** @description Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par le pressing. Le retour se valide avec le code du client (job-done). */
       laundry?: null | {
@@ -5392,6 +5604,50 @@ export interface components {
         conditions: string;
       };
       vehicles: components['schemas']['RentalVehicle'][];
+    };
+    /** @enum {string} */
+    LessonSubject:
+      'maths' | 'francais' | 'anglais' | 'physique' | 'svt' | 'informatique' | 'musique' | 'autre';
+    /** @enum {string} */
+    LessonLevel: 'primaire' | 'college' | 'lycee' | 'superieur' | 'adulte';
+    /**
+     * @description home = chez l'élève ; online = en ligne ; tutor = chez le professeur
+     * @enum {string}
+     */
+    LessonMode: 'home' | 'online' | 'tutor';
+    LessonSlot: {
+      /** @description 1 = lundi … 7 = dimanche */
+      day: number;
+      time: string;
+    };
+    LessonCourse: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      tutorId: string;
+      tutor: string;
+      city: string;
+      zone: string;
+      verified: boolean;
+      bio: string;
+      areas: string;
+      subject: components['schemas']['LessonSubject'];
+      level: components['schemas']['LessonLevel'];
+      mode: components['schemas']['LessonMode'];
+      title: string;
+      description: string;
+      minutes: number;
+      /** @description Prix d'une séance */
+      price: number;
+      slots: components['schemas']['LessonSlot'][];
+      active: boolean;
+    };
+    SellerTutoring: {
+      profile: null | {
+        bio: string;
+        areas: string;
+      };
+      courses: components['schemas']['LessonCourse'][];
     };
     /** @enum {string} */
     PotPurpose: 'mariage' | 'deuil' | 'anniversaire' | 'sante' | 'projet' | 'autre';
@@ -5669,7 +5925,8 @@ export interface components {
       | 'pressing'
       | 'events'
       | 'hotel'
-      | 'rental';
+      | 'rental'
+      | 'tutoring';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -8290,6 +8547,321 @@ export interface operations {
           };
         };
       };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  listLessonCourses: {
+    parameters: {
+      query?: {
+        city?: 'Brazzaville' | 'Pointe-Noire';
+        subject?: components['schemas']['LessonSubject'];
+        level?: components['schemas']['LessonLevel'];
+        mode?: components['schemas']['LessonMode'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['LessonCourse'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  getLessonCourse: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LessonCourse'] & {
+            /** @description Débuts des séances à venir déjà réservées */
+            taken: string[];
+          };
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  bookLesson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * Format: date
+           * @description Première séance
+           */
+          date: string;
+          time: string;
+          /** @enum {integer} */
+          sessions: 1 | 4 | 8;
+          student: string;
+          landmark?: string;
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Panier créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            orderIds: string[];
+            total: number;
+            sessions: number;
+          };
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  cancelLesson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  getSellerTutoring: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerTutoring'];
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  putSellerTutoring: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          bio: string;
+          areas?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerTutoring'];
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  createTutorCourse: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          subject: components['schemas']['LessonSubject'];
+          level: components['schemas']['LessonLevel'];
+          mode: components['schemas']['LessonMode'];
+          title: string;
+          description?: string;
+          /** @enum {integer} */
+          minutes: 60 | 90 | 120;
+          price: number;
+          slots: components['schemas']['LessonSlot'][];
+        };
+      };
+    };
+    responses: {
+      /** @description Créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerTutoring'];
+        };
+      };
+      403: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  updateTutorCourse: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          price?: number;
+          slots?: components['schemas']['LessonSlot'][];
+          active?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SellerTutoring'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  listSellerLessons: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              /** Format: uuid */
+              orderId: string;
+              ref: string;
+              status: components['schemas']['OrderStatus'];
+              parent: string;
+              phone: string;
+              student: string;
+              title: string;
+              mode: components['schemas']['LessonMode'];
+              place: string;
+              /** Format: date-time */
+              startsAt: string;
+              minutes: number;
+              session: number;
+              sessions: number;
+              note: string | null;
+              amount: number;
+              /** Format: date-time */
+              doneAt: string | null;
+            }[];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  markLessonDone: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['OrderStatusChange'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  cancelSellerLesson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['OrderStatusChange'];
       404: components['responses']['Error'];
       409: components['responses']['Error'];
     };

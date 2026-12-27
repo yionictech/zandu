@@ -51,6 +51,8 @@ tags:
     description: Hôtels et maisons d'hôtes (nuits payées d'avance, arrivée avec le code du client)
   - name: Location de voitures
     description: Véhicules avec ou sans chauffeur (retrait au code du client, payé après le retour)
+  - name: Cours
+    description: Cours particuliers et soutien scolaire (séances payées d'avance, professeur payé après chaque séance)
   - name: Cagnottes et tontines
     description: Cagnottes (dons par Mobile Money, versés à la clôture) et tontines (suivi du tour de rôle).
   - name: Gaz et eau
@@ -2123,6 +2125,276 @@ paths:
                 required: [ok]
                 properties:
                   ok: { type: boolean }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/lessons/courses:
+    get:
+      tags: [Cours]
+      summary: Cours particuliers et soutien scolaire (par ville, matière, niveau, lieu)
+      operationId: listLessonCourses
+      security: []
+      parameters:
+        - { name: city, in: query, schema: { type: string, enum: [Brazzaville, Pointe-Noire] } }
+        - { name: subject, in: query, schema: { $ref: '#/components/schemas/LessonSubject' } }
+        - { name: level, in: query, schema: { $ref: '#/components/schemas/LessonLevel' } }
+        - { name: mode, in: query, schema: { $ref: '#/components/schemas/LessonMode' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/LessonCourse' } }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/lessons/courses/{id}:
+    get:
+      tags: [Cours]
+      summary: Un cours, avec les séances déjà prises chez le professeur
+      operationId: getLessonCourse
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/LessonCourse' }
+                  - type: object
+                    required: [taken]
+                    properties:
+                      taken:
+                        type: array
+                        items: { type: string, format: date-time }
+                        description: Débuts des séances à venir déjà réservées
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/lessons/courses/{id}/bookings:
+    post:
+      tags: [Cours]
+      summary: Réserver une séance ou un forfait (4 ou 8 séances, une par semaine) payé d'avance
+      description: >-
+        Une commande « lesson » par séance, dans un seul panier à payer. 409 slot_taken,
+        tutor_unavailable, own_course ; 422 slot_unavailable, in_past, too_far, landmark_required
+        (cours à domicile).
+      operationId: bookLesson
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, time, sessions, student]
+              properties:
+                date: { type: string, format: date, description: Première séance }
+                time: { type: string, pattern: '^\d{2}:\d{2}$' }
+                sessions: { type: integer, enum: [1, 4, 8] }
+                student: { type: string, minLength: 2, maxLength: 80 }
+                landmark: { type: string, minLength: 3, maxLength: 200 }
+                note: { type: string, maxLength: 300 }
+      responses:
+        '201':
+          description: Panier créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderIds, total, sessions]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderIds: { type: array, items: { type: string, format: uuid } }
+                  total: { type: integer }
+                  sessions: { type: integer }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/lessons/orders/{id}/cancel:
+    post:
+      tags: [Cours]
+      summary: Annuler une séance (remboursée) jusqu'à 24 h avant
+      description: 409 too_late_to_cancel.
+      operationId: cancelLesson
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/tutoring:
+    get:
+      tags: [Cours]
+      summary: Ma fiche de professeur et mes cours
+      description: 403 not_a_tutor. « profile » est null tant que la présentation n'est pas écrite.
+      operationId: getSellerTutoring
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerTutoring' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Cours]
+      summary: Écrire sa présentation et ses quartiers
+      operationId: putSellerTutoring
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bio]
+              properties:
+                bio: { type: string, minLength: 10, maxLength: 2000 }
+                areas: { type: string, maxLength: 300 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerTutoring' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/seller/tutoring/courses:
+    post:
+      tags: [Cours]
+      summary: Ajouter un cours (matière, niveau, lieu, durée, prix, créneaux)
+      description: 409 tutor_profile_missing ; 422 bad_slot.
+      operationId: createTutorCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, level, mode, title, minutes, price, slots]
+              properties:
+                subject: { $ref: '#/components/schemas/LessonSubject' }
+                level: { $ref: '#/components/schemas/LessonLevel' }
+                mode: { $ref: '#/components/schemas/LessonMode' }
+                title: { type: string, minLength: 3, maxLength: 100 }
+                description: { type: string, maxLength: 1000 }
+                minutes: { type: integer, enum: [60, 90, 120] }
+                price: { type: integer, minimum: 1000, maximum: 100000 }
+                slots: { type: array, items: { $ref: '#/components/schemas/LessonSlot' } }
+      responses:
+        '201':
+          description: Créé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerTutoring' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/seller/tutoring/courses/{id}:
+    patch:
+      tags: [Cours]
+      summary: Changer le prix, les créneaux, retirer ou remettre un cours
+      operationId: updateTutorCourse
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                price: { type: integer, minimum: 1000, maximum: 100000 }
+                slots: { type: array, items: { $ref: '#/components/schemas/LessonSlot' } }
+                active: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SellerTutoring' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/seller/lessons:
+    get:
+      tags: [Cours]
+      summary: Mes séances payées (à venir et des 7 derniers jours)
+      operationId: listSellerLessons
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          orderId,
+                          ref,
+                          status,
+                          parent,
+                          phone,
+                          student,
+                          title,
+                          mode,
+                          place,
+                          startsAt,
+                          minutes,
+                          session,
+                          sessions,
+                          note,
+                          amount,
+                          doneAt,
+                        ]
+                      properties:
+                        orderId: { type: string, format: uuid }
+                        ref: { type: string }
+                        status: { $ref: '#/components/schemas/OrderStatus' }
+                        parent: { type: string }
+                        phone: { type: string }
+                        student: { type: string }
+                        title: { type: string }
+                        mode: { $ref: '#/components/schemas/LessonMode' }
+                        place: { type: string }
+                        startsAt: { type: string, format: date-time }
+                        minutes: { type: integer }
+                        session: { type: integer }
+                        sessions: { type: integer }
+                        note: { type: [string, 'null'] }
+                        amount: { type: integer }
+                        doneAt: { type: [string, 'null'], format: date-time }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/seller/lessons/{id}/done:
+    post:
+      tags: [Cours]
+      summary: Séance faite (après l'heure de fin) — 48 h de réclamation, puis versement
+      description: 409 lesson_not_finished.
+      operationId: markLessonDone
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/seller/lessons/{id}/cancel:
+    post:
+      tags: [Cours]
+      summary: Annuler une séance à venir (parent remboursé)
+      description: 409 lesson_started.
+      operationId: cancelSellerLesson
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatusChange' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /v1/events:
@@ -8249,7 +8521,20 @@ components:
           {
             type: string,
             enum:
-              [shop, parcel, ride, errand, service, booking, ticket, laundry, event, stay, rental],
+              [
+                shop,
+                parcel,
+                ride,
+                errand,
+                service,
+                booking,
+                ticket,
+                laundry,
+                event,
+                stay,
+                rental,
+                lesson,
+              ],
           }
         errand:
           description: Courses au marché (liste complète pour le livreur)
@@ -8535,7 +8820,21 @@ components:
           description: Points fidélité utilisés pour cette commande (payés par Zandu)
         kind:
           type: string
-          enum: [shop, parcel, ride, errand, service, booking, ticket, laundry, event, stay, rental]
+          enum:
+            [
+              shop,
+              parcel,
+              ride,
+              errand,
+              service,
+              booking,
+              ticket,
+              laundry,
+              event,
+              stay,
+              rental,
+              lesson,
+            ]
           description: >-
             shop = achat en boutique ; parcel = envoi de colis entre particuliers ; ride =
             course de moto-taxi ; errand = courses au marché ; service = recharge ou facture ;
@@ -8646,6 +8945,47 @@ components:
                 deposit: { type: integer, description: Caution à régler sur place }
                 note: { type: [string, 'null'] }
                 pickedUpAt: { type: [string, 'null'], format: date-time }
+        lesson:
+          description: >-
+            Cours — une séance (n / total du forfait), figée à la réservation ; deliveredAt quand
+            le professeur l'a marquée faite.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required:
+                [
+                  tutorId,
+                  tutor,
+                  courseId,
+                  title,
+                  subject,
+                  level,
+                  mode,
+                  place,
+                  student,
+                  startsAt,
+                  minutes,
+                  session,
+                  sessions,
+                  price,
+                  note,
+                ]
+              properties:
+                tutorId: { type: string, format: uuid }
+                tutor: { type: string }
+                courseId: { type: string, format: uuid }
+                title: { type: string }
+                subject: { $ref: '#/components/schemas/LessonSubject' }
+                level: { $ref: '#/components/schemas/LessonLevel' }
+                mode: { $ref: '#/components/schemas/LessonMode' }
+                place: { type: string }
+                student: { type: string }
+                startsAt: { type: string, format: date-time }
+                minutes: { type: integer }
+                session: { type: integer }
+                sessions: { type: integer }
+                price: { type: integer }
+                note: { type: [string, 'null'] }
         laundry:
           description: >-
             Pressing — créneau de collecte, repères, pièces ; collectedAt et readyAt déclarés par
@@ -8939,6 +9279,75 @@ components:
                 landmark: { type: string }
                 conditions: { type: string }
         vehicles: { type: array, items: { $ref: '#/components/schemas/RentalVehicle' } }
+    LessonSubject:
+      type: string
+      enum: [maths, francais, anglais, physique, svt, informatique, musique, autre]
+    LessonLevel:
+      type: string
+      enum: [primaire, college, lycee, superieur, adulte]
+    LessonMode:
+      type: string
+      enum: [home, online, tutor]
+      description: home = chez l'élève ; online = en ligne ; tutor = chez le professeur
+    LessonSlot:
+      type: object
+      required: [day, time]
+      properties:
+        day: { type: integer, minimum: 1, maximum: 7, description: 1 = lundi … 7 = dimanche }
+        time: { type: string, pattern: '^\d{2}:\d{2}$' }
+    LessonCourse:
+      type: object
+      required:
+        [
+          id,
+          tutorId,
+          tutor,
+          city,
+          zone,
+          verified,
+          bio,
+          areas,
+          subject,
+          level,
+          mode,
+          title,
+          description,
+          minutes,
+          price,
+          slots,
+          active,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        tutorId: { type: string, format: uuid }
+        tutor: { type: string }
+        city: { type: string }
+        zone: { type: string }
+        verified: { type: boolean }
+        bio: { type: string }
+        areas: { type: string }
+        subject: { $ref: '#/components/schemas/LessonSubject' }
+        level: { $ref: '#/components/schemas/LessonLevel' }
+        mode: { $ref: '#/components/schemas/LessonMode' }
+        title: { type: string }
+        description: { type: string }
+        minutes: { type: integer }
+        price: { type: integer, description: Prix d'une séance }
+        slots: { type: array, items: { $ref: '#/components/schemas/LessonSlot' } }
+        active: { type: boolean }
+    SellerTutoring:
+      type: object
+      required: [profile, courses]
+      properties:
+        profile:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [bio, areas]
+              properties:
+                bio: { type: string }
+                areas: { type: string }
+        courses: { type: array, items: { $ref: '#/components/schemas/LessonCourse' } }
     PotPurpose:
       type: string
       enum: [mariage, deuil, anniversaire, sante, projet, autre]
@@ -9322,7 +9731,7 @@ components:
         location: { $ref: '#/components/schemas/GeoPoint' }
     ShopType:
       type: string
-      enum: [shop, restaurant, artisan, pharmacy, bus, pressing, events, hotel, rental]
+      enum: [shop, restaurant, artisan, pharmacy, bus, pressing, events, hotel, rental, tutoring]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =

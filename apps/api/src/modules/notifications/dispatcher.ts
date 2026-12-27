@@ -58,7 +58,8 @@ interface OrderInfo {
     | 'laundry'
     | 'event'
     | 'stay'
-    | 'rental';
+    | 'rental'
+    | 'lesson';
   recipient_phone: string;
   sender_name: string | null;
   event_title: string | null;
@@ -73,6 +74,15 @@ interface OrderInfo {
     withDriver: boolean;
     deposit: number;
   } | null;
+  lesson: {
+    tutor: string;
+    title: string;
+    student: string;
+    place: string;
+    startsAt: string;
+    session: number;
+    sessions: number;
+  } | null;
 }
 
 /** « 12/01 » : jour et mois d'une date de séjour. */
@@ -85,7 +95,7 @@ async function orderInfo(db: Db, orderId: string): Promise<OrderInfo> {
             b.id AS buyer_id, b.phone AS buyer_phone, su.id AS seller_user_id, su.phone AS seller_phone,
             o.kind::text AS kind, o.shipping_address->>'phone' AS recipient_phone,
             o.pickup_address->>'name' AS sender_name, o.event->>'title' AS event_title, o.stay,
-            o.rental
+            o.rental, o.lesson
      FROM orders o
      JOIN users b ON b.id = o.buyer_id
      JOIN seller_profiles s ON s.id = o.seller_id
@@ -216,6 +226,59 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
           return [
             toBuyer(o, 'order_cancelled', { ref, refund }),
             toSeller(o, 'order_cancelled', { ref, refund: '' }),
+          ];
+        }
+        case 'order.disputed':
+          return [toSeller(o, 'seller_dispute_opened', { ref }), ...support(`Litige sur ${ref}`)];
+        default:
+          return [];
+      }
+    }
+    if (o.kind === 'lesson' && o.lesson) {
+      // Cours : payé (une notification par séance), séance faite, payé au professeur, annulé.
+      const l = o.lesson;
+      const when = formatDate(new Date(l.startsAt));
+      const session = l.sessions > 1 ? ` (séance ${l.session}/${l.sessions})` : '';
+      switch (event.topic) {
+        case 'order.paid':
+          // Forfait : un seul message pour toutes les séances, sur la première.
+          if (l.session !== 1) return [];
+          return [
+            toBuyer(o, 'lesson_paid', {
+              title: l.title,
+              tutor: l.tutor,
+              student: l.student,
+              when,
+              count: String(l.sessions),
+            }),
+            toSeller(o, 'lesson_new', {
+              title: l.title,
+              student: l.student,
+              when,
+              count: String(l.sessions),
+              place: l.place,
+            }),
+          ];
+        case 'order.delivered':
+          return [
+            toBuyer(o, 'lesson_done', {
+              title: l.title,
+              session,
+              deadline: formatDate(o.dispute_window_ends_at),
+            }),
+          ];
+        case 'order.completed':
+          return [
+            toSeller(o, 'seller_order_completed', {
+              ref,
+              amount: formatXaf(Number(event.payload.sellerNet ?? 0)),
+            }),
+          ];
+        case 'order.cancelled': {
+          const refund = o.refunded_amount > 0 ? formatXaf(o.refunded_amount) : '';
+          return [
+            toBuyer(o, 'lesson_cancelled', { title: l.title, when, refund }, 'sms'),
+            toSeller(o, 'lesson_cancelled_tutor', { title: l.title, when, student: l.student }),
           ];
         }
         case 'order.disputed':

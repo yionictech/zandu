@@ -96,6 +96,12 @@ export const CATEGORIES = [
     name: 'Location de véhicules',
   },
   {
+    id: '10000000-0000-4000-8000-000000000019',
+    parentId: null,
+    slug: 'cours-soutien-scolaire',
+    name: 'Cours et soutien scolaire',
+  },
+  {
     id: '10000000-0000-4000-8000-000000000014',
     parentId: '10000000-0000-4000-8000-000000000012',
     slug: 'eau',

@@ -1,5 +1,6 @@
 import type { TicketData } from '../bus/bus.routes.js';
 import type { EventData } from '../events/events.routes.js';
+import type { LessonData } from '../lessons/lessons.routes.js';
 import type { RentalData } from '../rentals/rentals.routes.js';
 import type { StayData } from '../stays/stays.routes.js';
 import type { LaundryData } from '../laundry/laundry.routes.js';
@@ -63,7 +64,8 @@ export interface OrderRow {
     | 'laundry'
     | 'event'
     | 'stay'
-    | 'rental';
+    | 'rental'
+    | 'lesson';
   pickup_zone_id: string | null;
   pickup_address: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -77,6 +79,7 @@ export interface OrderRow {
   event: EventData | null;
   stay: StayData | null;
   rental: RentalData | null;
+  lesson: LessonData | null;
 }
 
 /** Course au marché : liste, budget, montant dépensé, ticket (clé privée), marché. */
@@ -214,7 +217,14 @@ async function runEffects(
         // Recharge ou facture : rien à livrer.
         // Billet de bus : le contrôleur lit le code de chaque passager, pas de livraison.
         // Événement : le contrôleur lit le QR code de chaque billet, pas de livraison.
-        if (order.kind === 'service' || order.kind === 'ticket' || order.kind === 'event') break;
+        // Cours : le professeur marque la séance faite, pas de code à donner.
+        if (
+          order.kind === 'service' ||
+          order.kind === 'ticket' ||
+          order.kind === 'event' ||
+          order.kind === 'lesson'
+        )
+          break;
         const code = randomDigits(6);
         await tx.query('INSERT INTO deliveries (order_id, handover_code_hash) VALUES ($1, $2)', [
           order.id,
@@ -278,7 +288,8 @@ async function runEffects(
             order.kind === 'laundry' ||
             order.kind === 'event' ||
             order.kind === 'stay' ||
-            order.kind === 'rental') &&
+            order.kind === 'rental' ||
+            order.kind === 'lesson') &&
           release.sellerNet > 0 &&
           (await payoutSettings(tx)).mode === 'automatic'
         ) {
@@ -365,7 +376,8 @@ export interface OrderView {
     | 'laundry'
     | 'event'
     | 'stay'
-    | 'rental';
+    | 'rental'
+    | 'lesson';
   /** Envoi de colis : où le livreur enlève le colis, et ce qu'il contient. */
   pickupAddress: Record<string, unknown> | null;
   parcel: { size: string; description: string } | null;
@@ -391,6 +403,7 @@ export interface OrderView {
   event: EventData | null;
   stay: StayData | null;
   rental: RentalData | null;
+  lesson: LessonData | null;
   /** Recharge ou facture : demande et réponse du fournisseur (code du compteur, référence). */
   service: {
     type: 'airtime' | 'data' | 'bill';
@@ -488,6 +501,7 @@ function toOrderView(r: OrderViewRow): OrderView {
     event: r.event ?? null,
     stay: r.stay ?? null,
     rental: r.rental ?? null,
+    lesson: r.lesson ?? null,
     service: r.service
       ? {
           type: r.service.type,

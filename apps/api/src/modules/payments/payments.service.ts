@@ -335,7 +335,8 @@ export async function applyCollectionSignal(
         order.kind === 'laundry' ||
         order.kind === 'event' ||
         order.kind === 'stay' ||
-        order.kind === 'rental'
+        order.kind === 'rental' ||
+        order.kind === 'lesson'
       )
         // Artisan : devis accepté, rendez-vous confirmé. Bus : places confirmées.
         await applyOrderEvent(ctx, tx, order.id, { type: 'booking_confirmed' }, SYSTEM);

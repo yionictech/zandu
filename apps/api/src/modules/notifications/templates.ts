@@ -108,6 +108,16 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : retour du véhicule confirmé (${v.ref}). Un problème ? Signalez-le dans l'application avant ${v.deadline}.`,
   rental_cancelled: (v) =>
     `Zandu : location ${v.ref} annulée.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
+  lesson_paid: (v) =>
+    `Zandu : cours « ${v.title} » avec ${v.tutor} réservé pour ${v.student} (${v.count} séance(s), première le ${v.when}). Le professeur n'est payé qu'après chaque séance.`,
+  lesson_new: (v) =>
+    `Zandu : nouvel élève, ${v.student} — « ${v.title} », ${v.count} séance(s) dès le ${v.when}. Lieu : ${v.place}.`,
+  lesson_done: (v) =>
+    `Zandu : séance « ${v.title} »${v.session} marquée faite par le professeur. Un problème ? Signalez-le avant ${v.deadline}.`,
+  lesson_cancelled: (v) =>
+    `Zandu : séance « ${v.title} » du ${v.when} annulée.${v.refund ? ` ${v.refund} vous sont remboursés.` : ''}`,
+  lesson_cancelled_tutor: (v) =>
+    `Zandu : séance « ${v.title} » du ${v.when} avec ${v.student} annulée.`,
   pot_donation: (v) =>
     `Zandu : nouveau don de ${v.amount} pour « ${v.title} ». Total collecté : ${v.total}.`,
   pot_closed: (v) =>
@@ -218,6 +228,11 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   rental_picked: { title: 'Clés remises', fallback: false },
   rental_returned: { title: 'Véhicule rendu', fallback: false },
   rental_cancelled: { title: 'Location annulée', fallback: false },
+  lesson_paid: { title: 'Cours réservé', fallback: false },
+  lesson_new: { title: 'Nouvel élève', fallback: true },
+  lesson_done: { title: 'Séance faite', fallback: false },
+  lesson_cancelled: { title: 'Séance annulée', fallback: false },
+  lesson_cancelled_tutor: { title: 'Séance annulée', fallback: false },
   pot_donation: { title: 'Nouveau don', fallback: false },
   pot_closed: { title: 'Cagnotte close', fallback: true },
   pot_paid_out: { title: 'Cagnotte versée', fallback: true },
