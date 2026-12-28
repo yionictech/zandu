@@ -51,6 +51,7 @@ const SERVICES: Service[] = [
   { key: 'cours', label: t.services.lessons, icon: GraduationCap, href: '/cours' },
   { key: 'sante', label: t.services.health, icon: Stethoscope, href: '/sante' },
   { key: 'producteurs', label: t.services.farms, icon: Sprout, href: '/producteurs' },
+  { key: 'covoiturage', label: t.services.carpool, icon: Car, href: '/covoiturage' },
   { key: 'listings', label: t.services.listings, icon: Megaphone, href: '/annonces' },
   { key: 'topup', label: t.services.topup, icon: Smartphone, href: '/recharges' },
   { key: 'loyalty', label: t.services.loyalty, icon: Gift, href: '/fidelite' },

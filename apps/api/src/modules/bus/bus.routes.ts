@@ -1,12 +1,15 @@
 import { randomInt } from 'node:crypto';
 import {
   BUS,
+  CARPOOL,
   DomainError,
   freeSeats,
   lineCommission,
   parseCongoMobile,
   resolveCommissionRate,
   ticketCode,
+  tripLimits,
+  type TripMode,
 } from '@zandu/domain';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
@@ -49,6 +52,8 @@ interface TripRow {
   bus_label: string | null;
   departure_point: string;
   status: string;
+  mode: TripMode;
+  verified: boolean;
   cancel_reason: string | null;
   sold: number;
   boarded: number;
@@ -58,7 +63,7 @@ interface TripRow {
 
 const TRIPS = `SELECT t.id, t.seller_id, s.shop_name AS company, t.from_city, t.to_city, t.departs_at,
        t.duration_minutes, t.fare::int AS fare, t.seats, t.bus_label, t.departure_point, t.status,
-       t.cancel_reason, s.rating_avg::float AS rating_avg, s.rating_count,
+       t.mode, s.verification_status = 'verified' AS verified, t.cancel_reason, s.rating_avg::float AS rating_avg, s.rating_count,
        (SELECT count(*)::int FROM bus_tickets bt JOIN orders o ON o.id = bt.order_id
          WHERE bt.trip_id = t.id AND o.status NOT IN ('cancelled', 'refunded')) AS sold,
        (SELECT count(*)::int FROM bus_tickets bt WHERE bt.trip_id = t.id AND bt.boarded_at IS NOT NULL) AS boarded
@@ -69,6 +74,7 @@ const tripView = (r: TripRow) => ({
   company: {
     id: r.seller_id,
     name: r.company,
+    verified: r.verified,
     ratingAvg: r.rating_avg,
     ratingCount: r.rating_count,
   },
@@ -83,6 +89,7 @@ const tripView = (r: TripRow) => ({
   busLabel: r.bus_label,
   departurePoint: r.departure_point,
   status: r.status as 'scheduled' | 'departed' | 'cancelled',
+  mode: r.mode,
 });
 
 /** Places prises (commandes en attente de paiement comprises : la place est tenue 15 min). */
@@ -112,6 +119,7 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
           from: City,
           to: City,
           date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          mode: z.enum(['bus', 'carpool']).default('bus'),
         })
         .parse(request.query);
       // Journée de Brazzaville (UTC+1) : de 00 h à 24 h locales.
@@ -119,11 +127,11 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
       const end = new Date(start.getTime() + 86_400_000);
       const { rows } = await ctx.pool.query<TripRow>(
         `${TRIPS}
-         WHERE t.from_city = $1 AND t.to_city = $2 AND t.status = 'scheduled'
+         WHERE t.from_city = $1 AND t.to_city = $2 AND t.status = 'scheduled' AND t.mode = $6
            AND t.departs_at >= greatest($3::timestamptz, $5::timestamptz) AND t.departs_at < $4
            AND s.is_open AND s.verification_status <> 'suspended'
          ORDER BY t.departs_at LIMIT 50`,
-        [q.from, q.to, start, end, now()],
+        [q.from, q.to, start, end, now(), q.mode],
       );
       return { items: rows.map(tripView) };
     });
@@ -293,13 +301,19 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
 
       const companyOf = async (db: Db, userId: string | null) => {
         const shop = await shopOf(db, userId);
-        const { rows } = await db.query<{ shop_type: string }>(
-          'SELECT shop_type FROM seller_profiles WHERE id = $1',
+        const { rows } = await db.query<{ shop_type: string; verified: boolean }>(
+          `SELECT shop_type, verification_status = 'verified' AS verified
+           FROM seller_profiles WHERE id = $1`,
           [shop.id],
         );
-        if (rows[0]?.shop_type !== 'bus')
-          throw new HttpError(403, 'not_a_bus_company', 'Réservé aux compagnies de transport');
-        return shop;
+        const type = rows[0]?.shop_type;
+        if (type !== 'bus' && type !== 'carpool')
+          throw new HttpError(
+            403,
+            'not_a_bus_company',
+            'Réservé aux compagnies de transport et aux conducteurs',
+          );
+        return { ...shop, mode: type as TripMode, verified: rows[0]!.verified };
       };
       const ownTrip = async (db: Db, sellerId: string, id: string) => {
         const { rows } = await db.query<TripRow>(`${TRIPS} WHERE t.id = $1 AND t.seller_id = $2`, [
@@ -327,21 +341,41 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
             toCity: City,
             departsAt: z.iso.datetime(),
             durationMinutes: z.int().min(30).max(2880),
-            fare: z.int().min(BUS.minFare).max(BUS.maxFare),
-            seats: z.int().min(BUS.minSeats).max(BUS.maxSeats),
+            fare: z.int().min(CARPOOL.minFare).max(BUS.maxFare),
+            seats: z.int().min(CARPOOL.minSeats).max(BUS.maxSeats),
             busLabel: z.string().trim().max(60).optional(),
             departurePoint: z.string().trim().min(3).max(200),
           })
           .refine((b) => b.fromCity !== b.toCity, { message: 'Villes identiques' })
           .parse(request.body);
         const shop = await companyOf(ctx.pool, actor(request, 'seller').userId);
+        // Voiture : 7 places au plus, prix plus bas ; conducteur vérifié (pièce et permis).
+        const limits = tripLimits(shop.mode);
+        if (body.seats < limits.minSeats || body.seats > limits.maxSeats)
+          throw new HttpError(
+            422,
+            'bad_seats',
+            `Entre ${limits.minSeats} et ${limits.maxSeats} places`,
+          );
+        if (body.fare < limits.minFare || body.fare > limits.maxFare)
+          throw new HttpError(
+            422,
+            'bad_fare',
+            `Prix entre ${limits.minFare} et ${limits.maxFare} FCFA`,
+          );
+        if (shop.mode === 'carpool' && !shop.verified)
+          throw new HttpError(
+            403,
+            'driver_not_verified',
+            'Faites vérifier votre pièce d’identité et votre permis avant de publier un trajet',
+          );
         const departsAt = new Date(body.departsAt);
         if (departsAt.getTime() <= now().getTime())
           throw new HttpError(422, 'date_in_past', 'Choisissez une heure à venir');
         const { rows } = await ctx.pool.query<{ id: string }>(
           `INSERT INTO bus_trips (seller_id, from_city, to_city, departs_at, duration_minutes, fare, seats,
-                                  bus_label, departure_point, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+                                  bus_label, departure_point, created_at, mode)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
           [
             shop.id,
             body.fromCity,
@@ -353,6 +387,7 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
             body.busLabel || null,
             body.departurePoint,
             now(),
+            shop.mode,
           ],
         );
         const trip = await ownTrip(ctx.pool, shop.id, rows[0]!.id);

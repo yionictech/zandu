@@ -29,6 +29,7 @@ import {
   resolveDishOptions,
   titleWithOptions,
   BUS,
+  tripLimits,
   checkDuty,
   currentDuty,
   nextDuty,
@@ -5898,6 +5899,7 @@ export class DemoApi {
         company: {
           id: shop.id,
           name: shop.shopName,
+          verified: shop.verificationStatus === 'verified',
           ratingAvg: rating.avg,
           ratingCount: rating.count,
         },
@@ -5912,6 +5914,7 @@ export class DemoApi {
         busLabel: t.busLabel,
         departurePoint: t.departurePoint,
         status: t.status,
+        mode: t.mode ?? 'bus',
       };
     };
     const companyView = (t: Trip): S['CompanyTrip'] => ({
@@ -5942,6 +5945,7 @@ export class DemoApi {
           seats: s.seats,
           busLabel: s.busLabel,
           departurePoint: s.departurePoint,
+          mode: s.mode ?? 'bus',
           status: Date.parse(departsAt) < this.now().getTime() ? 'departed' : 'scheduled',
           cancelReason: null,
         });
@@ -5949,8 +5953,12 @@ export class DemoApi {
     };
     const company = (user: DUser) => {
       const shop = this.shopOf(user);
-      if (shop.shopType !== 'bus')
-        throw new DemoError(403, 'not_a_bus_company', 'Réservé aux compagnies de transport');
+      if (shop.shopType !== 'bus' && shop.shopType !== 'carpool')
+        throw new DemoError(
+          403,
+          'not_a_bus_company',
+          'Réservé aux compagnies de transport et aux conducteurs',
+        );
       return shop;
     };
     const ownTrip = (ctx: Ctx) => {
@@ -5967,6 +5975,7 @@ export class DemoApi {
       const from = query.get('from');
       const to = query.get('to');
       const date = query.get('date') ?? '';
+      const mode = query.get('mode') ?? 'bus';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
         throw new DemoError(400, 'validation_failed', 'Date invalide');
       materialize(date);
@@ -5979,6 +5988,7 @@ export class DemoApi {
             return (
               t.fromCity === from &&
               t.toCity === to &&
+              (t.mode ?? 'bus') === mode &&
               t.status === 'scheduled' &&
               at >= Math.max(start, now) &&
               at < start + 86_400_000 &&
@@ -6166,9 +6176,30 @@ export class DemoApi {
         const b = body as S['BusTrip'] & { departsAt: string };
         if (b.fromCity === b.toCity)
           throw new DemoError(400, 'validation_failed', 'Villes identiques');
+        const mode = shop.shopType === 'carpool' ? 'carpool' : 'bus';
+        const limits = tripLimits(mode);
+        if (Number(b.seats) < limits.minSeats || Number(b.seats) > limits.maxSeats)
+          throw new DemoError(
+            422,
+            'bad_seats',
+            `Entre ${limits.minSeats} et ${limits.maxSeats} places`,
+          );
+        if (Number(b.fare) < limits.minFare || Number(b.fare) > limits.maxFare)
+          throw new DemoError(
+            422,
+            'bad_fare',
+            `Prix entre ${limits.minFare} et ${limits.maxFare} FCFA`,
+          );
+        if (mode === 'carpool' && shop.verificationStatus !== 'verified')
+          throw new DemoError(
+            403,
+            'driver_not_verified',
+            'Faites vérifier votre pièce d’identité et votre permis avant de publier un trajet',
+          );
         if (Date.parse(b.departsAt) <= this.now().getTime())
           throw new DemoError(422, 'date_in_past', 'Choisissez une heure à venir');
         const t: Trip = {
+          mode,
           id: this.deps.newId(),
           sellerId: shop.id,
           fromCity: String(b.fromCity),

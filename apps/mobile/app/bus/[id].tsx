@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Lock, MapPin } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -15,7 +15,7 @@ import { useSession } from '../../src/session';
 import { colors, font, space } from '../../src/theme';
 import { Button } from '../../src/ui/Button';
 import { ErrorText, Field } from '../../src/ui/Form';
-import { Amount, Card, Eyebrow, Note } from '../../src/ui/kit';
+import { Amount, Badge, Card, Eyebrow, Note } from '../../src/ui/kit';
 import { Failure, Loading, Screen } from '../../src/ui/Layout';
 import { Text } from '../../src/ui/Text';
 
@@ -81,6 +81,7 @@ export default function BusTripScreen() {
         </>
       }
     >
+      {tr.mode === 'carpool' ? <Stack.Screen options={{ title: t.carpool.title }} /> : null}
       <Card highlight>
         <Eyebrow>{dayLong.format(new Date(tr.departsAt))}</Eyebrow>
         <Text style={styles.route} testID="bus-route">
@@ -93,6 +94,9 @@ export default function BusTripScreen() {
           {tr.company.name}
           {tr.busLabel ? ` · ${tr.busLabel}` : ''}
         </Text>
+        {tr.mode === 'carpool' && tr.company.verified ? (
+          <Badge label={t.carpool.verifiedDriver} tone="brand" />
+        ) : null}
         <View style={styles.inline}>
           <MapPin color={colors.muted} size={16} />
           <Text style={styles.muted}>{tr.departurePoint}</Text>
@@ -141,8 +145,8 @@ export default function BusTripScreen() {
           testID="bus-add-passenger"
         />
       ) : null}
-      <Note icon={Lock}>{t.bus.smsNote}</Note>
-      <Text style={styles.muted}>{t.bus.rules}</Text>
+      <Note icon={Lock}>{tr.mode === 'carpool' ? t.carpool.smsNote : t.bus.smsNote}</Note>
+      <Text style={styles.muted}>{tr.mode === 'carpool' ? t.carpool.rules : t.bus.rules}</Text>
     </Screen>
   );
 }

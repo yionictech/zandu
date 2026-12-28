@@ -39,7 +39,8 @@ function MyShop() {
         | 'rental'
         | 'tutoring'
         | 'clinic'
-        | 'farm';
+        | 'farm'
+        | 'carpool';
     }) => unwrap(await api.PATCH('/v1/seller/shop', { body })),
     onSuccess: (updated) => {
       queryClient.setQueryData(sellerKeys.shop, updated);
@@ -252,6 +253,22 @@ function MyShop() {
             label={t.farm.shopToggle}
             disabled={update.isPending}
             testID="shop-farm-toggle"
+          />
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text style={styles.cardTitle}>{t.carpool.driverShop}</Text>
+            <Text style={styles.muted}>{t.carpool.driverShopHint}</Text>
+          </View>
+          <Toggle
+            value={shopType === 'carpool'}
+            onChange={(next) => update.mutate({ shopType: next ? 'carpool' : 'shop' })}
+            label={t.carpool.driverShop}
+            disabled={update.isPending}
+            testID="shop-carpool-toggle"
           />
         </View>
       </Card>

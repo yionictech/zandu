@@ -941,6 +941,12 @@ paths:
             description: Jour à Brazzaville (AAAA-MM-JJ),
             schema: { type: string, format: date },
           }
+        - {
+            name: mode,
+            in: query,
+            description: 'bus, cars des compagnies (par défaut), ou carpool, covoiturage',
+            schema: { $ref: '#/components/schemas/TripMode' },
+          }
       responses:
         '200':
           description: OK
@@ -1080,8 +1086,16 @@ paths:
                 toCity: { type: string }
                 departsAt: { type: string, format: date-time }
                 durationMinutes: { type: integer, minimum: 30, maximum: 2880 }
-                fare: { type: integer, minimum: 1000, maximum: 100000 }
-                seats: { type: integer, minimum: 8, maximum: 90 }
+                fare:
+                  type: integer
+                  minimum: 500
+                  maximum: 100000
+                  description: Car 1 000 à 100 000 ; covoiturage 500 à 50 000
+                seats:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+                  description: Car 8 à 90 places ; covoiturage 1 à 7
                 busLabel: { type: string, maxLength: 60 }
                 departurePoint: { type: string, minLength: 3, maxLength: 200 }
       responses:
@@ -9546,15 +9560,18 @@ components:
           seatsLeft,
           departurePoint,
           status,
+          mode,
         ]
       properties:
         id: { type: string, format: uuid }
         company:
           type: object
-          required: [id, name, ratingCount]
+          description: Compagnie de transport, ou conducteur pour un covoiturage
+          required: [id, name, verified, ratingCount]
           properties:
             id: { type: string, format: uuid }
             name: { type: string }
+            verified: { type: boolean }
             ratingAvg: { type: [number, 'null'] }
             ratingCount: { type: integer }
         fromCity: { type: string }
@@ -9568,6 +9585,11 @@ components:
         busLabel: { type: [string, 'null'] }
         departurePoint: { type: string }
         status: { type: string, enum: [scheduled, departed, cancelled] }
+        mode: { $ref: '#/components/schemas/TripMode' }
+    TripMode:
+      type: string
+      enum: [bus, carpool]
+      description: bus = car d'une compagnie ; carpool = covoiturage (voiture d'un particulier vérifié, 7 places au plus)
     CompanyTrip:
       allOf:
         - $ref: '#/components/schemas/BusTrip'
@@ -10398,11 +10420,12 @@ components:
           tutoring,
           clinic,
           farm,
+          carpool,
         ]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =
-        compagnie de transport (billets de bus)
+        compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage
     DishOptions:
       description: Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions
       type: array

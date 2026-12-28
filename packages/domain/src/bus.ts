@@ -40,3 +40,29 @@ export function freeSeats(total: number, taken: readonly number[], count: number
   for (let n = 1; n <= total && seats.length < count; n++) if (!busy.has(n)) seats.push(n);
   return seats;
 }
+
+/**
+ * Covoiturage entre villes : un particulier vérifié propose les places libres de sa voiture.
+ * Même réservation que le bus (places payées d'avance, code par passager, montré au départ),
+ * avec moins de places et des prix plus bas.
+ */
+export const CARPOOL = {
+  minSeats: 1,
+  maxSeats: 7,
+  minFare: 500,
+  maxFare: 50_000,
+} as const;
+
+export type TripMode = 'bus' | 'carpool';
+
+/** Limites de places et de prix d'un départ, selon qu'il s'agit d'un car ou d'une voiture. */
+export function tripLimits(mode: TripMode) {
+  return mode === 'carpool'
+    ? CARPOOL
+    : {
+        minSeats: BUS.minSeats,
+        maxSeats: BUS.maxSeats,
+        minFare: BUS.minFare,
+        maxFare: BUS.maxFare,
+      };
+}

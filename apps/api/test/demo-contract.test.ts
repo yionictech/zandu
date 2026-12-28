@@ -1137,6 +1137,28 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       expect: 201,
     });
 
+    // Covoiturage : recherche à part des cars, voiture de 3 places, 7 places au plus.
+    const rides = call(null, 'GET', '/v1/bus/trips', {
+      query: { from: 'Pointe-Noire', to: 'Dolisie', date: '2026-10-30', mode: 'carpool' },
+    }).items;
+    expect(rides).toHaveLength(1);
+    expect(rides[0]).toMatchObject({ mode: 'carpool', seats: 3, company: { verified: true } });
+    const carpooler = login(DEMO_ACCOUNTS.driver.phone);
+    expect(
+      call(carpooler, 'POST', '/v1/seller/bus/trips', {
+        body: {
+          fromCity: 'Pointe-Noire',
+          toCity: 'Nkayi',
+          departsAt: '2026-10-31T06:00:00.000Z',
+          durationMinutes: 240,
+          fare: 5_000,
+          seats: 8,
+          departurePoint: 'Rond-point Lumumba',
+        },
+        expect: 422,
+      }).error.code,
+    ).toBe('bad_seats');
+
     // Artisans : demande de devis, devis, paiement, travail terminé avec le code du client.
     const artisans = call(null, 'GET', '/v1/artisans', { query: { city: 'Pointe-Noire' } });
     expect(artisans.items[0].shopName).toBe('Malonga Services');

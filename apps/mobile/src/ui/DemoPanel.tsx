@@ -54,6 +54,7 @@ const ROLES: Array<{
   { role: 'tutor', icon: GraduationCap, home: '/vendeur/cours' },
   { role: 'clinic', icon: Stethoscope, home: '/vendeur/agenda' },
   { role: 'farm', icon: Sprout, home: '/vendeur/ferme' },
+  { role: 'driver', icon: Car, home: '/vendeur/bus' },
 ];
 
 /**

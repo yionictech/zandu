@@ -313,6 +313,8 @@ export interface DemoState {
   /** Billets de bus : horaires réguliers des compagnies (départs créés à la demande). */
   busSchedules?: Array<{
     sellerId: string;
+    /** Covoiturage (voiture d'un particulier) ; car par défaut. */
+    mode?: 'bus' | 'carpool';
     fromCity: string;
     toCity: string;
     /** Heure de Brazzaville, « HH:MM ». */
@@ -326,6 +328,7 @@ export interface DemoState {
   busTrips?: Array<{
     id: string;
     sellerId: string;
+    mode?: 'bus' | 'carpool';
     fromCity: string;
     toCity: string;
     departsAt: string;

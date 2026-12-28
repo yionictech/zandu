@@ -347,7 +347,7 @@ export default function SellerDashboard() {
             </Card>
           </Pressable>
         ) : null}
-        {s.shopType === 'bus' ? (
+        {s.shopType === 'bus' || s.shopType === 'carpool' ? (
           <Pressable
             onPress={() => router.push('/vendeur/bus')}
             accessibilityRole="button"
@@ -355,10 +355,14 @@ export default function SellerDashboard() {
           >
             <Card highlight>
               <View style={styles.row}>
-                <Text style={styles.cardTitle}>{t.bus.link}</Text>
+                <Text style={styles.cardTitle}>
+                  {s.shopType === 'carpool' ? t.carpool.link : t.bus.link}
+                </Text>
                 <Text style={styles.link}>{t.vendor.details}</Text>
               </View>
-              <Text style={styles.muted}>{t.bus.linkHint}</Text>
+              <Text style={styles.muted}>
+                {s.shopType === 'carpool' ? t.carpool.linkHint : t.bus.linkHint}
+              </Text>
             </Card>
           </Pressable>
         ) : null}

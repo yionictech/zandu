@@ -5781,10 +5781,12 @@ export interface components {
     BusTrip: {
       /** Format: uuid */
       id: string;
+      /** @description Compagnie de transport, ou conducteur pour un covoiturage */
       company: {
         /** Format: uuid */
         id: string;
         name: string;
+        verified: boolean;
         ratingAvg?: number | null;
         ratingCount: number;
       };
@@ -5802,7 +5804,13 @@ export interface components {
       departurePoint: string;
       /** @enum {string} */
       status: 'scheduled' | 'departed' | 'cancelled';
+      mode: components['schemas']['TripMode'];
     };
+    /**
+     * @description bus = car d'une compagnie ; carpool = covoiturage (voiture d'un particulier vérifié, 7 places au plus)
+     * @enum {string}
+     */
+    TripMode: 'bus' | 'carpool';
     CompanyTrip: components['schemas']['BusTrip'] & {
       sold: number;
       boarded: number;
@@ -6361,7 +6369,7 @@ export interface components {
       coverImage: string | null;
     };
     /**
-     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus)
+     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage
      * @enum {string}
      */
     ShopType:
@@ -6376,7 +6384,8 @@ export interface components {
       | 'rental'
       | 'tutoring'
       | 'clinic'
-      | 'farm';
+      | 'farm'
+      | 'carpool';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -7544,6 +7553,8 @@ export interface operations {
         to: string;
         /** @description Jour à Brazzaville (AAAA-MM-JJ) */
         date: string;
+        /** @description bus, cars des compagnies (par défaut), ou carpool, covoiturage */
+        mode?: components['schemas']['TripMode'];
       };
       header?: never;
       path?: never;
@@ -7723,7 +7734,9 @@ export interface operations {
           /** Format: date-time */
           departsAt: string;
           durationMinutes: number;
+          /** @description Car 1 000 à 100 000 ; covoiturage 500 à 50 000 */
           fare: number;
+          /** @description Car 8 à 90 places ; covoiturage 1 à 7 */
           seats: number;
           busLabel?: string;
           departurePoint: string;

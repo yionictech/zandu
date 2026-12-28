@@ -316,6 +316,7 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
               'tutoring',
               'clinic',
               'farm',
+              'carpool',
             ])
             .optional(),
         })

@@ -12,6 +12,7 @@ import { Chip, ErrorText, Field } from '../../../src/ui/Form';
 import { Badge, Card, Eyebrow } from '../../../src/ui/kit';
 import { Empty, Failure, Loading, Screen } from '../../../src/ui/Layout';
 import { RequireRole } from '../../../src/ui/RequireRole';
+import { useShop } from '../../../src/seller/queries';
 import { Text } from '../../../src/ui/Text';
 
 const dayLabel = new Intl.DateTimeFormat('fr-FR', {
@@ -33,6 +34,7 @@ export default function CompanyTripsScreen() {
 function Trips() {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
+  const carpool = useShop().data?.shopType === 'carpool';
   const trips = useQuery({
     queryKey: ['bus', 'company-trips'],
     queryFn: async () => unwrap(await api.GET('/v1/seller/bus/trips')).items,
@@ -77,9 +79,13 @@ function Trips() {
   return (
     <Screen refreshing={trips.isRefetching} onRefresh={() => void trips.refetch()}>
       {creating ? (
-        <NewTrip onDone={() => setCreating(false)} />
+        <NewTrip carpool={carpool} onDone={() => setCreating(false)} />
       ) : (
-        <Button label={t.bus.newTrip} onPress={() => setCreating(true)} testID="company-new-trip" />
+        <Button
+          label={carpool ? t.carpool.newTrip : t.bus.newTrip}
+          onPress={() => setCreating(true)}
+          testID="company-new-trip"
+        />
       )}
       <Eyebrow>{t.bus.myTrips}</Eyebrow>
       {upcoming.length === 0 ? <Empty message={t.bus.noMyTrips} /> : null}
@@ -90,7 +96,7 @@ function Trips() {
   );
 }
 
-function NewTrip({ onDone }: { onDone: () => void }) {
+function NewTrip({ carpool, onDone }: { carpool: boolean; onDone: () => void }) {
   const queryClient = useQueryClient();
   const cities = useQuery({
     queryKey: ['bus', 'cities'],
@@ -108,9 +114,10 @@ function NewTrip({ onDone }: { onDone: () => void }) {
   const [to, setTo] = useState('Brazzaville');
   const [date, setDate] = useState(days[1]!.date);
   const [time, setTime] = useState('06:00');
-  const [hours, setHours] = useState('10');
-  const [fare, setFare] = useState('12000');
-  const [seats, setSeats] = useState('70');
+  // Voiture : 3 places, 5 000 FCFA, 3 h par défaut ; car : 70 places, 12 000, 10 h.
+  const [hours, setHours] = useState(carpool ? '3' : '10');
+  const [fare, setFare] = useState(carpool ? '5000' : '12000');
+  const [seats, setSeats] = useState(carpool ? '3' : '70');
   const [busLabel, setBusLabel] = useState('');
   const [point, setPoint] = useState('');
   const create = useMutation({
@@ -158,7 +165,7 @@ function NewTrip({ onDone }: { onDone: () => void }) {
   );
   return (
     <Card>
-      <Text style={styles.cardTitle}>{t.bus.newTrip}</Text>
+      <Text style={styles.cardTitle}>{carpool ? t.carpool.newTrip : t.bus.newTrip}</Text>
       <Eyebrow>{t.bus.from}</Eyebrow>
       {cityRow(from, setFrom, 'trip-from')}
       <Eyebrow>{t.bus.to}</Eyebrow>
@@ -217,19 +224,19 @@ function NewTrip({ onDone }: { onDone: () => void }) {
         label={t.bus.departurePoint}
         value={point}
         onChangeText={setPoint}
-        placeholder={t.bus.pointPlaceholder}
+        placeholder={carpool ? t.carpool.pointPlaceholder : t.bus.pointPlaceholder}
         testID="trip-point"
       />
       <Field
-        label={t.bus.busLabel}
+        label={carpool ? t.carpool.carLabel : t.bus.busLabel}
         value={busLabel}
         onChangeText={setBusLabel}
-        placeholder={t.bus.busPlaceholder}
+        placeholder={carpool ? t.carpool.carPlaceholder : t.bus.busPlaceholder}
         maxLength={60}
       />
       <ErrorText message={create.error ? errorMessage(create.error) : null} />
       <Button
-        label={t.bus.publish}
+        label={carpool ? t.carpool.publish : t.bus.publish}
         onPress={() => create.mutate()}
         disabled={!valid}
         loading={create.isPending}

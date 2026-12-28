@@ -66,6 +66,12 @@ export const DEMO_ACCOUNTS = {
     label: 'professeure',
     detail: 'Florence Ndinga · Cours Réussite (maths et physique, séances faites)',
   },
+  driver: {
+    phone: '+242061000018',
+    name: 'Arsène Mavoungou',
+    label: 'conducteur',
+    detail: 'Arsène Mavoungou · covoiturage Pointe-Noire – Dolisie – Brazzaville',
+  },
   farm: {
     phone: '+242061000017',
     name: 'Marcelline Bakala',
@@ -204,6 +210,14 @@ const SHOPS = [
     name: 'Cours Réussite',
     operator: 'airtel',
     categories: ['cours-soutien-scolaire'],
+  },
+  {
+    key: 'driver',
+    phone: '+242061000018',
+    owner: 'Arsène Mavoungou',
+    name: 'Arsène · covoiturage',
+    operator: 'mtn',
+    categories: [],
   },
   {
     key: 'farm',
@@ -687,6 +701,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'tutor' ? { shopType: 'tutoring' as const } : {}),
       ...(s.key === 'clinic' ? { shopType: 'clinic' as const } : {}),
       ...(s.key === 'farm' ? { shopType: 'farm' as const } : {}),
+      ...(s.key === 'driver' ? { shopType: 'carpool' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
@@ -941,6 +956,48 @@ export function createDemoState(deps: EngineDeps): DemoState {
     schedule('Brazzaville', 'Dolisie', '07:00', 420, 9_000, mikalou),
     schedule('Dolisie', 'Brazzaville', '07:30', 420, 9_000, 'Gare routière de Dolisie'),
   ];
+  // Covoiturage : le conducteur fait l'aller-retour vers Dolisie et monte à Brazzaville.
+  const ride = (
+    fromCity: string,
+    toCity: string,
+    time: string,
+    durationMinutes: number,
+    fare: number,
+    seats: number,
+    departurePoint: string,
+  ) => ({
+    sellerId: shopIds.driver!,
+    mode: 'carpool' as const,
+    fromCity,
+    toCity,
+    time,
+    durationMinutes,
+    fare,
+    seats,
+    busLabel: 'Berline grise climatisée · 1 bagage par personne',
+    departurePoint,
+  });
+  state.busSchedules.push(
+    ride(
+      'Pointe-Noire',
+      'Dolisie',
+      '06:30',
+      180,
+      5_000,
+      3,
+      'Rond-point Lumumba, devant la pharmacie',
+    ),
+    ride('Dolisie', 'Pointe-Noire', '16:00', 180, 5_000, 3, 'Station-service du centre, Dolisie'),
+    ride(
+      'Pointe-Noire',
+      'Brazzaville',
+      '05:00',
+      540,
+      15_000,
+      4,
+      'Rond-point Lumumba, devant la pharmacie',
+    ),
+  );
 
   // Billetterie : un concert ce soir (contrôle à l'entrée ouvert), puis un match, un festival,
   // une conférence. Heures de Brazzaville (UTC+1).

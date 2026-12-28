@@ -236,6 +236,29 @@ export const fr = {
     lessons: 'Cours et soutien',
     health: 'Médecin',
     farms: 'Producteurs',
+    carpool: 'Covoiturage',
+  },
+  carpool: {
+    title: 'Covoiturage',
+    intro:
+      'Les places libres des voitures qui vont d’une ville à l’autre, moins cher que le taxi. Conducteurs vérifiés (pièce d’identité et permis) ; places payées d’avance par Mobile Money, le conducteur est payé après le trajet.',
+    noTrips: 'Aucune voiture ce jour-là sur ce trajet. Essayez un autre jour, ou le car.',
+    verified: 'Conducteur vérifié',
+    verifiedDriver: 'Conducteur vérifié : pièce et permis',
+    smsNote:
+      'Chaque passager reçoit sa place et son code par SMS. Le conducteur saisit le code au départ.',
+    rules:
+      'Annulation remboursée jusqu’à 2 h avant le départ. Trajet annulé par le conducteur : remboursement complet. Le conducteur est payé 48 h après le départ.',
+    driverShop: 'Conducteur de covoiturage',
+    driverShopHint:
+      'Vous proposez les places libres de votre voiture (7 au plus) entre deux villes. Pièce d’identité et permis vérifiés avant le premier trajet.',
+    link: 'Mes trajets et passagers',
+    linkHint: 'Publiez vos trajets, saisissez le code de chaque passager au départ.',
+    newTrip: 'Proposer un trajet',
+    carLabel: 'Voiture et bagages (facultatif)',
+    carPlaceholder: 'Ex. berline grise climatisée, 1 bagage par personne',
+    pointPlaceholder: 'Ex. rond-point Lumumba, devant la pharmacie',
+    publish: 'Publier le trajet',
   },
   farm: {
     title: 'Direct du producteur',
