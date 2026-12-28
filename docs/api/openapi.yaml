@@ -53,6 +53,8 @@ tags:
     description: Véhicules avec ou sans chauffeur (retrait au code du client, payé après le retour)
   - name: Producteurs
     description: Vente directe agricole (récoltes à l'unité du marché, paiement bloqué jusqu'à la remise)
+  - name: Démarches
+    description: Guide des démarches administratives et suivi des dossiers (pièces, rendez-vous, rappel)
   - name: Santé
     description: Rendez-vous chez le médecin (créneaux, paiement d'avance ou sur place, rappel la veille)
   - name: Cours
@@ -1189,6 +1191,111 @@ paths:
                   status: { type: string }
                   refundedOrders: { type: integer }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/procedures:
+    get:
+      tags: [Démarches]
+      summary: Guide des démarches administratives (où aller, pièces à réunir)
+      operationId: listProcedures
+      security: []
+      parameters:
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/ProcedureCategory' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ProcedureGuide' } }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/procedures/{id}:
+    get:
+      tags: [Démarches]
+      summary: Une démarche du guide
+      operationId: getProcedure
+      security: []
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProcedureGuide' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/me/procedures:
+    get:
+      tags: [Démarches]
+      summary: Mes dossiers (pièces réunies, rendez-vous)
+      operationId: listMyProcedures
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/MyProcedure' } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Démarches]
+      summary: Commencer un dossier pour une démarche
+      operationId: startProcedure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [procedureId]
+              properties:
+                procedureId: { type: string, maxLength: 60 }
+      responses:
+        '201':
+          description: Créé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyProcedure' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/me/procedures/{id}:
+    patch:
+      tags: [Démarches]
+      summary: Cocher des pièces, fixer le rendez-vous (rappel la veille), clore le dossier
+      operationId: updateMyProcedure
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                piecesDone: { type: array, maxItems: 30, items: { type: string } }
+                appointmentAt: { type: [string, 'null'], format: date-time }
+                place: { type: string, maxLength: 200 }
+                notes: { type: string, maxLength: 1000 }
+                status: { type: string, enum: [open, done] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyProcedure' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Démarches]
+      summary: Supprimer un dossier
+      operationId: deleteMyProcedure
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Supprimé }
+        '404': { $ref: '#/components/responses/Error' }
   /v1/farms:
     get:
       tags: [Producteurs]
@@ -10372,6 +10479,40 @@ components:
         market: { type: string }
         marketDays: { type: array, items: { type: integer } }
         about: { type: string }
+    ProcedureCategory:
+      type: string
+      enum: [etat-civil, identite, justice, transport]
+    ProcedureGuide:
+      type: object
+      description: Liste indicative, à confirmer auprès du service
+      required: [id, title, category, office, pieces, tips]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        category: { $ref: '#/components/schemas/ProcedureCategory' }
+        office: { type: string }
+        pieces: { type: array, items: { type: string } }
+        tips: { type: string }
+    MyProcedure:
+      type: object
+      required: [id, procedure, piecesDone, ready, appointmentAt, place, notes, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        procedure:
+          type: object
+          required: [id, title, office, pieces]
+          properties:
+            id: { type: string }
+            title: { type: string }
+            office: { type: string }
+            pieces: { type: array, items: { type: string } }
+        piecesDone: { type: array, items: { type: string } }
+        ready: { type: boolean, description: Toutes les pièces sont réunies }
+        appointmentAt: { type: [string, 'null'], format: date-time }
+        place: { type: string }
+        notes: { type: string }
+        status: { type: string, enum: [open, done] }
+        createdAt: { type: string, format: date-time }
     Farm:
       allOf:
         - $ref: '#/components/schemas/FarmProfile'

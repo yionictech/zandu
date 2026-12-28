@@ -1,4 +1,4 @@
-import { formatXaf, roundDueDate, type TontineFrequency } from '@zandu/domain';
+import { formatXaf, PROCEDURES, roundDueDate, type TontineFrequency } from '@zandu/domain';
 import type { AppContext } from '../../context.js';
 import { withTx, type Db } from '../../db/pool.js';
 import { conversationOf } from '../conversations/participants.js';
@@ -809,6 +809,39 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
     case 'appointment.reminder':
     case 'appointment.cancelled':
       return appointmentMessages(db, event.topic, event.aggregate_id, p);
+    case 'procedure.reminder': {
+      const { rows } = await db.query<{
+        user_id: string;
+        phone: string;
+        procedure_id: string;
+        pieces_done: string[];
+        appointment_at: Date;
+        place: string;
+      }>(
+        `SELECT p.user_id, u.phone, p.procedure_id, p.pieces_done, p.appointment_at, p.place
+         FROM user_procedures p JOIN users u ON u.id = p.user_id WHERE p.id = $1`,
+        [event.aggregate_id],
+      );
+      const r = rows[0];
+      if (!r) return [];
+      const guide = PROCEDURES.find((x) => x.id === r.procedure_id);
+      if (!guide) return [];
+      return [
+        {
+          userId: r.user_id,
+          recipient: r.phone,
+          channel: 'sms',
+          template: 'procedure_reminder',
+          variables: {
+            title: guide.title,
+            when: formatDate(r.appointment_at),
+            place: r.place,
+            ready: `${r.pieces_done.length}/${guide.pieces.length}`,
+          },
+          url: '/demarches',
+        },
+      ];
+    }
     case 'pot.donation':
     case 'pot.closed':
     case 'pot.paid_out':

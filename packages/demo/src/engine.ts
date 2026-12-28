@@ -30,6 +30,10 @@ import {
   titleWithOptions,
   BUS,
   tripLimits,
+  normalizePieces,
+  procedureReminderDue,
+  PROCEDURE_LIMITS,
+  PROCEDURES,
   checkDuty,
   currentDuty,
   nextDuty,
@@ -345,6 +349,28 @@ export class DemoApi {
         continue;
       if (rentalNoShow(o.rental.start, new Date(now)))
         this.cancel(o, 'rental_cancelled', 'rental_cancelled: no_show', true);
+    }
+    // Démarches : rappel la veille du rendez-vous au guichet.
+    for (const d of this.state.procedures ?? []) {
+      if (d.status !== 'open' || d.remindedAt || !d.appointmentAt) continue;
+      if (!procedureReminderDue(new Date(d.appointmentAt), new Date(now))) continue;
+      d.remindedAt = new Date(now).toISOString();
+      const g = PROCEDURES.find((x) => x.id === d.procedureId);
+      if (!g) continue;
+      const vars = {
+        title: g.title,
+        when: this.whenLabel(d.appointmentAt),
+        place: d.place,
+        ready: `${d.piecesDone.length}/${g.pieces.length}`,
+      };
+      this.sms(this.state.users.find((u) => u.id === d.userId)!.phone, 'procedure_reminder', vars);
+      this.notify(
+        d.userId,
+        'procedure_reminder',
+        'Démarche demain',
+        `Rappel : « ${g.title} », ${vars.when}${d.place ? `, ${d.place}` : ''}. Pièces réunies : ${vars.ready}.`,
+        '/demarches',
+      );
     }
     // Rendez-vous médecin : rappel la veille ; payé d'avance jamais marqué fait → remboursé.
     for (const a of this.state.appointments ?? []) {
@@ -5879,6 +5905,123 @@ export class DemoApi {
       const i = duties().findIndex((d) => d.id === params.id && d.sellerId === shop.id);
       if (i < 0) throw notFound('Garde');
       duties().splice(i, 1);
+      return undefined;
+    });
+
+    // Démarches administratives ---------------------------------------------------
+    const procedures = () => (this.state.procedures ??= []);
+    type Pr = NonNullable<DemoState['procedures']>[number];
+    const guideOf = (id: string) => {
+      const g = PROCEDURES.find((x) => x.id === id);
+      if (!g) throw notFound('Démarche');
+      return g;
+    };
+    const procedureView = (d: Pr): S['MyProcedure'] => {
+      const g = guideOf(d.procedureId);
+      return {
+        id: d.id,
+        procedure: { id: g.id, title: g.title, office: g.office, pieces: [...g.pieces] },
+        piecesDone: d.piecesDone,
+        ready: d.piecesDone.length === g.pieces.length,
+        appointmentAt: d.appointmentAt,
+        place: d.place,
+        notes: d.notes,
+        status: d.status,
+        createdAt: d.createdAt,
+      };
+    };
+    const ownProcedure = (userId: string, id: string) => {
+      const d = procedures().find((x) => x.id === id && x.userId === userId);
+      if (!d) throw notFound('Dossier');
+      return d;
+    };
+    this.on('GET', '/v1/procedures', ({ query }): Ok<'/v1/procedures', 'get'> => {
+      const category = query.get('category');
+      return {
+        items: PROCEDURES.filter((p) => !category || p.category === category).map((p) => ({
+          ...p,
+          pieces: [...p.pieces],
+        })),
+      };
+    });
+    this.on('GET', '/v1/procedures/{id}', ({ params }): Ok<'/v1/procedures/{id}', 'get'> => {
+      const g = guideOf(params.id!);
+      return { ...g, pieces: [...g.pieces] };
+    });
+    this.on('GET', '/v1/me/procedures', ({ user }): Ok<'/v1/me/procedures', 'get'> => {
+      const me = user();
+      const key = (d: Pr) => `${d.status}|${d.appointmentAt ?? '9'}|${d.createdAt}`;
+      return {
+        items: procedures()
+          .filter((d) => d.userId === me.id)
+          .sort((a, b) => key(a).localeCompare(key(b)))
+          .map(procedureView),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/me/procedures',
+      ({ user, body }): Ok<'/v1/me/procedures', 'post', 201> => {
+        const me = user();
+        guideOf(String(body.procedureId));
+        if (
+          procedures().filter((d) => d.userId === me.id && d.status === 'open').length >=
+          PROCEDURE_LIMITS.maxOpen
+        )
+          throw conflict('too_many_procedures', 'Trop de dossiers en cours');
+        const d: Pr = {
+          id: this.deps.newId(),
+          userId: me.id,
+          procedureId: String(body.procedureId),
+          piecesDone: [],
+          appointmentAt: null,
+          place: '',
+          notes: '',
+          status: 'open',
+          remindedAt: null,
+          createdAt: this.iso(),
+        };
+        procedures().push(d);
+        return procedureView(d);
+      },
+      201,
+    );
+    this.on(
+      'PATCH',
+      '/v1/me/procedures/{id}',
+      ({ user, params, body: raw }): Ok<'/v1/me/procedures/{id}', 'patch'> => {
+        const body = raw as {
+          piecesDone?: string[];
+          appointmentAt?: string | null;
+          place?: string;
+          notes?: string;
+          status?: 'open' | 'done';
+        };
+        const d = ownProcedure(user().id, params.id!);
+        const g = guideOf(d.procedureId);
+        if (body.piecesDone) {
+          try {
+            d.piecesDone = normalizePieces(g, body.piecesDone);
+          } catch (error) {
+            const e = error as { code: string; message: string };
+            throw new DemoError(400, e.code, e.message);
+          }
+        }
+        if (body.appointmentAt !== undefined) {
+          if (body.appointmentAt && Date.parse(body.appointmentAt) <= this.now().getTime())
+            throw new DemoError(422, 'date_in_past', 'Choisissez une date à venir');
+          d.appointmentAt = body.appointmentAt ? new Date(body.appointmentAt).toISOString() : null;
+          d.remindedAt = null;
+        }
+        if (body.place !== undefined) d.place = body.place.trim();
+        if (body.notes !== undefined) d.notes = body.notes.trim();
+        if (body.status) d.status = body.status;
+        return procedureView(d);
+      },
+    );
+    this.on('DELETE', '/v1/me/procedures/{id}', ({ user, params }) => {
+      const d = ownProcedure(user().id, params.id!);
+      procedures().splice(procedures().indexOf(d), 1);
       return undefined;
     });
 

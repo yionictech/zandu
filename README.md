@@ -102,8 +102,11 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Covoiturage** : places libres des voitures de conducteurs vérifiés entre les villes, payées
   d'avance, code par passager au départ, conducteur payé 48 h après. Guide :
   [covoiturage](docs/exploitation/covoiturage.md).
-- **387 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), vingt-neuf parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Démarches** : guide des démarches administratives (où aller, pièces à réunir) et suivi de
+  ses dossiers, avec rappel la veille du rendez-vous au guichet. Guide :
+  [démarches](docs/exploitation/demarches.md).
+- **391 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), trente parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -146,7 +149,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 387 tests
+pnpm test            # 391 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

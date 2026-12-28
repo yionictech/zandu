@@ -1137,6 +1137,17 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       expect: 201,
     });
 
+    // Démarches : guide, dossier passeport de la démo (3/6 pièces), une pièce de plus.
+    expect(call(null, 'GET', '/v1/procedures').items.length).toBe(9);
+    const dossiers = call(buyer, 'GET', '/v1/me/procedures').items;
+    expect(dossiers[0]).toMatchObject({ procedure: { id: 'passeport' }, ready: false });
+    expect(
+      call(buyer, 'PATCH', '/v1/me/procedures/{id}', {
+        params: { id: dossiers[0].id },
+        body: { piecesDone: [...dossiers[0].piecesDone, 'Certificat de nationalité'] },
+      }).piecesDone,
+    ).toHaveLength(4);
+
     // Covoiturage : recherche à part des cars, voiture de 3 places, 7 places au plus.
     const rides = call(null, 'GET', '/v1/bus/trips', {
       query: { from: 'Pointe-Noire', to: 'Dolisie', date: '2026-10-30', mode: 'carpool' },

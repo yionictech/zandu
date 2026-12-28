@@ -646,6 +646,76 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/procedures': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Guide des démarches administratives (où aller, pièces à réunir) */
+    get: operations['listProcedures'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/procedures/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Une démarche du guide */
+    get: operations['getProcedure'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/procedures': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes dossiers (pièces réunies, rendez-vous) */
+    get: operations['listMyProcedures'];
+    put?: never;
+    /** Commencer un dossier pour une démarche */
+    post: operations['startProcedure'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/procedures/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Supprimer un dossier */
+    delete: operations['deleteMyProcedure'];
+    options?: never;
+    head?: never;
+    /** Cocher des pièces, fixer le rendez-vous (rappel la veille), clore le dossier */
+    patch: operations['updateMyProcedure'];
+    trace?: never;
+  };
   '/v1/farms': {
     parameters: {
       query?: never;
@@ -6353,6 +6423,38 @@ export interface components {
       marketDays: number[];
       about: string;
     };
+    /** @enum {string} */
+    ProcedureCategory: 'etat-civil' | 'identite' | 'justice' | 'transport';
+    /** @description Liste indicative, à confirmer auprès du service */
+    ProcedureGuide: {
+      id: string;
+      title: string;
+      category: components['schemas']['ProcedureCategory'];
+      office: string;
+      pieces: string[];
+      tips: string;
+    };
+    MyProcedure: {
+      /** Format: uuid */
+      id: string;
+      procedure: {
+        id: string;
+        title: string;
+        office: string;
+        pieces: string[];
+      };
+      piecesDone: string[];
+      /** @description Toutes les pièces sont réunies */
+      ready: boolean;
+      /** Format: date-time */
+      appointmentAt: string | null;
+      place: string;
+      notes: string;
+      /** @enum {string} */
+      status: 'open' | 'done';
+      /** Format: date-time */
+      createdAt: string;
+    };
     Farm: components['schemas']['FarmProfile'] & {
       /** Format: uuid */
       id: string;
@@ -7854,6 +7956,163 @@ export interface operations {
         };
       };
       409: components['responses']['Error'];
+    };
+  };
+  listProcedures: {
+    parameters: {
+      query?: {
+        category?: components['schemas']['ProcedureCategory'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['ProcedureGuide'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  getProcedure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProcedureGuide'];
+        };
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  listMyProcedures: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['MyProcedure'][];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  startProcedure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          procedureId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Créé */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MyProcedure'];
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  deleteMyProcedure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Supprimé */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components['responses']['Error'];
+    };
+  };
+  updateMyProcedure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          piecesDone?: string[];
+          /** Format: date-time */
+          appointmentAt?: string | null;
+          place?: string;
+          notes?: string;
+          /** @enum {string} */
+          status?: 'open' | 'done';
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MyProcedure'];
+        };
+      };
+      400: components['responses']['Error'];
+      404: components['responses']['Error'];
+      422: components['responses']['Error'];
     };
   };
   listFarms: {

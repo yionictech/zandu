@@ -757,6 +757,33 @@ export function createDemoState(deps: EngineDeps): DemoState {
         'Exploitation familiale à Loudima. Nous cueillons la veille du marché et livrons à Pointe-Noire le mercredi et le samedi.',
     },
   ];
+  // Démarches : l'acheteuse prépare son passeport (rendez-vous dans 3 jours à 9 h, Brazzaville).
+  const passportDay = new Date(deps.now().getTime() + 3 * 86_400_000 + 3_600_000);
+  state.procedures = [
+    {
+      id: deps.newId(),
+      userId: state.users.find((u) => u.phone === DEMO_ACCOUNTS.buyer.phone)!.id,
+      procedureId: 'passeport',
+      piecesDone: [
+        'Copie intégrale d’acte de naissance',
+        'Carte nationale d’identité',
+        'Photos d’identité',
+      ],
+      appointmentAt: new Date(
+        Date.UTC(
+          passportDay.getUTCFullYear(),
+          passportDay.getUTCMonth(),
+          passportDay.getUTCDate(),
+          8,
+        ),
+      ).toISOString(),
+      place: 'Direction de l’émigration, guichet passeports',
+      notes: 'Demander le reçu des frais à la banque avant le rendez-vous.',
+      status: 'open',
+      remindedAt: null,
+      createdAt: new Date(deps.now().getTime() - 2 * 86_400_000).toISOString(),
+    },
+  ];
 
   const home = (recipientName: string, phone: string) => ({
     mode: 'home',

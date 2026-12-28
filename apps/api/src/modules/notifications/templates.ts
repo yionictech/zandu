@@ -111,6 +111,8 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
   appointment_booked: (v) =>
     `Zandu : rendez-vous avec ${v.practitioner} (${v.clinic}) le ${v.when}, ${v.address}. Consultation ${v.pay}. Annulation possible jusqu'à 2 h avant.`,
   appointment_new: (v) => `Zandu : nouveau rendez-vous, ${v.patient} — ${v.service}, le ${v.when}.`,
+  procedure_reminder: (v) =>
+    `Zandu : rappel, rendez-vous demain pour « ${v.title} » le ${v.when}${v.place ? `, ${v.place}` : ''}. Pièces réunies : ${v.ready}.`,
   appointment_reminder: (v) =>
     `Zandu : rappel, rendez-vous demain avec ${v.practitioner} le ${v.when}, ${v.address}. Empêché ? Annulez dans l'appli jusqu'à 2 h avant.`,
   appointment_cancelled: (v) =>
@@ -241,6 +243,7 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   appointment_booked: { title: 'Rendez-vous confirmé', fallback: false },
   appointment_new: { title: 'Nouveau rendez-vous', fallback: false },
   appointment_reminder: { title: 'Rendez-vous demain', fallback: false },
+  procedure_reminder: { title: 'Démarche demain', fallback: false },
   appointment_cancelled: { title: 'Rendez-vous annulé', fallback: false },
   appointment_cancelled_clinic: { title: 'Rendez-vous annulé', fallback: false },
   appointment_done: { title: 'Consultation faite', fallback: false },

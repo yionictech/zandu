@@ -448,6 +448,19 @@ export interface DemoState {
   /** Location de voitures : fiche du loueur et véhicules (jours loués : commandes « rental »). */
   /** Vente directe agricole : fiche de chaque producteur (ses produits sont ordinaires). */
   farms?: Array<{ sellerId: string } & S['FarmProfile']>;
+  /** Démarches administratives : dossiers suivis par chaque utilisateur. */
+  procedures?: Array<{
+    id: string;
+    userId: string;
+    procedureId: string;
+    piecesDone: string[];
+    appointmentAt: string | null;
+    place: string;
+    notes: string;
+    status: 'open' | 'done';
+    remindedAt: string | null;
+    createdAt: string;
+  }>;
   /** Santé : fiche des cabinets, leurs actes, et les rendez-vous (payés ou sur place). */
   clinics?: Array<{
     sellerId: string;
