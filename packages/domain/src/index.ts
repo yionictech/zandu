@@ -27,3 +27,4 @@ export * from './lessons.js';
 export * from './health.js';
 export * from './farms.js';
 export * from './procedures.js';
+export * from './insurance.js';

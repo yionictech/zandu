@@ -413,7 +413,7 @@ export interface OrderView {
   appointment: AppointmentData | null;
   /** Recharge ou facture : demande et réponse du fournisseur (code du compteur, référence). */
   service: {
-    type: 'airtime' | 'data' | 'bill';
+    type: 'airtime' | 'data' | 'bill' | 'insurance';
     label: string;
     operator: 'mtn' | 'airtel' | null;
     phone: string | null;

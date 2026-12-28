@@ -1,4 +1,11 @@
-import { formatXaf, PROCEDURES, roundDueDate, type TontineFrequency } from '@zandu/domain';
+import {
+  formatXaf,
+  INSURANCE,
+  INSURANCE_PLANS,
+  PROCEDURES,
+  roundDueDate,
+  type TontineFrequency,
+} from '@zandu/domain';
 import type { AppContext } from '../../context.js';
 import { withTx, type Db } from '../../db/pool.js';
 import { conversationOf } from '../conversations/participants.js';
@@ -809,6 +816,36 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
     case 'appointment.reminder':
     case 'appointment.cancelled':
       return appointmentMessages(db, event.topic, event.aggregate_id, p);
+    case 'insurance.due': {
+      const { rows } = await db.query<{
+        user_id: string;
+        phone: string;
+        plan_id: string;
+        paid_until: string;
+      }>(
+        `SELECT p.user_id, u.phone, p.plan_id, to_char(p.paid_until, 'DD/MM/YYYY') AS paid_until
+         FROM insurance_policies p JOIN users u ON u.id = p.user_id WHERE p.id = $1`,
+        [event.aggregate_id],
+      );
+      const r = rows[0];
+      const plan = r && INSURANCE_PLANS.find((x) => x.id === r.plan_id);
+      if (!r || !plan) return [];
+      return [
+        {
+          userId: r.user_id,
+          recipient: r.phone,
+          channel: 'sms',
+          template: 'insurance_due',
+          variables: {
+            plan: plan.name,
+            date: r.paid_until,
+            amount: formatXaf(plan.monthly),
+            grace: String(INSURANCE.graceDays),
+          },
+          url: '/assurances',
+        },
+      ];
+    }
     case 'procedure.reminder': {
       const { rows } = await db.query<{
         user_id: string;

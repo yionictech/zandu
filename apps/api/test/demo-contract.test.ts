@@ -1137,6 +1137,32 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
       expect: 201,
     });
 
+    // Assurances : contrat santé de la démo (actif), moto souscrite et payée → attestation.
+    const contrats = call(buyer, 'GET', '/v1/insurance/policies').items;
+    expect(contrats[0]).toMatchObject({ plan: { id: 'sante-essentiel' }, state: 'active' });
+    const moto = call(buyer, 'POST', '/v1/insurance/policies', {
+      body: {
+        planId: 'moto-tiers',
+        insuredName: 'Prisca Nkounkou',
+        insuredPhone: '06 612 34 98',
+        detail: 'PN 4521 CD',
+        months: 3,
+      },
+      expect: 201,
+    });
+    expect(moto.total).toBe(7_500);
+    call(buyer, 'POST', '/v1/checkouts/{id}/payments', {
+      params: { id: moto.checkoutId },
+      body: { operator: 'mtn', phone: '06 612 34 98' },
+      expect: 201,
+    });
+    advance(AUTO_PIN_MS + 1);
+    const motoPolicy = call(buyer, 'GET', '/v1/insurance/policies').items.find(
+      (p: { id: string }) => p.id === moto.policyId,
+    );
+    expect(motoPolicy.state).toBe('active');
+    expect(motoPolicy.certificateNumber).toMatch(/^ZA-/);
+
     // Démarches : guide, dossier passeport de la démo (3/6 pièces), une pièce de plus.
     expect(call(null, 'GET', '/v1/procedures').items.length).toBe(9);
     const dossiers = call(buyer, 'GET', '/v1/me/procedures').items;

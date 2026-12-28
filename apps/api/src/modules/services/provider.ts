@@ -9,7 +9,7 @@ import { randomInt } from 'node:crypto';
  */
 export interface ServiceRequest {
   orderId: string;
-  type: 'airtime' | 'data' | 'bill';
+  type: 'airtime' | 'data' | 'bill' | 'insurance';
   operator?: 'mtn' | 'airtel';
   phone?: string;
   bundleId?: string;

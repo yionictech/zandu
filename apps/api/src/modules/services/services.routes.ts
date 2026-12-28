@@ -15,7 +15,7 @@ import {
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { SYSTEM, type AppContext } from '../../context.js';
-import { withTx } from '../../db/pool.js';
+import { withTx, type Tx } from '../../db/pool.js';
 import { addMinutes } from '../../lib/clock.js';
 import { publicOrderRef } from '../../lib/crypto.js';
 import { HttpError } from '../../lib/errors.js';
@@ -23,11 +23,12 @@ import { claimIdempotency, completeIdempotency } from '../../lib/idempotency.js'
 import { currentUser, requireAuth } from '../auth/guards.js';
 import { applyOrderEvent, lockOrder, orderViews } from '../orders/orders.service.js';
 import { platformShop } from '../parcels/parcels.routes.js';
+import { applyPremium } from '../insurance/insurance.routes.js';
 import { defaultDigitalServices, type DigitalServicesProvider } from './provider.js';
 
 /** Ce qu'une commande de service garde : demande, et réponse du fournisseur une fois exécutée. */
 export interface ServiceData {
-  type: 'airtime' | 'data' | 'bill';
+  type: 'airtime' | 'data' | 'bill' | 'insurance';
   label: string;
   operator: 'mtn' | 'airtel' | null;
   phone: string | null;
@@ -39,6 +40,63 @@ export interface ServiceData {
   providerRef: string | null;
   token: string | null;
   failure: string | null;
+  /** Assurance : contrat et nombre de mois payés. */
+  policyId?: string;
+  months?: number;
+}
+
+/**
+ * Crée la commande de service à payer (une par paiement) et renvoie son panier. Pas de
+ * livraison : le premier quartier sert de référence aux contraintes du schéma.
+ */
+export async function insertServiceOrder(
+  tx: Tx,
+  ctx: AppContext,
+  user: { id: string; phone: string },
+  price: ServicePrice,
+  data: ServiceData,
+): Promise<string> {
+  const t = ctx.clock.now();
+  const { rows: zones } = await tx.query<{ id: string }>(
+    'SELECT id FROM delivery_zones WHERE active ORDER BY city, name LIMIT 1',
+  );
+  if (!zones[0]) throw new HttpError(503, 'not_configured', 'Service indisponible');
+  const shopId = await platformShop(tx, zones[0].id);
+  const { rows: checkouts } = await tx.query<{ id: string }>(
+    `INSERT INTO checkouts (buyer_id, items_total, delivery_total, grand_total, expires_at, created_at)
+     VALUES ($1, $2, 0, $2, $3, $4) RETURNING id`,
+    [user.id, price.total, addMinutes(t, ctx.config.payments.ttlMinutes), t],
+  );
+  const id = checkouts[0]!.id;
+  const { rows: orders } = await tx.query<{ id: string }>(
+    `INSERT INTO orders (public_ref, checkout_id, buyer_id, seller_id, kind, items_subtotal, delivery_fee,
+                         courier_share, commission_total, total, delivery_mode, delivery_zone_id,
+                         shipping_address, service, created_at)
+     VALUES ($1, $2, $3, $4, 'service', $5, 0, 0, $6, $5, 'home', $7, $8, $9, $10)
+     RETURNING id`,
+    [
+      publicOrderRef(),
+      id,
+      user.id,
+      shopId,
+      price.total,
+      price.margin,
+      zones[0].id,
+      {
+        recipientName: data.customerName ?? 'Client Zandu',
+        phone: data.phone ?? user.phone,
+        landmark: data.label,
+      },
+      data,
+      t,
+    ],
+  );
+  await tx.query(
+    `INSERT INTO order_status_history (order_id, from_status, to_status, event, actor_id, actor_role, created_at)
+     VALUES ($1, NULL, 'pending_payment', 'service_created', $2, 'buyer', $3)`,
+    [orders[0]!.id, user.id, t],
+  );
+  return id;
 }
 
 const provider = (ctx: AppContext): DigitalServicesProvider =>
@@ -188,47 +246,7 @@ export function serviceRoutes(ctx: AppContext): FastifyPluginAsync {
             body,
           });
           if (previous) return previous;
-          const t = ctx.clock.now();
-          // Pas de livraison : le premier quartier sert de référence aux contraintes du schéma.
-          const { rows: zones } = await tx.query<{ id: string }>(
-            'SELECT id FROM delivery_zones WHERE active ORDER BY city, name LIMIT 1',
-          );
-          if (!zones[0]) throw new HttpError(503, 'not_configured', 'Service indisponible');
-          const shopId = await platformShop(tx, zones[0].id);
-          const { rows: checkouts } = await tx.query<{ id: string }>(
-            `INSERT INTO checkouts (buyer_id, items_total, delivery_total, grand_total, expires_at, created_at)
-             VALUES ($1, $2, 0, $2, $3, $4) RETURNING id`,
-            [user.id, price.total, addMinutes(t, ctx.config.payments.ttlMinutes), t],
-          );
-          const id = checkouts[0]!.id;
-          const { rows: orders } = await tx.query<{ id: string }>(
-            `INSERT INTO orders (public_ref, checkout_id, buyer_id, seller_id, kind, items_subtotal, delivery_fee,
-                                 courier_share, commission_total, total, delivery_mode, delivery_zone_id,
-                                 shipping_address, service, created_at)
-             VALUES ($1, $2, $3, $4, 'service', $5, 0, 0, $6, $5, 'home', $7, $8, $9, $10)
-             RETURNING id`,
-            [
-              publicOrderRef(),
-              id,
-              user.id,
-              shopId,
-              price.total,
-              price.margin,
-              zones[0].id,
-              {
-                recipientName: data.customerName ?? 'Client Zandu',
-                phone: data.phone ?? user.phone,
-                landmark: data.label,
-              },
-              data,
-              t,
-            ],
-          );
-          await tx.query(
-            `INSERT INTO order_status_history (order_id, from_status, to_status, event, actor_id, actor_role, created_at)
-             VALUES ($1, NULL, 'pending_payment', 'service_created', $2, 'buyer', $3)`,
-            [orders[0]!.id, user.id, t],
-          );
+          const id = await insertServiceOrder(tx, ctx, user, price, data);
           await completeIdempotency(tx, user.id, idempotencyKey!, id);
           return id;
         });
@@ -276,6 +294,9 @@ export async function runServices(ctx: AppContext): Promise<number> {
           order.id,
           JSON.stringify({ providerRef: result.providerRef, token: result.token }),
         ]);
+        // Mensualité d'assurance : le contrat est prolongé (et activé au premier paiement).
+        if (s.type === 'insurance' && s.policyId)
+          await applyPremium(tx, ctx, s.policyId, s.months ?? 1);
         await applyOrderEvent(ctx, tx, order.id, { type: 'service_delivered' }, SYSTEM);
       } else {
         await tx.query('UPDATE orders SET service = service || $2::jsonb WHERE id = $1', [

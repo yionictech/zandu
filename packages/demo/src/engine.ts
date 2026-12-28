@@ -30,6 +30,14 @@ import {
   titleWithOptions,
   BUS,
   tripLimits,
+  certificateNumber,
+  checkClaim,
+  extendPaidUntil,
+  INSURANCE,
+  INSURANCE_PLANS,
+  insurancePrice,
+  policyState,
+  premiumReminderDue,
   normalizePieces,
   procedureReminderDue,
   PROCEDURE_LIMITS,
@@ -349,6 +357,29 @@ export class DemoApi {
         continue;
       if (rentalNoShow(o.rental.start, new Date(now)))
         this.cancel(o, 'rental_cancelled', 'rental_cancelled: no_show', true);
+    }
+    // Assurances : rappel 3 jours avant l'échéance (une fois par échéance).
+    for (const p of this.state.insurancePolicies ?? []) {
+      if (p.cancelledAt || !p.paidUntil || p.remindedFor === p.paidUntil) continue;
+      if (!premiumReminderDue(p.paidUntil, new Date(now))) continue;
+      p.remindedFor = p.paidUntil;
+      const plan = INSURANCE_PLANS.find((x) => x.id === p.planId);
+      if (!plan) continue;
+      const date = p.paidUntil.split('-').reverse().join('/');
+      const vars = {
+        plan: plan.name,
+        date,
+        amount: formatXaf(plan.monthly),
+        grace: String(INSURANCE.graceDays),
+      };
+      this.sms(this.state.users.find((u) => u.id === p.userId)!.phone, 'insurance_due', vars);
+      this.notify(
+        p.userId,
+        'insurance_due',
+        'Échéance d’assurance',
+        `${plan.name} : échéance le ${date}. Payez ${vars.amount} pour rester couvert.`,
+        '/assurances',
+      );
     }
     // Démarches : rappel la veille du rendez-vous au guichet.
     for (const d of this.state.procedures ?? []) {
@@ -1238,6 +1269,69 @@ export class DemoApi {
     }
   }
 
+  /** Commande de service à payer (recharge, facture, mensualité d'assurance). */
+  private serviceOrder(
+    me: DUser,
+    service: S['ServiceView'],
+    total: number,
+    margin: number,
+    insurance?: { policyId: string; months: number },
+  ): { checkoutId: string; orderId: string; total: number } {
+    const zone = ZONES[0]!;
+    const checkout: DCheckout = {
+      id: this.deps.newId(),
+      buyerId: me.id,
+      orderIds: [],
+      expiresAt: this.iso(PAYMENT_TTL_MS),
+      paidAt: null,
+      createdAt: this.iso(),
+    };
+    const order: DOrder = {
+      id: this.deps.newId(),
+      publicRef: this.publicRef(),
+      checkoutId: checkout.id,
+      buyerId: me.id,
+      sellerId: this.platformShopId(zone.id),
+      status: 'pending_payment',
+      items: [],
+      deliveryFee: 0,
+      courierShare: 0,
+      refundedAmount: 0,
+      deliveryMode: 'home',
+      zoneId: zone.id,
+      pickupPointId: null,
+      shippingAddress: {
+        recipientName: service.customerName ?? 'Client Zandu',
+        phone: service.phone ?? me.phone,
+        landmark: service.label,
+      },
+      handoverCode: '',
+      sellerAcceptDeadline: null,
+      readyPromisedAt: null,
+      disputeWindowEndsAt: null,
+      createdAt: this.iso(),
+      paidAt: null,
+      deliveredAt: null,
+      completedAt: null,
+      cancelledAt: null,
+      cancelReason: null,
+      history: [{ status: 'pending_payment', event: 'service_created', at: this.iso() }],
+      delivery: null,
+      dispute: null,
+      kind: 'service',
+      pickup: null,
+      parcel: null,
+      service,
+      serviceTotal: total,
+      serviceMargin: margin,
+    };
+    checkout.orderIds = [order.id];
+    this.state.orders.unshift(order);
+    this.state.checkouts.unshift(checkout);
+    if (insurance) order.insurance = insurance;
+    return { checkoutId: checkout.id, orderId: order.id, total };
+  }
+
   /** Recharge ou facture payée : le fournisseur simulé répond aussitôt (comme le serveur). */
   private runService(o: DOrder): void {
     const s = o.service!;
@@ -1251,6 +1345,16 @@ export class DemoApi {
     s.providerRef = `SIM-${o.id.slice(0, 8).toUpperCase()}`;
     if (s.label.startsWith('E²C'))
       s.token = Array.from({ length: 5 }, () => this.digits(4)).join('-');
+    // Mensualité d'assurance : échéance prolongée ; premier paiement → attestation.
+    if (o.insurance) {
+      const p = this.state.insurancePolicies?.find((x) => x.id === o.insurance!.policyId);
+      if (p) {
+        p.paidUntil = extendPaidUntil(p.paidUntil, o.insurance.months, this.now());
+        p.coveredFrom ??= congoDate(this.now());
+        p.certificateNo ??= certificateNumber((n) => Number(this.digits(2)) % n);
+        p.remindedFor = null;
+      }
+    }
     o.completedAt = this.iso();
     this.moveTo(o, 'completed', 'service_delivered');
     this.rewardOrder(o);
@@ -5908,6 +6012,174 @@ export class DemoApi {
       return undefined;
     });
 
+    // Petites assurances ----------------------------------------------------------
+    const policies = () => (this.state.insurancePolicies ??= []);
+    type Po = NonNullable<DemoState['insurancePolicies']>[number];
+    const planOf = (id: string) => {
+      const p = INSURANCE_PLANS.find((x) => x.id === id);
+      if (!p) throw notFound('Formule');
+      return p;
+    };
+    const policyView = (p: Po): S['InsurancePolicy'] => ({
+      id: p.id,
+      plan: { ...planOf(p.planId) },
+      insuredName: p.insuredName,
+      insuredPhone: p.insuredPhone,
+      detail: p.detail,
+      certificateNumber: p.certificateNo,
+      coveredFrom: p.coveredFrom,
+      paidUntil: p.paidUntil,
+      state: policyState(p.paidUntil, !!p.cancelledAt, this.now()),
+      insurer: INSURANCE.insurer,
+      claims: p.claims,
+      createdAt: p.createdAt,
+    });
+    const ownPolicy = (userId: string, id: string) => {
+      const p = policies().find((x) => x.id === id && x.userId === userId);
+      if (!p) throw notFound('Contrat');
+      return p;
+    };
+    const insuranceError = <T>(run: () => T): T => {
+      try {
+        return run();
+      } catch (error) {
+        const e = error as { code?: string; message: string };
+        if (e.code) throw new DemoError(422, e.code, e.message);
+        throw error;
+      }
+    };
+    const premium = (me: DUser, p: Po, months: number) => {
+      const plan = planOf(p.planId);
+      const { total, margin } = insuranceError(() => insurancePrice(plan, months));
+      return {
+        policyId: p.id,
+        ...this.serviceOrder(
+          me,
+          {
+            type: 'insurance',
+            label: `Assurance ${plan.name} · ${months} mois`,
+            operator: null,
+            phone: null,
+            reference: p.certificateNo,
+            customerName: p.insuredName,
+            amount: total,
+            providerRef: null,
+            token: null,
+            failure: null,
+          },
+          total,
+          margin,
+          { policyId: p.id, months },
+        ),
+      };
+    };
+    this.on('GET', '/v1/insurance/plans', (): Ok<'/v1/insurance/plans', 'get'> => ({
+      insurer: INSURANCE.insurer,
+      months: [...INSURANCE.months],
+      graceDays: INSURANCE.graceDays,
+      items: INSURANCE_PLANS.map((p) => ({ ...p })),
+    }));
+    this.on('GET', '/v1/insurance/policies', ({ user }): Ok<'/v1/insurance/policies', 'get'> => {
+      const me = user();
+      return {
+        items: policies()
+          .filter((p) => p.userId === me.id)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map(policyView),
+      };
+    });
+    this.on(
+      'POST',
+      '/v1/insurance/policies',
+      ({ user, body: raw }): Ok<'/v1/insurance/policies', 'post', 201> => {
+        const body = raw as {
+          planId: string;
+          insuredName: string;
+          insuredPhone: string;
+          detail?: string;
+          months: number;
+        };
+        const me = user();
+        const plan = planOf(String(body.planId));
+        if (plan.detailLabel && !body.detail?.trim())
+          throw new DemoError(422, 'detail_required', `Indiquez : ${plan.detailLabel}`);
+        if (!(INSURANCE.months as readonly number[]).includes(Number(body.months)))
+          throw new DemoError(400, 'validation_error', 'Payez 1, 3, 6 ou 12 mois');
+        if (String(body.insuredName ?? '').trim().length < 2)
+          throw new DemoError(400, 'validation_error', 'Nom de l’assuré');
+        const p: Po = {
+          id: this.deps.newId(),
+          userId: me.id,
+          planId: plan.id,
+          insuredName: body.insuredName.trim(),
+          insuredPhone: parseCongoMobile(String(body.insuredPhone)).e164,
+          detail: body.detail?.trim() || null,
+          certificateNo: null,
+          coveredFrom: null,
+          paidUntil: null,
+          cancelledAt: null,
+          remindedFor: null,
+          createdAt: this.iso(),
+          claims: [],
+        };
+        policies().push(p);
+        return premium(me, p, Number(body.months));
+      },
+      201,
+    );
+    this.on(
+      'POST',
+      '/v1/insurance/policies/{id}/premiums',
+      ({ user, params, body }): Ok<'/v1/insurance/policies/{id}/premiums', 'post', 201> => {
+        const me = user();
+        const p = ownPolicy(me.id, params.id!);
+        const state = policyState(p.paidUntil, !!p.cancelledAt, this.now());
+        if (state === 'cancelled' || state === 'lapsed')
+          throw conflict('policy_closed', 'Contrat résilié ou expiré : souscrivez à nouveau');
+        return premium(me, p, Number((body as { months: number }).months));
+      },
+      201,
+    );
+    this.on(
+      'POST',
+      '/v1/insurance/policies/{id}/cancel',
+      ({ user, params }): Ok<'/v1/insurance/policies/{id}/cancel', 'post'> => {
+        const p = ownPolicy(user().id, params.id!);
+        if (p.cancelledAt) throw conflict('policy_closed', 'Contrat déjà résilié');
+        p.cancelledAt = this.iso();
+        return policyView(p);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/insurance/policies/{id}/claims',
+      ({ user, params, body: raw }): Ok<'/v1/insurance/policies/{id}/claims', 'post', 201> => {
+        const body = raw as { occurredOn: string; description: string; amount: number };
+        const p = ownPolicy(user().id, params.id!);
+        const plan = planOf(p.planId);
+        if (p.cancelledAt || !p.coveredFrom)
+          throw conflict('not_covered', 'Ce contrat ne couvre rien pour le moment');
+        if (String(body.description ?? '').trim().length < 10)
+          throw new DemoError(400, 'validation_error', 'Décrivez ce qui s’est passé');
+        insuranceError(() =>
+          checkClaim(plan, p.coveredFrom!, p.paidUntil, String(body.occurredOn), this.now()),
+        );
+        if (Number(body.amount) > plan.ceiling)
+          throw new DemoError(422, 'over_ceiling', `Plafond de la formule : ${plan.ceiling} FCFA`);
+        const claim: S['InsuranceClaim'] = {
+          id: this.deps.newId(),
+          occurredOn: String(body.occurredOn),
+          description: body.description.trim(),
+          amount: Number(body.amount),
+          status: 'submitted',
+          createdAt: this.iso(),
+        };
+        p.claims.unshift(claim);
+        return claim;
+      },
+      201,
+    );
+
     // Démarches administratives ---------------------------------------------------
     const procedures = () => (this.state.procedures ??= []);
     type Pr = NonNullable<DemoState['procedures']>[number];
@@ -6527,58 +6799,7 @@ export class DemoApi {
             ...base,
           };
         }
-        const zone = ZONES[0]!;
-        const checkout: DCheckout = {
-          id: this.deps.newId(),
-          buyerId: me.id,
-          orderIds: [],
-          expiresAt: this.iso(PAYMENT_TTL_MS),
-          paidAt: null,
-          createdAt: this.iso(),
-        };
-        const order: DOrder = {
-          id: this.deps.newId(),
-          publicRef: this.publicRef(),
-          checkoutId: checkout.id,
-          buyerId: me.id,
-          sellerId: this.platformShopId(zone.id),
-          status: 'pending_payment',
-          items: [],
-          deliveryFee: 0,
-          courierShare: 0,
-          refundedAmount: 0,
-          deliveryMode: 'home',
-          zoneId: zone.id,
-          pickupPointId: null,
-          shippingAddress: {
-            recipientName: service.customerName ?? 'Client Zandu',
-            phone: service.phone ?? me.phone,
-            landmark: service.label,
-          },
-          handoverCode: '',
-          sellerAcceptDeadline: null,
-          readyPromisedAt: null,
-          disputeWindowEndsAt: null,
-          createdAt: this.iso(),
-          paidAt: null,
-          deliveredAt: null,
-          completedAt: null,
-          cancelledAt: null,
-          cancelReason: null,
-          history: [{ status: 'pending_payment', event: 'service_created', at: this.iso() }],
-          delivery: null,
-          dispute: null,
-          kind: 'service',
-          pickup: null,
-          parcel: null,
-          service,
-          serviceTotal: total,
-          serviceMargin: margin,
-        };
-        checkout.orderIds = [order.id];
-        this.state.orders.unshift(order);
-        this.state.checkouts.unshift(checkout);
-        return { checkoutId: checkout.id, orderId: order.id, total };
+        return this.serviceOrder(me, service, total, margin);
       },
       201,
     );

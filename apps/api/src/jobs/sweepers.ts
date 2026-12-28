@@ -30,6 +30,7 @@ import {
 } from '../modules/health/health.routes.js';
 import { runStayNoShows } from '../modules/stays/stays.routes.js';
 import { runProcedureReminders } from '../modules/procedures/procedures.routes.js';
+import { runPremiumReminders } from '../modules/insurance/insurance.routes.js';
 import { runServices } from '../modules/services/services.routes.js';
 
 /** Échéances de commande : vendeur silencieux (annulation + remboursement), fin de la fenêtre de litige. */
@@ -81,6 +82,8 @@ export const SWEEPERS: ReadonlyArray<[string, (ctx: AppContext) => Promise<numbe
   ['runAppointmentReminders', runAppointmentReminders],
   // Démarches : rappel la veille du rendez-vous au guichet.
   ['runProcedureReminders', runProcedureReminders],
+  // Assurances : rappel 3 jours avant l'échéance.
+  ['runPremiumReminders', runPremiumReminders],
   ['runAppointmentUnconfirmed', runAppointmentUnconfirmed],
   ['orderDeadlines', orderDeadlines],
   // Abonnements gaz et eau échus : rappel (envoyé par dispatchOutbox dans la même passe).

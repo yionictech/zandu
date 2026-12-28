@@ -93,6 +93,12 @@ export default function RootLayout() {
                 <Stack.Screen name="location/[id]" options={{ title: t.rentals.title }} />
                 <Stack.Screen name="vendeur/location" options={{ title: t.rentals.link }} />
                 <Stack.Screen name="covoiturage/index" options={{ title: t.carpool.title }} />
+                <Stack.Screen name="assurances/index" options={{ title: t.insurance.title }} />
+                <Stack.Screen name="assurances/[planId]" options={{ title: t.insurance.title }} />
+                <Stack.Screen
+                  name="assurances/contrat/[id]"
+                  options={{ title: t.insurance.certificate }}
+                />
                 <Stack.Screen name="demarches/index" options={{ title: t.procedures.title }} />
                 <Stack.Screen name="demarches/[id]" options={{ title: t.procedures.title }} />
                 <Stack.Screen

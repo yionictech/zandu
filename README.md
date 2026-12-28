@@ -105,8 +105,11 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Démarches** : guide des démarches administratives (où aller, pièces à réunir) et suivi de
   ses dossiers, avec rappel la veille du rendez-vous au guichet. Guide :
   [démarches](docs/exploitation/demarches.md).
-- **391 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), trente parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Petites assurances** : santé, moto, boutique, obsèques, payées au mois par Mobile Money,
+  attestation dès le premier paiement, rappel avant l'échéance, déclaration de sinistre. Guide :
+  [assurances](docs/exploitation/assurances.md).
+- **397 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), trente et un parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -149,7 +152,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 391 tests
+pnpm test            # 397 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

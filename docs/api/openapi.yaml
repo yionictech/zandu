@@ -53,6 +53,8 @@ tags:
     description: Véhicules avec ou sans chauffeur (retrait au code du client, payé après le retour)
   - name: Producteurs
     description: Vente directe agricole (récoltes à l'unité du marché, paiement bloqué jusqu'à la remise)
+  - name: Assurances
+    description: Petites assurances payées au mois par Mobile Money, attestation, sinistres
   - name: Démarches
     description: Guide des démarches administratives et suivi des dossiers (pièces, rendez-vous, rappel)
   - name: Santé
@@ -1191,6 +1193,125 @@ paths:
                   status: { type: string }
                   refundedOrders: { type: integer }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/insurance/plans:
+    get:
+      tags: [Assurances]
+      summary: Formules d'assurance (mensualité, couverture, plafond, délai d'attente)
+      operationId: listInsurancePlans
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [insurer, months, graceDays, items]
+                properties:
+                  insurer: { type: string }
+                  months: { type: array, items: { type: integer } }
+                  graceDays: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/InsurancePlan' } }
+        '400': { $ref: '#/components/responses/Error' }
+  /v1/insurance/policies:
+    get:
+      tags: [Assurances]
+      summary: Mes contrats (attestation, échéance, sinistres)
+      operationId: listMyPolicies
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/InsurancePolicy' } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Assurances]
+      summary: Souscrire (le premier paiement active le contrat)
+      operationId: subscribeInsurance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [planId, insuredName, insuredPhone, months]
+              properties:
+                planId: { type: string }
+                insuredName: { type: string, minLength: 2, maxLength: 80 }
+                insuredPhone: { type: string }
+                detail:
+                  type: string
+                  maxLength: 120
+                  description: Plaque de la moto, adresse de la boutique…
+                months: { type: integer, enum: [1, 3, 6, 12] }
+      responses:
+        '201': { $ref: '#/components/responses/PremiumCheckout' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/insurance/policies/{id}/premiums:
+    post:
+      tags: [Assurances]
+      summary: Payer des mois d'avance (ou pendant la grâce)
+      operationId: payPremium
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [months]
+              properties:
+                months: { type: integer, enum: [1, 3, 6, 12] }
+      responses:
+        '201': { $ref: '#/components/responses/PremiumCheckout' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/insurance/policies/{id}/cancel:
+    post:
+      tags: [Assurances]
+      summary: Résilier (le mois payé n'est pas remboursé)
+      operationId: cancelPolicy
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InsurancePolicy' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /v1/insurance/policies/{id}/claims:
+    post:
+      tags: [Assurances]
+      summary: Déclarer un sinistre (instruit par l'assureur partenaire)
+      operationId: declareClaim
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [occurredOn, description, amount]
+              properties:
+                occurredOn: { type: string, format: date }
+                description: { type: string, minLength: 10, maxLength: 1000 }
+                amount: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Déclaré
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InsuranceClaim' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /v1/procedures:
     get:
       tags: [Démarches]
@@ -8069,6 +8190,18 @@ components:
               reason: { type: string, minLength: 3, maxLength: 300 }
 
   responses:
+    PremiumCheckout:
+      description: Mensualité à payer (panier de paiement Mobile Money)
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [policyId, checkoutId, orderId, total]
+            properties:
+              policyId: { type: string, format: uuid }
+              checkoutId: { type: string, format: uuid }
+              orderId: { type: string, format: uuid }
+              total: { $ref: '#/components/schemas/Amount' }
     SellerFarm:
       description: Ma fiche de producteur (null tant qu'elle n'est pas remplie)
       content:
@@ -10412,7 +10545,7 @@ components:
       required:
         [type, label, operator, phone, reference, customerName, amount, providerRef, token, failure]
       properties:
-        type: { type: string, enum: [airtime, data, bill] }
+        type: { type: string, enum: [airtime, data, bill, insurance] }
         label: { type: string }
         operator: { type: [string, 'null'], enum: [mtn, airtel, null] }
         phone: { type: [string, 'null'] }
@@ -10479,6 +10612,59 @@ components:
         market: { type: string }
         marketDays: { type: array, items: { type: integer } }
         about: { type: string }
+    InsurancePlan:
+      type: object
+      required: [id, name, category, monthly, cover, ceiling, waitingDays, detailLabel]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string, enum: [sante, moto, boutique, obseques] }
+        monthly: { $ref: '#/components/schemas/Amount' }
+        cover: { type: string }
+        ceiling: { $ref: '#/components/schemas/Amount' }
+        waitingDays: { type: integer }
+        detailLabel: { type: [string, 'null'] }
+    InsuranceClaim:
+      type: object
+      required: [id, occurredOn, description, amount, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        occurredOn: { type: string, format: date }
+        description: { type: string }
+        amount: { $ref: '#/components/schemas/Amount' }
+        status: { type: string, enum: [submitted, accepted, rejected] }
+        createdAt: { type: string, format: date-time }
+    InsurancePolicy:
+      type: object
+      required:
+        [
+          id,
+          plan,
+          insuredName,
+          insuredPhone,
+          detail,
+          certificateNumber,
+          coveredFrom,
+          paidUntil,
+          state,
+          insurer,
+          claims,
+          createdAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        plan: { $ref: '#/components/schemas/InsurancePlan' }
+        insuredName: { type: string }
+        insuredPhone: { type: string }
+        detail: { type: [string, 'null'] }
+        certificateNumber:
+          { type: [string, 'null'], description: Numéro d'attestation (après le premier paiement) }
+        coveredFrom: { type: [string, 'null'], format: date }
+        paidUntil: { type: [string, 'null'], format: date, description: Dernier jour couvert }
+        state: { type: string, enum: [pending, active, grace, lapsed, cancelled] }
+        insurer: { type: string }
+        claims: { type: array, items: { $ref: '#/components/schemas/InsuranceClaim' } }
+        createdAt: { type: string, format: date-time }
     ProcedureCategory:
       type: string
       enum: [etat-civil, identite, justice, transport]

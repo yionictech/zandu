@@ -646,6 +646,92 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/insurance/plans': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Formules d'assurance (mensualité, couverture, plafond, délai d'attente) */
+    get: operations['listInsurancePlans'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/insurance/policies': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes contrats (attestation, échéance, sinistres) */
+    get: operations['listMyPolicies'];
+    put?: never;
+    /** Souscrire (le premier paiement active le contrat) */
+    post: operations['subscribeInsurance'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/insurance/policies/{id}/premiums': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Payer des mois d'avance (ou pendant la grâce) */
+    post: operations['payPremium'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/insurance/policies/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Résilier (le mois payé n'est pas remboursé) */
+    post: operations['cancelPolicy'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/insurance/policies/{id}/claims': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Déclarer un sinistre (instruit par l'assureur partenaire) */
+    post: operations['declareClaim'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/procedures': {
     parameters: {
       query?: never;
@@ -6361,7 +6447,7 @@ export interface components {
     };
     ServiceView: {
       /** @enum {string} */
-      type: 'airtime' | 'data' | 'bill';
+      type: 'airtime' | 'data' | 'bill' | 'insurance';
       label: string;
       /** @enum {string|null} */
       operator: 'mtn' | 'airtel' | null;
@@ -6422,6 +6508,52 @@ export interface components {
       market: string;
       marketDays: number[];
       about: string;
+    };
+    InsurancePlan: {
+      id: string;
+      name: string;
+      /** @enum {string} */
+      category: 'sante' | 'moto' | 'boutique' | 'obseques';
+      monthly: components['schemas']['Amount'];
+      cover: string;
+      ceiling: components['schemas']['Amount'];
+      waitingDays: number;
+      detailLabel: string | null;
+    };
+    InsuranceClaim: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date */
+      occurredOn: string;
+      description: string;
+      amount: components['schemas']['Amount'];
+      /** @enum {string} */
+      status: 'submitted' | 'accepted' | 'rejected';
+      /** Format: date-time */
+      createdAt: string;
+    };
+    InsurancePolicy: {
+      /** Format: uuid */
+      id: string;
+      plan: components['schemas']['InsurancePlan'];
+      insuredName: string;
+      insuredPhone: string;
+      detail: string | null;
+      /** @description Numéro d'attestation (après le premier paiement) */
+      certificateNumber: string | null;
+      /** Format: date */
+      coveredFrom: string | null;
+      /**
+       * Format: date
+       * @description Dernier jour couvert
+       */
+      paidUntil: string | null;
+      /** @enum {string} */
+      state: 'pending' | 'active' | 'grace' | 'lapsed' | 'cancelled';
+      insurer: string;
+      claims: components['schemas']['InsuranceClaim'][];
+      /** Format: date-time */
+      createdAt: string;
     };
     /** @enum {string} */
     ProcedureCategory: 'etat-civil' | 'identite' | 'justice' | 'transport';
@@ -6580,6 +6712,23 @@ export interface components {
     };
   };
   responses: {
+    /** @description Mensualité à payer (panier de paiement Mobile Money) */
+    PremiumCheckout: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          policyId: string;
+          /** Format: uuid */
+          checkoutId: string;
+          /** Format: uuid */
+          orderId: string;
+          total: components['schemas']['Amount'];
+        };
+      };
+    };
     /** @description Ma fiche de producteur (null tant qu'elle n'est pas remplie) */
     SellerFarm: {
       headers: {
@@ -7956,6 +8105,162 @@ export interface operations {
         };
       };
       409: components['responses']['Error'];
+    };
+  };
+  listInsurancePlans: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            insurer: string;
+            months: number[];
+            graceDays: number;
+            items: components['schemas']['InsurancePlan'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
+    };
+  };
+  listMyPolicies: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['InsurancePolicy'][];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  subscribeInsurance: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          planId: string;
+          insuredName: string;
+          insuredPhone: string;
+          /** @description Plaque de la moto, adresse de la boutique… */
+          detail?: string;
+          /** @enum {integer} */
+          months: 1 | 3 | 6 | 12;
+        };
+      };
+    };
+    responses: {
+      201: components['responses']['PremiumCheckout'];
+      404: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  payPremium: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {integer} */
+          months: 1 | 3 | 6 | 12;
+        };
+      };
+    };
+    responses: {
+      201: components['responses']['PremiumCheckout'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  cancelPolicy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InsurancePolicy'];
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+    };
+  };
+  declareClaim: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: date */
+          occurredOn: string;
+          description: string;
+          amount: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Déclaré */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InsuranceClaim'];
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
     };
   };
   listProcedures: {

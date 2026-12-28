@@ -205,6 +205,8 @@ export interface DOrder {
   } | null;
   serviceTotal?: number;
   serviceMargin?: number;
+  /** Mensualité d'assurance : contrat et mois payés. */
+  insurance?: { policyId: string; months: number };
   /** Courses au marché. */
   errand?: {
     lines: string[];
@@ -448,6 +450,22 @@ export interface DemoState {
   /** Location de voitures : fiche du loueur et véhicules (jours loués : commandes « rental »). */
   /** Vente directe agricole : fiche de chaque producteur (ses produits sont ordinaires). */
   farms?: Array<{ sellerId: string } & S['FarmProfile']>;
+  /** Petites assurances : contrats (le premier paiement les active). */
+  insurancePolicies?: Array<{
+    id: string;
+    userId: string;
+    planId: string;
+    insuredName: string;
+    insuredPhone: string;
+    detail: string | null;
+    certificateNo: string | null;
+    coveredFrom: string | null;
+    paidUntil: string | null;
+    cancelledAt: string | null;
+    remindedFor: string | null;
+    createdAt: string;
+    claims: S['InsuranceClaim'][];
+  }>;
   /** Démarches administratives : dossiers suivis par chaque utilisateur. */
   procedures?: Array<{
     id: string;

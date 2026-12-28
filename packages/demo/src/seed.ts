@@ -757,6 +757,26 @@ export function createDemoState(deps: EngineDeps): DemoState {
         'Exploitation familiale à Loudima. Nous cueillons la veille du marché et livrons à Pointe-Noire le mercredi et le samedi.',
     },
   ];
+  // Assurances : l'acheteuse a une assurance santé depuis 40 jours, échéance dans 2 jours.
+  const dayIso = (days: number) =>
+    new Date(deps.now().getTime() + 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+  state.insurancePolicies = [
+    {
+      id: deps.newId(),
+      userId: state.users.find((u) => u.phone === DEMO_ACCOUNTS.buyer.phone)!.id,
+      planId: 'sante-essentiel',
+      insuredName: DEMO_ACCOUNTS.buyer.name,
+      insuredPhone: DEMO_ACCOUNTS.buyer.phone,
+      detail: null,
+      certificateNo: 'ZA-K7PM-3QXD',
+      coveredFrom: dayIso(-40),
+      paidUntil: dayIso(2),
+      cancelledAt: null,
+      remindedFor: null,
+      createdAt: new Date(deps.now().getTime() - 40 * 86_400_000).toISOString(),
+      claims: [],
+    },
+  ];
   // Démarches : l'acheteuse prépare son passeport (rendez-vous dans 3 jours à 9 h, Brazzaville).
   const passportDay = new Date(deps.now().getTime() + 3 * 86_400_000 + 3_600_000);
   state.procedures = [
