@@ -157,6 +157,9 @@ export interface DemoResponse {
   body: unknown;
 }
 
+/** Démonstration : délai de l'assureur pour instruire un sinistre, puis pour le régler. */
+const DEMO_CLAIM_STEP_MS = 2 * 60_000;
+
 export class DemoError extends Error {
   constructor(
     readonly status: number,
@@ -357,6 +360,38 @@ export class DemoApi {
         continue;
       if (rentalNoShow(o.rental.start, new Date(now)))
         this.cancel(o, 'rental_cancelled', 'rental_cancelled: no_show', true);
+    }
+    // Assurances : l'assureur de démonstration instruit chaque sinistre en 2 minutes (accepté
+    // au montant déclaré), puis verse l'indemnité 2 minutes plus tard. En vrai : espace assureur.
+    for (const p of this.state.insurancePolicies ?? []) {
+      const plan = INSURANCE_PLANS.find((x) => x.id === p.planId);
+      for (const c of p.claims) {
+        const since = (at: string | null) => (at ? now - Date.parse(at) : 0);
+        if (c.status === 'submitted' && since(c.createdAt) >= DEMO_CLAIM_STEP_MS) {
+          c.status = 'accepted';
+          c.approvedAmount = c.amount;
+          c.decisionNote = 'Dossier complet, prise en charge acceptée (démonstration).';
+          c.decidedAt = this.iso();
+          this.notify(
+            p.userId,
+            'insurance_claim_accepted',
+            'Sinistre accepté',
+            `${plan?.name ?? 'Assurance'} : indemnité retenue ${formatXaf(c.amount)}, versée par Mobile Money.`,
+            `/assurances/contrat/${p.id}`,
+          );
+        } else if (c.status === 'accepted' && since(c.decidedAt) >= DEMO_CLAIM_STEP_MS) {
+          c.status = 'paid';
+          c.paidAt = this.iso();
+          c.payoutReference = `MP${this.digits(8)}`;
+          this.notify(
+            p.userId,
+            'insurance_claim_paid',
+            'Indemnité versée',
+            `L'assureur vous a versé ${formatXaf(c.approvedAmount ?? c.amount)} (réf. ${c.payoutReference}).`,
+            `/assurances/contrat/${p.id}`,
+          );
+        }
+      }
     }
     // Assurances : rappel 3 jours avant l'échéance (une fois par échéance).
     for (const p of this.state.insurancePolicies ?? []) {
@@ -6154,7 +6189,12 @@ export class DemoApi {
       'POST',
       '/v1/insurance/policies/{id}/claims',
       ({ user, params, body: raw }): Ok<'/v1/insurance/policies/{id}/claims', 'post', 201> => {
-        const body = raw as { occurredOn: string; description: string; amount: number };
+        const body = raw as {
+          occurredOn: string;
+          description: string;
+          amount: number;
+          photoUploadIds?: string[];
+        };
         const p = ownPolicy(user().id, params.id!);
         const plan = planOf(p.planId);
         if (p.cancelledAt || !p.coveredFrom)
@@ -6172,6 +6212,15 @@ export class DemoApi {
           description: body.description.trim(),
           amount: Number(body.amount),
           status: 'submitted',
+          photos: (body.photoUploadIds ?? [])
+            .slice(0, INSURANCE.maxClaimPhotos)
+            .map((id) => this.state.uploads[id])
+            .filter((u): u is string => !!u),
+          approvedAmount: null,
+          decisionNote: null,
+          decidedAt: null,
+          paidAt: null,
+          payoutReference: null,
           createdAt: this.iso(),
         };
         p.claims.unshift(claim);

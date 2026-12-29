@@ -2,12 +2,14 @@ import { parseCongoMobile } from '@zandu/domain';
 import { createPool } from '../db/pool.js';
 
 /**
- * Attribue un rôle (support, admin, rider) à un utilisateur existant.
+ * Attribue un rôle (support, admin, rider, insurer : assureur partenaire) à un utilisateur existant.
  * Usage : pnpm user:grant-role <téléphone> <rôle> [partenaire-livraison-id]
  */
 const [phoneArg, role, partnerId] = process.argv.slice(2);
-if (!phoneArg || !role || !['support', 'admin', 'rider'].includes(role)) {
-  console.error('Usage : grant-role <téléphone> <support|admin|rider> [courier_partner_id]');
+if (!phoneArg || !role || !['support', 'admin', 'rider', 'insurer'].includes(role)) {
+  console.error(
+    'Usage : grant-role <téléphone> <support|admin|rider|insurer> [courier_partner_id]',
+  );
   process.exit(1);
 }
 const phone = parseCongoMobile(phoneArg).e164;

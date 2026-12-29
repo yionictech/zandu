@@ -200,3 +200,11 @@ const AUDIT_ENTITIES: Record<string, string> = {
   reconciliation_discrepancy: 'écart de caisse',
 };
 export const auditEntity = (type: string): string => AUDIT_ENTITIES[type] ?? type;
+
+/** Sinistres (espace assureur) : libellé et couleur de chaque étape. */
+export const CLAIM_STATUS: Record<string, [string, Tone]> = {
+  submitted: ['À instruire', 'waiting'],
+  accepted: ['Accepté · à régler', 'brand'],
+  rejected: ['Refusé', 'danger'],
+  paid: ['Indemnisé', 'trust'],
+};

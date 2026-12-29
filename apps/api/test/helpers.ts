@@ -378,7 +378,8 @@ export async function uploadFile(
     | 'dispute_evidence'
     | 'message_photo'
     | 'errand_receipt'
-    | 'listing_photo',
+    | 'listing_photo'
+    | 'claim_photo',
   options: { contentType?: string; bytes?: number; declaredSize?: number; body?: Buffer } = {},
 ): Promise<string> {
   const contentType = options.contentType ?? 'image/jpeg';

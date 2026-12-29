@@ -13,7 +13,7 @@ import { loadDevEnvFile } from '../env-file.js';
  * développement (LOCAL_STORAGE_DIR).
  *
  * Comptes (connexion par code SMS, visible via GET /dev/messages, protégé par clé en recette) :
- *   administrateur 06 900 00 00 · livreur 06 800 00 00
+ *   administrateur 06 900 00 00 · assureur 06 900 00 03 · livreur 06 800 00 00
  *   vendeurs 06 100 00 01 (électronique), 06 100 00 02 (mode), 05 100 00 03 (alimentation)
  */
 const DEMO_DIR = fileURLToPath(new URL('../../../../db/seeds/demo/', import.meta.url));
@@ -68,6 +68,8 @@ try {
       return rows[0]!.id;
     };
     await user('+242069000000', ['buyer', 'admin']);
+    // Assureur partenaire (espace Sinistres du back-office).
+    await user('+242069000003', ['buyer', 'insurer']);
     const riderUser = await user('+242068000000', ['buyer', 'rider']);
     await tx.query(
       `INSERT INTO riders (user_id, courier_partner_id) VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING`,

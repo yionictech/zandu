@@ -816,6 +816,74 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
     case 'appointment.reminder':
     case 'appointment.cancelled':
       return appointmentMessages(db, event.topic, event.aggregate_id, p);
+    case 'insurance.claim_submitted': {
+      // Nouveau sinistre : chaque compte assureur actif est prévenu (lien vers le back-office).
+      const { rows } = await db.query<{
+        id: string;
+        phone: string;
+        plan_id: string;
+        amount: number;
+      }>(
+        `SELECT u.id, u.phone, p.plan_id, c.amount::int AS amount
+         FROM insurance_claims c JOIN insurance_policies p ON p.id = c.policy_id
+         CROSS JOIN users u
+         WHERE c.id = $1 AND 'insurer' = ANY(u.roles) AND u.status = 'active'`,
+        [event.aggregate_id],
+      );
+      return rows.map((r) => ({
+        userId: r.id,
+        recipient: r.phone,
+        channel: 'sms' as const,
+        template: 'insurance_claim_submitted',
+        variables: {
+          plan: INSURANCE_PLANS.find((x) => x.id === r.plan_id)?.name ?? r.plan_id,
+          amount: formatXaf(r.amount),
+        },
+        url: `/sinistres/${event.aggregate_id}`,
+      }));
+    }
+    case 'insurance.claim_decided':
+    case 'insurance.claim_paid': {
+      const { rows } = await db.query<{
+        user_id: string;
+        phone: string;
+        plan_id: string;
+        status: string;
+        approved_amount: number | null;
+        decision_note: string | null;
+        payout_reference: string | null;
+      }>(
+        `SELECT p.user_id, u.phone, p.plan_id, c.status, c.approved_amount::int AS approved_amount,
+                c.decision_note, c.payout_reference
+         FROM insurance_claims c JOIN insurance_policies p ON p.id = c.policy_id
+         JOIN users u ON u.id = p.user_id WHERE c.id = $1`,
+        [event.aggregate_id],
+      );
+      const r = rows[0];
+      if (!r) return [];
+      const plan = INSURANCE_PLANS.find((x) => x.id === r.plan_id)?.name ?? r.plan_id;
+      const template =
+        event.topic === 'insurance.claim_paid'
+          ? 'insurance_claim_paid'
+          : r.status === 'rejected'
+            ? 'insurance_claim_rejected'
+            : 'insurance_claim_accepted';
+      return [
+        {
+          userId: r.user_id,
+          recipient: r.phone,
+          channel: 'sms',
+          template,
+          variables: {
+            plan,
+            amount: formatXaf(r.approved_amount ?? 0),
+            note: r.decision_note ?? '',
+            reference: r.payout_reference ?? '',
+          },
+          url: '/assurances',
+        },
+      ];
+    }
     case 'insurance.due': {
       const { rows } = await db.query<{
         user_id: string;

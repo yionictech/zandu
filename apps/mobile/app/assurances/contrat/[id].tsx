@@ -1,19 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { AlertTriangle, CheckCircle2, ShieldCheck } from 'lucide-react-native';
+import { AlertTriangle, Camera, CheckCircle2, ShieldCheck, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { api, errorMessage, unwrap } from '../../../src/api';
 import { formatXaf } from '../../../src/format';
 import { t } from '../../../src/i18n/fr';
 import { dayLabel, policyTone } from '../../../src/insurance';
 import { useSession } from '../../../src/session';
-import { colors, font, space } from '../../../src/theme';
+import { colors, font, radius, space } from '../../../src/theme';
 import { Button } from '../../../src/ui/Button';
 import { Chip, ErrorText, Field } from '../../../src/ui/Form';
 import { Badge, Card, Eyebrow, Note } from '../../../src/ui/kit';
 import { Failure, Loading, Screen } from '../../../src/ui/Layout';
 import { Text } from '../../../src/ui/Text';
+import { pickImage, uploadImage, type LocalImage } from '../../../src/upload';
 
 const load = async () => unwrap(await api.GET('/v1/insurance/policies')).items;
 type Policy = Awaited<ReturnType<typeof load>>[number];
@@ -57,6 +58,7 @@ function Policy({ policy: p }: { policy: Policy }) {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [sent, setSent] = useState(false);
+  const [photos, setPhotos] = useState<LocalImage[]>([]);
   const open = p.state === 'active' || p.state === 'grace' || p.state === 'pending';
   const renew = useMutation({
     mutationFn: async () =>
@@ -69,21 +71,27 @@ function Policy({ policy: p }: { policy: Policy }) {
     onSuccess: (r) => router.push(`/paiement/${r.checkoutId}`),
   });
   const claim = useMutation({
-    mutationFn: async () =>
-      unwrap(
+    mutationFn: async () => {
+      // Les photos partent d'abord : la déclaration les rattache (l'assureur les voit).
+      const photoUploadIds: string[] = [];
+      for (const photo of photos) photoUploadIds.push(await uploadImage('claim_photo', photo));
+      return unwrap(
         await api.POST('/v1/insurance/policies/{id}/claims', {
           params: { path: { id: p.id } },
           body: {
             occurredOn: date.trim(),
             description: description.trim(),
             amount: Number(amount.replace(/\D/g, '')),
+            photoUploadIds,
           },
         }),
-      ),
+      );
+    },
     onSuccess: () => {
       setSent(true);
       setDescription('');
       setAmount('');
+      setPhotos([]);
       refresh();
     },
   });
@@ -177,6 +185,37 @@ function Policy({ policy: p }: { policy: Policy }) {
             maxLength={1000}
             testID="claim-description"
           />
+          <Text style={styles.muted}>{t.insurance.claimPhotos}</Text>
+          <View style={styles.photoRow}>
+            {photos.map((photo) => (
+              <Pressable
+                key={photo.uri}
+                onPress={() => setPhotos((list) => list.filter((x) => x !== photo))}
+                accessibilityRole="button"
+                accessibilityLabel={t.insurance.removePhoto}
+              >
+                <Image source={{ uri: photo.uri }} style={styles.thumb} />
+                <View style={styles.remove}>
+                  <X color={colors.onBrand} size={12} />
+                </View>
+              </Pressable>
+            ))}
+            {photos.length < 4 ? (
+              <Pressable
+                style={styles.addPhoto}
+                onPress={() =>
+                  void pickImage('camera')
+                    .then((x) => x && setPhotos((list) => [...list, x]))
+                    .catch(() => undefined)
+                }
+                accessibilityRole="button"
+                testID="claim-add-photo"
+              >
+                <Camera color={colors.text} size={18} strokeWidth={1.8} />
+                <Text style={styles.addPhotoText}>{t.insurance.addPhoto}</Text>
+              </Pressable>
+            ) : null}
+          </View>
           <ErrorText message={claim.error ? errorMessage(claim.error) : null} />
           <Button
             label={t.insurance.claimSend}
@@ -202,11 +241,35 @@ function Policy({ policy: p }: { policy: Policy }) {
             <Badge
               label={t.insurance.claimStatus[c.status]!}
               tone={
-                c.status === 'accepted' ? 'brand' : c.status === 'rejected' ? 'danger' : 'waiting'
+                c.status === 'accepted' || c.status === 'paid'
+                  ? 'brand'
+                  : c.status === 'rejected'
+                    ? 'danger'
+                    : 'waiting'
               }
             />
           </View>
           <Text style={styles.muted}>{c.description}</Text>
+          {c.photos.length ? (
+            <View style={styles.photoRow}>
+              {c.photos.map((url) => (
+                <Image key={url} source={{ uri: url }} style={styles.thumb} />
+              ))}
+            </View>
+          ) : null}
+          {c.approvedAmount ? (
+            <Text style={styles.value} testID="claim-approved">
+              {t.insurance.approved(formatXaf(c.approvedAmount))}
+            </Text>
+          ) : null}
+          {c.decisionNote ? (
+            <Text style={styles.muted}>{t.insurance.insurerSays(c.decisionNote)}</Text>
+          ) : null}
+          {c.paidAt ? (
+            <Text style={styles.muted}>
+              {t.insurance.paidOn(dayLabel(c.paidAt.slice(0, 10)), c.payoutReference ?? '')}
+            </Text>
+          ) : null}
         </Card>
       ))}
 
@@ -240,4 +303,31 @@ const styles = StyleSheet.create({
   cardTitle: { color: colors.text, fontWeight: '700', fontSize: font.body },
   value: { color: colors.text, fontWeight: '700', fontSize: font.body, flexShrink: 1 },
   muted: { color: colors.muted, fontSize: font.small },
+  photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  thumb: { width: 64, height: 64, borderRadius: radius.md },
+  remove: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.danger,
+  },
+  addPhoto: {
+    flex: 1,
+    minWidth: 120,
+    minHeight: 64,
+    flexDirection: 'row',
+    gap: space.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.faint,
+  },
+  addPhotoText: { color: colors.text, fontWeight: '600', fontSize: font.small },
 });

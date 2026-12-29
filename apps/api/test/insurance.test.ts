@@ -7,6 +7,7 @@ import {
   login,
   pay,
   setupMarketplace,
+  uploadFile,
   sweep,
   trialBalance,
   type Marketplace,
@@ -163,5 +164,118 @@ describe('Petites assurances', () => {
       payload: { occurredOn: today, description: 'Consultation et médicaments', amount: 12_000 },
     });
     expect(res.body.error.code).toBe('waiting_period');
+  });
+
+  it('espace assureur : file, photos, acceptation, versement, refus, droits', async () => {
+    const sub = await call(env, m.buyer, {
+      method: 'POST',
+      url: '/v1/insurance/policies',
+      payload: {
+        planId: 'boutique',
+        insuredName: 'Boutique Nkounkou',
+        insuredPhone: '06 612 34 98',
+        detail: 'Marché Tié-Tié, allée 4',
+        months: 1,
+      },
+    });
+    await settle(sub.body.checkoutId);
+    const [policy] = await mine();
+    // Délai d'attente de 15 jours pour la formule boutique.
+    env.clock.set(new Date(env.clock.now().getTime() + 20 * 86_400_000));
+    m.buyer = await login(env, m.buyer.phone);
+    const insurer = await login(env, '06 700 00 01', ['buyer', 'insurer']);
+    const today = new Date(env.clock.now().getTime() + 3_600_000).toISOString().slice(0, 10);
+    const photo = await uploadFile(env, m.buyer, 'claim_photo');
+    const declare = (payload: object) =>
+      call(env, m.buyer, {
+        method: 'POST',
+        url: `/v1/insurance/policies/${policy.id}/claims`,
+        payload,
+      });
+    const first = await declare({
+      occurredOn: today,
+      description: 'Dégât des eaux : la toiture a cédé, sacs de riz et de farine mouillés',
+      amount: 250_000,
+      photoUploadIds: [photo],
+    });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.photos).toHaveLength(1);
+    // L'assureur est prévenu par SMS.
+    await sweep(env);
+    expect(env.notifier.lastTo(insurer.phone, 'insurance_claim_submitted')).toBeTruthy();
+    const second = await declare({
+      occurredOn: today,
+      description: 'Vol de marchandises sans effraction constatée',
+      amount: 90_000,
+    });
+
+    // Ni un client ni le support n'ont accès à l'espace assureur.
+    expect((await call(env, m.buyer, { method: 'GET', url: '/v1/insurer/claims' })).status).toBe(
+      403,
+    );
+    const support = await login(env, '06 700 00 02', ['buyer', 'support']);
+    expect((await call(env, support, { method: 'GET', url: '/v1/insurer/claims' })).status).toBe(
+      403,
+    );
+
+    const queue = await call(env, insurer, {
+      method: 'GET',
+      url: '/v1/insurer/claims',
+      query: { status: 'submitted' },
+    });
+    expect(queue.body.items.map((c: { id: string }) => c.id).sort()).toEqual(
+      [first.body.id, second.body.id].sort(),
+    );
+    expect(queue.body.items[0].policy).toMatchObject({ plan: { id: 'boutique' }, state: 'active' });
+    const overview = await call(env, insurer, { method: 'GET', url: '/v1/insurer/overview' });
+    expect(overview.body.claims.submitted).toBe(2);
+
+    const decide = (id: string, payload: object) =>
+      call(env, insurer, { method: 'POST', url: `/v1/insurer/claims/${id}/decision`, payload });
+    expect(
+      (await decide(first.body.id, { decision: 'accept', approvedAmount: 2_000_000 })).body.error
+        .code,
+    ).toBe('over_ceiling');
+    expect((await decide(second.body.id, { decision: 'reject' })).status).toBe(400);
+    const accepted = await decide(first.body.id, {
+      decision: 'accept',
+      approvedAmount: 200_000,
+      note: 'Franchise de 50 000 FCFA déduite',
+    });
+    expect(accepted.body).toMatchObject({ status: 'accepted', approvedAmount: 200_000 });
+    expect((await decide(first.body.id, { decision: 'reject', note: 'Doublon' })).status).toBe(409);
+    await decide(second.body.id, { decision: 'reject', note: 'Le vol sans effraction est exclu' });
+
+    // Versement : seulement après acceptation.
+    const paid = (id: string) =>
+      call(env, insurer, {
+        method: 'POST',
+        url: `/v1/insurer/claims/${id}/paid`,
+        payload: { reference: 'MP2612290001' },
+      });
+    expect((await paid(second.body.id)).status).toBe(409);
+    expect((await paid(first.body.id)).body).toMatchObject({
+      status: 'paid',
+      payoutReference: 'MP2612290001',
+    });
+
+    await sweep(env);
+    expect(env.notifier.lastTo(m.buyer.phone, 'insurance_claim_accepted')).toBeTruthy();
+    expect(
+      env.notifier.lastTo(m.buyer.phone, 'insurance_claim_rejected')!.variables.note,
+    ).toContain('exclu');
+    expect(env.notifier.lastTo(m.buyer.phone, 'insurance_claim_paid')!.variables.reference).toBe(
+      'MP2612290001',
+    );
+    const claims = (await mine()).find((p: { id: string }) => p.id === policy.id).claims;
+    expect(claims.map((c: { status: string }) => c.status).sort()).toEqual(['paid', 'rejected']);
+    const { rows } = await env.pool.query(
+      `SELECT action FROM audit_logs WHERE entity_type = 'insurance_claim' ORDER BY created_at`,
+    );
+    expect(rows.map((r) => r.action)).toEqual([
+      'insurance.claim_accepted',
+      'insurance.claim_rejected',
+      'insurance.claim_paid',
+    ]);
   });
 });

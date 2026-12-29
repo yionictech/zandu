@@ -115,8 +115,9 @@ describe('Covoiturage entre villes', () => {
     });
     expect(board.body).toMatchObject({ boarded: true, seat: 1 });
 
-    // Parti, puis 48 h de réclamation : le conducteur est payé.
-    env.clock.advanceHours(24 + 1);
+    // Parti, puis 48 h de réclamation : le conducteur est payé. Horloge calée sur le départ
+    // (demain 06:00 UTC) : avancer d'une durée fixe échouait quand le test tournait avant 6 h.
+    env.clock.set(new Date(Date.parse(`${day}T06:00:00.000Z`) + 5 * 3600_000));
     await sweep(env);
     env.clock.advanceHours(49);
     await sweep(env);

@@ -284,9 +284,17 @@ export const fr = {
     claims: 'Mes déclarations',
     claimStatus: {
       submitted: 'En cours d’examen',
-      accepted: 'Acceptée',
+      accepted: 'Acceptée · versement à venir',
       rejected: 'Refusée',
+      paid: 'Indemnisée',
     } as Record<string, string>,
+    claimPhotos: 'Photos (facultatif, 4 au plus) : dégâts, facture, constat.',
+    addPhoto: 'Ajouter une photo',
+    removePhoto: 'Retirer la photo',
+    approved: (amount: string) => `Indemnité retenue : ${amount}`,
+    insurerSays: (note: string) => `L’assureur : « ${note} »`,
+    paidOn: (date: string, reference: string) =>
+      `Versée le ${date} par Mobile Money (réf. ${reference}).`,
     cancel: 'Résilier le contrat',
     cancelNote: 'Le mois payé n’est pas remboursé ; vous restez couvert jusqu’à l’échéance.',
   },

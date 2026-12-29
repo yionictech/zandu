@@ -25,6 +25,7 @@ export function uploadRoutes(ctx: AppContext): FastifyPluginAsync {
             'message_photo',
             'errand_receipt',
             'listing_photo',
+            'claim_photo',
           ]),
           contentType: z.string().max(100),
           sizeBytes: z.int().positive(),
@@ -34,7 +35,8 @@ export function uploadRoutes(ctx: AppContext): FastifyPluginAsync {
       const anyone =
         body.purpose === 'dispute_evidence' ||
         body.purpose === 'message_photo' ||
-        body.purpose === 'listing_photo';
+        body.purpose === 'listing_photo' ||
+        body.purpose === 'claim_photo';
       if (body.purpose === 'errand_receipt' && !user.roles.includes('rider'))
         throw new HttpError(403, 'not_a_rider', "Vous n'êtes pas livreur partenaire");
       if (!anyone && body.purpose !== 'errand_receipt' && !user.roles.includes('seller')) {

@@ -11,13 +11,13 @@ import {
 } from '../../lib/totp.js';
 import { audit } from '../admin/audit.js';
 import { publish } from '../notifications/outbox.js';
-import { STAFF_ROLES, type AuthSession, type AuthUser } from './auth.service.js';
+import { CONSOLE_ROLES, type AuthSession, type AuthUser } from './auth.service.js';
 
 type Staff = AuthUser & AuthSession;
 
 function assertStaff(user: Staff): void {
-  if (!user.roles.some((r) => STAFF_ROLES.includes(r))) {
-    throw new HttpError(403, 'forbidden', 'Réservé au personnel Zandu');
+  if (!user.roles.some((r) => CONSOLE_ROLES.includes(r))) {
+    throw new HttpError(403, 'forbidden', 'Réservé au personnel Zandu et à ses partenaires');
   }
 }
 
@@ -27,7 +27,7 @@ export async function mfaStatus(ctx: AppContext, user: Staff) {
     [user.id],
   );
   return {
-    required: ctx.config.auth.staffMfaRequired && user.roles.some((r) => STAFF_ROLES.includes(r)),
+    required: ctx.config.auth.staffMfaRequired && user.roles.some((r) => CONSOLE_ROLES.includes(r)),
     enrolled: rows[0]?.enabled ?? false,
     verified: user.mfaVerified,
   };

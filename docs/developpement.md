@@ -28,7 +28,7 @@ curl -X POST http://localhost:3000/dev/simulator/collections/<paymentId>/approve
 # autres issues : insufficient_funds, declined ; un numéro finissant par 99 est refusé d'emblée
 ```
 
-Donner un rôle support/admin/livreur : `pnpm --filter @zandu/api user:grant-role "06 612 34 56" admin`.
+Donner un rôle support/admin/livreur/assureur (insurer) : `pnpm --filter @zandu/api user:grant-role "06 612 34 56" admin`.
 
 ## Site web (acheteurs)
 

@@ -12,6 +12,7 @@ import {
   Percent,
   Scale,
   Settings,
+  ShieldCheck,
   Store,
   UserRound,
   Users,
@@ -36,6 +37,7 @@ const ICONS = {
   staff: Users,
   reconciliation: Scale,
   accounting: BookOpenCheck,
+  claims: ShieldCheck,
 } satisfies Record<string, LucideIcon>;
 
 export type NavIcon = keyof typeof ICONS;

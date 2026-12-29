@@ -774,7 +774,23 @@ export function createDemoState(deps: EngineDeps): DemoState {
       cancelledAt: null,
       remindedFor: null,
       createdAt: new Date(deps.now().getTime() - 40 * 86_400_000).toISOString(),
-      claims: [],
+      // Un sinistre déjà réglé il y a quelques jours : consultation et analyses.
+      claims: [
+        {
+          id: deps.newId(),
+          occurredOn: dayIso(-6),
+          description: 'Consultation au centre de santé et analyses de sang pour une forte fièvre.',
+          amount: 18_000,
+          status: 'paid',
+          photos: [],
+          approvedAmount: 12_600,
+          decisionNote: 'Pris en charge à 70 % selon la formule Santé essentiel.',
+          decidedAt: new Date(deps.now().getTime() - 4 * 86_400_000).toISOString(),
+          paidAt: new Date(deps.now().getTime() - 3 * 86_400_000).toISOString(),
+          payoutReference: 'MP26121904',
+          createdAt: new Date(deps.now().getTime() - 5 * 86_400_000).toISOString(),
+        },
+      ],
     },
   ];
   // Démarches : l'acheteuse prépare son passeport (rendez-vous dans 3 jours à 9 h, Brazzaville).

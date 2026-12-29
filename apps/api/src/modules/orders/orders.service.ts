@@ -17,7 +17,7 @@ import {
 import type { Actor, AppContext } from '../../context.js';
 import type { Db, Tx } from '../../db/pool.js';
 import { hmac, randomDigits } from '../../lib/crypto.js';
-import { notFound } from '../../lib/errors.js';
+import { HttpError, notFound } from '../../lib/errors.js';
 import { audit } from '../admin/audit.js';
 import { postJournal } from '../ledger/ledger.repository.js';
 import { rewardCompletedOrder, restorePoints } from '../loyalty/loyalty.service.js';
@@ -148,6 +148,9 @@ export async function applyOrderEvent(
     event.type === 'payment_succeeded'
       ? await acceptanceRules(ctx, tx, current.seller_id)
       : { policy: ctx.config.orderPolicy, sellerHours: null };
+  // L'assureur partenaire n'agit jamais sur une commande.
+  if (actor.role === 'insurer')
+    throw new HttpError(403, 'forbidden', 'Action réservée à un autre profil');
   const result = transitionOrder(toSnapshot(current), event, {
     actor: actor.role,
     now,

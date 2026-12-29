@@ -12,7 +12,8 @@ export type UploadPurpose =
   | 'dispute_evidence'
   | 'message_photo'
   | 'errand_receipt'
-  | 'listing_photo';
+  | 'listing_photo'
+  | 'claim_photo';
 
 export interface LocalImage {
   uri: string;

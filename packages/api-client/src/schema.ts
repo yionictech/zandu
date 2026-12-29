@@ -732,6 +732,91 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/insurer/overview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Chiffres de l'assureur (contrats, sinistres à instruire et à régler) */
+    get: operations['insurerOverview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/insurer/claims': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sinistres déclarés (à instruire d'abord) */
+    get: operations['insurerClaims'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/insurer/claims/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Un sinistre, avec le contrat et les photos */
+    get: operations['insurerClaim'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/insurer/claims/{id}/decision': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accepter (montant retenu) ou refuser (motif) */
+    post: operations['decideClaim'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/insurer/claims/{id}/paid': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Indemnité versée par Mobile Money (référence de l'opération) */
+    post: operations['markClaimPaid'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/procedures': {
     parameters: {
       query?: never;
@@ -5328,7 +5413,7 @@ export interface components {
       /** @example +242066123456 */
       phone: string;
       fullName: string | null;
-      roles: ('buyer' | 'seller' | 'rider' | 'support' | 'admin')[];
+      roles: ('buyer' | 'seller' | 'rider' | 'support' | 'admin' | 'insurer')[];
     };
     ProductCard: {
       /** Format: uuid */
@@ -6528,9 +6613,40 @@ export interface components {
       description: string;
       amount: components['schemas']['Amount'];
       /** @enum {string} */
-      status: 'submitted' | 'accepted' | 'rejected';
+      status: 'submitted' | 'accepted' | 'rejected' | 'paid';
+      /** @description Liens signés (15 minutes) vers les photos jointes */
+      photos: string[];
+      /** @description Indemnité retenue par l'assureur */
+      approvedAmount: number | null;
+      /** @description Message ou motif de l'assureur */
+      decisionNote: string | null;
+      /** Format: date-time */
+      decidedAt: string | null;
+      /** Format: date-time */
+      paidAt: string | null;
+      /** @description Référence du versement Mobile Money */
+      payoutReference: string | null;
       /** Format: date-time */
       createdAt: string;
+    };
+    InsurerClaim: components['schemas']['InsuranceClaim'] & {
+      policy: {
+        /** Format: uuid */
+        id: string;
+        plan: components['schemas']['InsurancePlan'];
+        insuredName: string;
+        insuredPhone: string;
+        /** @description Téléphone du souscripteur */
+        holderPhone: string;
+        detail: string | null;
+        certificateNumber: string | null;
+        /** Format: date */
+        coveredFrom: string | null;
+        /** Format: date */
+        paidUntil: string | null;
+        /** @enum {string} */
+        state: 'pending' | 'active' | 'grace' | 'lapsed' | 'cancelled';
+      };
     };
     InsurancePolicy: {
       /** Format: uuid */
@@ -6712,6 +6828,15 @@ export interface components {
     };
   };
   responses: {
+    /** @description Le sinistre, avec le contrat */
+    InsurerClaim: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['InsurerClaim'];
+      };
+    };
     /** @description Mensualité à payer (panier de paiement Mobile Money) */
     PremiumCheckout: {
       headers: {
@@ -8245,6 +8370,8 @@ export interface operations {
           occurredOn: string;
           description: string;
           amount: number;
+          /** @description Envois de type claim_photo (dégâts, facture, constat) */
+          photoUploadIds?: string[];
         };
       };
     };
@@ -8261,6 +8388,132 @@ export interface operations {
       404: components['responses']['Error'];
       409: components['responses']['Error'];
       422: components['responses']['Error'];
+    };
+  };
+  insurerOverview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            insurer: string;
+            policies: {
+              active: number;
+              grace: number;
+              pending: number;
+            };
+            claims: {
+              submitted: number;
+              accepted: number;
+              toPay: components['schemas']['Amount'];
+              rejected: number;
+              paid: number;
+              paidTotal: components['schemas']['Amount'];
+            };
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  insurerClaims: {
+    parameters: {
+      query?: {
+        status?: 'submitted' | 'accepted' | 'rejected' | 'paid';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['InsurerClaim'][];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  insurerClaim: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components['responses']['InsurerClaim'];
+      404: components['responses']['Error'];
+    };
+  };
+  decideClaim: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          decision: 'accept' | 'reject';
+          /** @description Obligatoire pour accepter */
+          approvedAmount?: number;
+          /** @description Obligatoire pour refuser */
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['InsurerClaim'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  markClaimPaid: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reference: string;
+        };
+      };
+    };
+    responses: {
+      200: components['responses']['InsurerClaim'];
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
     };
   };
   listProcedures: {
@@ -14397,7 +14650,8 @@ export interface operations {
             | 'dispute_evidence'
             | 'message_photo'
             | 'errand_receipt'
-            | 'listing_photo';
+            | 'listing_photo'
+            | 'claim_photo';
           /** @example image/jpeg */
           contentType: string;
           sizeBytes: number;

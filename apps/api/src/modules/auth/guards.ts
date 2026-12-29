@@ -40,7 +40,12 @@ export function requireRole(...roles: Role[]) {
  * personnel ET second facteur vérifié pour cette session.
  */
 export function requireStaff(ctx: AppContext) {
-  const role = requireRole(...STAFF_ROLES);
+  return requireConsole(ctx, ...STAFF_ROLES);
+}
+
+/** Comme requireStaff, pour d'autres comptes du back-office (assureur partenaire). */
+export function requireConsole(ctx: AppContext, ...roles: Role[]) {
+  const role = requireRole(...roles);
   return async (request: FastifyRequest): Promise<void> => {
     await role(request);
     if (ctx.config.auth.staffMfaRequired && !request.user?.mfaVerified) {

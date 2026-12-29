@@ -14,6 +14,8 @@ export const INSURANCE = {
   graceDays: 15,
   /** Rappel ce nombre de jours avant l'échéance. */
   reminderDays: 3,
+  /** Photos jointes à une déclaration de sinistre (dégâts, facture, constat). */
+  maxClaimPhotos: 4,
   /** Commission de courtage de Zandu, en pourcentage de la mensualité. */
   marginPercent: 10,
   /** Un mois de couverture compte 30 jours. */

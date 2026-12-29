@@ -8,7 +8,8 @@ import { Flash, readParams, type SearchParams } from '@/components/ui';
 
 export const metadata = { title: 'Connexion' };
 
-const STAFF = ['support', 'admin'];
+/** Personnel Zandu, et assureur partenaire (espace Sinistres seulement). */
+const STAFF = ['support', 'admin', 'insurer'];
 
 async function requestCode(form: FormData) {
   'use server';

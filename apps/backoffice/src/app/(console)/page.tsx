@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { load } from '@/lib/api';
 import { formatF, formatXaf, OPERATORS } from '@/lib/format';
 import { DISPUTE_REASON, ORDER_SHORT } from '@/lib/labels';
@@ -90,6 +91,8 @@ const s = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
 /** Vue d'ensemble (maquette) : la journée en chiffres, 14 jours, ce qui attend, dernières commandes. */
 export default async function Overview({ searchParams }: { searchParams: SearchParams }) {
   const { one } = await readParams(searchParams);
+  const me = await load((api) => api.GET('/v1/me'));
+  if (!me.roles.includes('admin') && !me.roles.includes('support')) redirect('/sinistres');
   const period = (PERIODS.find(([p]) => p === one('periode'))?.[0] ?? 'today') as Period;
   const [d, recent] = await Promise.all([
     load((api) => api.GET('/v1/support/dashboard', { params: { query: { period } } })),

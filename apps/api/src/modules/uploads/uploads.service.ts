@@ -11,7 +11,8 @@ export type UploadPurpose =
   | 'dispute_evidence'
   | 'message_photo'
   | 'errand_receipt'
-  | 'listing_photo';
+  | 'listing_photo'
+  | 'claim_photo';
 
 interface PurposeRule {
   bucket: Bucket;
@@ -65,6 +66,13 @@ export const UPLOAD_RULES: Record<UploadPurpose, PurposeRule> = {
     prefix: 'listings',
     contentTypes: IMAGES,
     maxBytes: 2 * 1024 * 1024,
+  },
+  // Photo jointe à une déclaration de sinistre (dégâts, facture, constat) : vue par l'assureur.
+  claim_photo: {
+    bucket: 'private',
+    prefix: 'claims',
+    contentTypes: IMAGES,
+    maxBytes: 3 * 1024 * 1024,
   },
 };
 

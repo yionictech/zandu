@@ -55,6 +55,8 @@ tags:
     description: Vente directe agricole (récoltes à l'unité du marché, paiement bloqué jusqu'à la remise)
   - name: Assurances
     description: Petites assurances payées au mois par Mobile Money, attestation, sinistres
+  - name: Espace assureur
+    description: L'assureur partenaire instruit les sinistres et confirme les indemnités versées
   - name: Démarches
     description: Guide des démarches administratives et suivi des dossiers (pièces, rendez-vous, rappel)
   - name: Santé
@@ -1303,6 +1305,11 @@ paths:
                 occurredOn: { type: string, format: date }
                 description: { type: string, minLength: 10, maxLength: 1000 }
                 amount: { type: integer, minimum: 1 }
+                photoUploadIds:
+                  type: array
+                  maxItems: 4
+                  description: Envois de type claim_photo (dégâts, facture, constat)
+                  items: { type: string, format: uuid }
       responses:
         '201':
           description: Déclaré
@@ -1312,6 +1319,110 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /v1/insurer/overview:
+    get:
+      tags: [Espace assureur]
+      summary: Chiffres de l'assureur (contrats, sinistres à instruire et à régler)
+      operationId: insurerOverview
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [insurer, policies, claims]
+                properties:
+                  insurer: { type: string }
+                  policies:
+                    type: object
+                    required: [active, grace, pending]
+                    properties:
+                      active: { type: integer }
+                      grace: { type: integer }
+                      pending: { type: integer }
+                  claims:
+                    type: object
+                    required: [submitted, accepted, toPay, rejected, paid, paidTotal]
+                    properties:
+                      submitted: { type: integer }
+                      accepted: { type: integer }
+                      toPay: { $ref: '#/components/schemas/Amount' }
+                      rejected: { type: integer }
+                      paid: { type: integer }
+                      paidTotal: { $ref: '#/components/schemas/Amount' }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/insurer/claims:
+    get:
+      tags: [Espace assureur]
+      summary: Sinistres déclarés (à instruire d'abord)
+      operationId: insurerClaims
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [submitted, accepted, rejected, paid] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/InsurerClaim' } }
+        '403': { $ref: '#/components/responses/Error' }
+  /v1/insurer/claims/{id}:
+    get:
+      tags: [Espace assureur]
+      summary: Un sinistre, avec le contrat et les photos
+      operationId: insurerClaim
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/InsurerClaim' }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/insurer/claims/{id}/decision:
+    post:
+      tags: [Espace assureur]
+      summary: Accepter (montant retenu) ou refuser (motif)
+      operationId: decideClaim
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [accept, reject] }
+                approvedAmount:
+                  { type: integer, minimum: 1, description: Obligatoire pour accepter }
+                note: { type: string, maxLength: 500, description: Obligatoire pour refuser }
+      responses:
+        '200': { $ref: '#/components/responses/InsurerClaim' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /v1/insurer/claims/{id}/paid:
+    post:
+      tags: [Espace assureur]
+      summary: Indemnité versée par Mobile Money (référence de l'opération)
+      operationId: markClaimPaid
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reference]
+              properties:
+                reference: { type: string, minLength: 3, maxLength: 60 }
+      responses:
+        '200': { $ref: '#/components/responses/InsurerClaim' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/procedures:
     get:
       tags: [Démarches]
@@ -6489,6 +6600,7 @@ paths:
                         message_photo,
                         errand_receipt,
                         listing_photo,
+                        claim_photo,
                       ],
                   }
                 contentType: { type: string, examples: [image/jpeg] }
@@ -8190,6 +8302,11 @@ components:
               reason: { type: string, minLength: 3, maxLength: 300 }
 
   responses:
+    InsurerClaim:
+      description: Le sinistre, avec le contrat
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/InsurerClaim' }
     PremiumCheckout:
       description: Mensualité à payer (panier de paiement Mobile Money)
       content:
@@ -8857,7 +8974,7 @@ components:
         fullName: { type: [string, 'null'] }
         roles:
           type: array
-          items: { type: string, enum: [buyer, seller, rider, support, admin] }
+          items: { type: string, enum: [buyer, seller, rider, support, admin, insurer] }
     ProductCard:
       type: object
       required:
@@ -10626,14 +10743,70 @@ components:
         detailLabel: { type: [string, 'null'] }
     InsuranceClaim:
       type: object
-      required: [id, occurredOn, description, amount, status, createdAt]
+      required:
+        [
+          id,
+          occurredOn,
+          description,
+          amount,
+          status,
+          photos,
+          approvedAmount,
+          decisionNote,
+          decidedAt,
+          paidAt,
+          payoutReference,
+          createdAt,
+        ]
       properties:
         id: { type: string, format: uuid }
         occurredOn: { type: string, format: date }
         description: { type: string }
         amount: { $ref: '#/components/schemas/Amount' }
-        status: { type: string, enum: [submitted, accepted, rejected] }
+        status: { type: string, enum: [submitted, accepted, rejected, paid] }
+        photos:
+          type: array
+          description: Liens signés (15 minutes) vers les photos jointes
+          items: { type: string }
+        approvedAmount: { type: [integer, 'null'], description: Indemnité retenue par l'assureur }
+        decisionNote: { type: [string, 'null'], description: Message ou motif de l'assureur }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+        payoutReference:
+          { type: [string, 'null'], description: Référence du versement Mobile Money }
         createdAt: { type: string, format: date-time }
+    InsurerClaim:
+      allOf:
+        - $ref: '#/components/schemas/InsuranceClaim'
+        - type: object
+          required: [policy]
+          properties:
+            policy:
+              type: object
+              required:
+                [
+                  id,
+                  plan,
+                  insuredName,
+                  insuredPhone,
+                  holderPhone,
+                  detail,
+                  certificateNumber,
+                  coveredFrom,
+                  paidUntil,
+                  state,
+                ]
+              properties:
+                id: { type: string, format: uuid }
+                plan: { $ref: '#/components/schemas/InsurancePlan' }
+                insuredName: { type: string }
+                insuredPhone: { type: string }
+                holderPhone: { type: string, description: Téléphone du souscripteur }
+                detail: { type: [string, 'null'] }
+                certificateNumber: { type: [string, 'null'] }
+                coveredFrom: { type: [string, 'null'], format: date }
+                paidUntil: { type: [string, 'null'], format: date }
+                state: { type: string, enum: [pending, active, grace, lapsed, cancelled] }
     InsurancePolicy:
       type: object
       required:

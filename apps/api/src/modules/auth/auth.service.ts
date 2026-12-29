@@ -7,7 +7,7 @@ import { hmac, randomDigits, randomToken, safeEqualHex, sha256 } from '../../lib
 import { HttpError } from '../../lib/errors.js';
 import { render } from '../notifications/templates.js';
 
-export type Role = 'buyer' | 'seller' | 'rider' | 'support' | 'admin';
+export type Role = 'buyer' | 'seller' | 'rider' | 'support' | 'admin' | 'insurer';
 
 export interface AuthUser {
   id: string;
@@ -17,6 +17,11 @@ export interface AuthUser {
 }
 
 export const STAFF_ROLES: Role[] = ['support', 'admin'];
+/**
+ * Comptes du back-office : le personnel et l'assureur partenaire (espace Sinistres). Session
+ * courte et second facteur pour tous ; les routes du support restent réservées au personnel.
+ */
+export const CONSOLE_ROLES: Role[] = [...STAFF_ROLES, 'insurer'];
 
 export interface AuthSession {
   sessionId: string;
@@ -140,7 +145,7 @@ export async function verifyOtp(
       return { ok: false as const, error: 'account_suspended' as const };
 
     const token = randomToken();
-    const isStaff = user.roles.some((r) => STAFF_ROLES.includes(r));
+    const isStaff = user.roles.some((r) => CONSOLE_ROLES.includes(r));
     const expiresAt = isStaff
       ? addHours(now, ctx.config.auth.staffSessionHours)
       : addHours(now, ctx.config.auth.sessionDays * 24);

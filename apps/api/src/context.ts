@@ -20,7 +20,7 @@ export interface AppContext {
 
 /** Qui agit : un utilisateur authentifié avec un rôle, ou le système (tâches de fond, webhooks). */
 export interface Actor {
-  role: 'buyer' | 'seller' | 'rider' | 'support' | 'admin' | 'system';
+  role: 'buyer' | 'seller' | 'rider' | 'support' | 'admin' | 'insurer' | 'system';
   userId: string | null;
   ip?: string;
   userAgent?: string;

@@ -12,14 +12,51 @@ async function logout() {
   redirect('/connexion');
 }
 
+/** Coque de l'espace assureur : un seul menu, les sinistres. */
+async function InsurerShell({ phone, children }: { phone: string; children: ReactNode }) {
+  const overview = await load((api) => api.GET('/v1/insurer/overview'));
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="logo">
+          zandu<span className="logo-dot">.</span>
+          <span className="logo-badge">Assureur</span>
+        </div>
+        <Nav
+          title={overview.insurer}
+          items={[
+            {
+              href: '/sinistres',
+              label: 'Sinistres',
+              icon: 'claims',
+              count: overview.claims.submitted,
+              hot: overview.claims.submitted > 0,
+            },
+          ]}
+        />
+        <div className="sidebar-footer">
+          <span>{displayPhone(phone)} · assureur</span>
+          <form action={logout}>
+            <button type="submit" className="button secondary">
+              Se déconnecter
+            </button>
+          </form>
+        </div>
+      </aside>
+      <main className="main">{children}</main>
+    </div>
+  );
+}
+
 /** Coque du back-office : chaque page vérifie la session ET le second facteur (via l'API). */
 export default async function ConsoleLayout({ children }: { children: ReactNode }) {
-  const [me, overview] = await Promise.all([
-    load((api) => api.GET('/v1/me')),
-    load((api) => api.GET('/v1/support/overview')),
-  ]);
-  const q = overview.queues;
+  const me = await load((api) => api.GET('/v1/me'));
   const admin = me.roles.includes('admin');
+  const staff = admin || me.roles.includes('support');
+  // Assureur partenaire : seulement son espace (sinistres), sans les files du support.
+  if (!staff) return <InsurerShell phone={me.phone}>{children}</InsurerShell>;
+  const overview = await load((api) => api.GET('/v1/support/overview'));
+  const q = overview.queues;
   // Écarts de caisse ouverts : signalés dans le menu des administrateurs.
   const reconciliation = admin
     ? await load((api) =>
@@ -92,6 +129,7 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
                 hot: reconciliation!.open.count > 0,
               },
               { href: '/commissions', label: 'Commissions', icon: 'commissions' },
+              { href: '/sinistres', label: 'Sinistres', icon: 'claims' },
               { href: '/personnel', label: 'Personnel', icon: 'staff' },
             ]}
           />
