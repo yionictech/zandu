@@ -65,6 +65,12 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
     `Zandu : +${v.points} points fidélité pour votre commande. 1 point = 1 FCFA de réduction.`,
   loyalty_referral_bonus: (v) =>
     `Zandu : +${v.points} points de parrainage ! Merci de faire connaître Zandu.`,
+  prescription_submitted: () =>
+    'Zandu : nouvelle ordonnance reçue. Ouvrez « Ordonnances » dans votre espace pharmacie pour envoyer le devis.',
+  prescription_quoted: (v) =>
+    `Zandu : ${v.shop} a répondu à votre ordonnance. Total ${v.amount} livraison comprise, devis valable 24 h.`,
+  prescription_declined: (v) =>
+    `Zandu : ${v.shop} ne peut pas servir votre ordonnance. Motif : ${v.reason}`,
   booking_requested: (v) =>
     `Zandu : nouvelle demande de devis pour « ${v.title} ». Répondez dans l'application.`,
   booking_quoted: (v) =>
@@ -226,6 +232,9 @@ export const PUSH: Record<string, { title: string; fallback: boolean }> = {
   ride_paid: { title: 'Course payée', fallback: false },
   errand_paid: { title: 'Courses payées', fallback: false },
   service_done: { title: 'Recharge faite', fallback: false },
+  prescription_submitted: { title: 'Nouvelle ordonnance', fallback: false },
+  prescription_quoted: { title: 'Devis de la pharmacie', fallback: false },
+  prescription_declined: { title: 'Ordonnance non servie', fallback: false },
   booking_requested: { title: 'Demande de devis', fallback: true },
   booking_quoted: { title: 'Devis reçu', fallback: true },
   booking_declined: { title: 'Demande refusée', fallback: false },

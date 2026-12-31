@@ -99,6 +99,9 @@ import {
   drawOrder,
   POTS,
   potSettlement,
+  PRESCRIPTIONS,
+  quoteStillValid,
+  quoteTotal,
   roundDueDate,
   shareCode,
   formatXaf,
@@ -159,6 +162,14 @@ export interface DemoResponse {
 
 /** Démonstration : délai de l'assureur pour instruire un sinistre, puis pour le régler. */
 const DEMO_CLAIM_STEP_MS = 2 * 60_000;
+/** Ordonnances : la pharmacie de démonstration répond par un devis 2 minutes après l'envoi. */
+const DEMO_RX_QUOTE_MS = 2 * 60_000;
+/** Rayon « Santé et pharmacie » (produit interne des ordonnances). */
+const RX_CATEGORY = '10000000-0000-4000-8000-000000000011';
+const DEMO_RX_LINES: S['PrescriptionLine'][] = [
+  { name: 'Amoxicilline 500 mg, boîte de 12', quantity: 1, unitPrice: 3_500 },
+  { name: 'Paracétamol 500 mg', quantity: 2, unitPrice: 800, substitute: true },
+];
 
 export class DemoError extends Error {
   constructor(
@@ -360,6 +371,15 @@ export class DemoApi {
         continue;
       if (rentalNoShow(o.rental.start, new Date(now)))
         this.cancel(o, 'rental_cancelled', 'rental_cancelled: no_show', true);
+    }
+    // Ordonnances : la pharmacie de démonstration répond par un devis au bout de 2 minutes.
+    for (const r of this.state.prescriptions ?? []) {
+      if (r.status === 'requested' && now - Date.parse(r.createdAt) >= DEMO_RX_QUOTE_MS)
+        this.quoteRx(
+          r,
+          DEMO_RX_LINES,
+          'Générique proposé pour le paracétamol, même dosage (démonstration).',
+        );
     }
     // Assurances : l'assureur de démonstration instruit chaque sinistre en 2 minutes (accepté
     // au montant déclaré), puis verse l'indemnité 2 minutes plus tard. En vrai : espace assureur.
@@ -622,6 +642,12 @@ export class DemoApi {
 
   // ------------------------------------------------------------- calculs
 
+  /** Ordonnances : enregistre le devis (défini avec les routes, réutilisé par le temps qui passe). */
+  private quoteRx: (
+    r: NonNullable<DemoState['prescriptions']>[number],
+    lines: S['PrescriptionLine'][],
+    note: string | null,
+  ) => void = () => undefined;
   private subtotal(o: DOrder): number {
     if (o.errand) return o.errand.budget; // courses au marché : le budget payé
     if (o.service) return o.serviceTotal ?? 0; // recharge ou facture : le montant payé
@@ -2847,6 +2873,316 @@ export class DemoApi {
               };
             }),
         };
+      },
+    );
+
+    // Ordonnances en pharmacie --------------------------------------------------
+    type Rx = NonNullable<DemoState['prescriptions']>[number];
+    const rxView = (r: Rx): S['Prescription'] => {
+      const shop = this.shop(r.sellerId);
+      const itemsTotal = (r.lines ?? []).reduce((n, l) => n + l.quantity * l.unitPrice, 0);
+      const expired =
+        r.status === 'quoted' && !!r.quotedAt && !quoteStillValid(new Date(r.quotedAt), this.now());
+      return {
+        id: r.id,
+        pharmacy: {
+          id: shop.id,
+          shopName: shop.shopName,
+          zone: this.zone(shop.pickupZoneId).name,
+        },
+        photos: r.photos,
+        note: r.note,
+        delivery: {
+          zoneId: r.zoneId,
+          zone: this.zone(r.zoneId).name,
+          recipientName: r.recipientName,
+          phone: r.phone,
+          landmark: r.landmark,
+        },
+        status: expired ? 'expired' : r.status,
+        quote: r.lines
+          ? {
+              lines: r.lines,
+              itemsTotal,
+              deliveryFee: r.deliveryFee,
+              total: itemsTotal + r.deliveryFee,
+              note: r.quoteNote,
+              quotedAt: r.quotedAt!,
+              validUntil: new Date(
+                Date.parse(r.quotedAt!) + PRESCRIPTIONS.quoteValidHours * 3_600_000,
+              ).toISOString(),
+            }
+          : null,
+        declineReason: r.declineReason,
+        orderId: r.orderId,
+        createdAt: r.createdAt,
+      };
+    };
+    this.on(
+      'POST',
+      '/v1/prescriptions',
+      ({ user, body }): Ok<'/v1/prescriptions', 'post', 201> => {
+        const me = user();
+        const d = body.delivery as {
+          zoneId: string;
+          recipientName: string;
+          phone: string;
+          landmark: string;
+        };
+        const shop = this.state.shops.find((s) => s.id === body.pharmacyId);
+        if (!shop || shop.shopType !== 'pharmacy') throw notFound('Pharmacie');
+        if (!deliveryRate(shop.pickupZoneId, d.zoneId, 'home'))
+          throw new DemoError(
+            422,
+            'delivery_unavailable',
+            'Cette pharmacie ne livre pas votre zone',
+          );
+        const open = (this.state.prescriptions ?? []).filter(
+          (r) => r.buyerId === me.id && (r.status === 'requested' || r.status === 'quoted'),
+        );
+        if (open.length >= PRESCRIPTIONS.maxOpen)
+          throw conflict(
+            'too_many_prescriptions',
+            `${PRESCRIPTIONS.maxOpen} ordonnances en attente au plus`,
+          );
+        const photos = ((body.photoUploadIds as string[] | undefined) ?? [])
+          .slice(0, PRESCRIPTIONS.maxPhotos)
+          .map((id) => this.state.uploads[id])
+          .filter((u): u is string => !!u);
+        if (!photos.length)
+          throw new DemoError(400, 'validation_error', 'Photographiez votre ordonnance');
+        const r: Rx = {
+          id: this.deps.newId(),
+          buyerId: me.id,
+          sellerId: shop.id,
+          photos,
+          note: (body.note as string | undefined)?.trim() || null,
+          zoneId: d.zoneId,
+          recipientName: d.recipientName.trim(),
+          phone: parseCongoMobile(d.phone).e164,
+          landmark: d.landmark.trim(),
+          status: 'requested',
+          lines: null,
+          deliveryFee: 0,
+          quoteNote: null,
+          quotedAt: null,
+          declineReason: null,
+          orderId: null,
+          createdAt: this.iso(),
+        };
+        (this.state.prescriptions ??= []).unshift(r);
+        this.notify(
+          shop.userId,
+          'prescription_submitted',
+          'Nouvelle ordonnance',
+          'Nouvelle ordonnance reçue : envoyez le devis depuis « Ordonnances ».',
+          '/vendeur/ordonnances',
+        );
+        return rxView(r);
+      },
+      201,
+    );
+    this.on('GET', '/v1/prescriptions', ({ user }): Ok<'/v1/prescriptions', 'get'> => {
+      const me = user();
+      return {
+        items: (this.state.prescriptions ?? []).filter((r) => r.buyerId === me.id).map(rxView),
+      };
+    });
+    const myRx = (ctx: Ctx) => {
+      const r = (this.state.prescriptions ?? []).find(
+        (x) => x.id === ctx.params.id && x.buyerId === ctx.user().id,
+      );
+      if (!r) throw notFound('Ordonnance');
+      return r;
+    };
+    this.on(
+      'POST',
+      '/v1/prescriptions/{id}/cancel',
+      (ctx): Ok<'/v1/prescriptions/{id}/cancel', 'post'> => {
+        const r = myRx(ctx);
+        if (r.status !== 'requested' && r.status !== 'quoted')
+          throw conflict('not_cancellable', 'Demande déjà traitée');
+        r.status = 'cancelled';
+        return rxView(r);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/prescriptions/{id}/accept',
+      (ctx): Ok<'/v1/prescriptions/{id}/accept', 'post', 201> => {
+        const r = myRx(ctx);
+        if (r.status !== 'quoted' || !r.lines)
+          throw conflict('no_quote', "La pharmacie n'a pas encore envoyé de devis");
+        if (!quoteStillValid(new Date(r.quotedAt!), this.now()))
+          throw conflict('quote_expired', 'Devis expiré : demandez-en un nouveau');
+        const shop = this.shop(r.sellerId);
+        const rate = deliveryRate(shop.pickupZoneId, r.zoneId, 'home');
+        if (!rate)
+          throw new DemoError(
+            422,
+            'delivery_unavailable',
+            'Cette pharmacie ne livre plus votre zone',
+          );
+        let internal = this.state.products.find((p) => p.sellerId === shop.id && p.internal);
+        if (!internal) {
+          internal = {
+            id: this.deps.newId(),
+            sellerId: shop.id,
+            categoryId: RX_CATEGORY,
+            title: 'Médicaments sur ordonnance',
+            description: '',
+            price: 1,
+            stock: 0,
+            condition: 'new',
+            lowStockThreshold: 0,
+            status: 'archived',
+            city: shop.city,
+            photos: [],
+            createdAt: this.iso(),
+            updatedAt: this.iso(),
+            internal: true,
+          };
+          this.state.products.push(internal);
+        }
+        const checkout: DCheckout = {
+          id: this.deps.newId(),
+          buyerId: r.buyerId,
+          orderIds: [],
+          expiresAt: this.iso(PAYMENT_TTL_MS),
+          paidAt: null,
+          createdAt: this.iso(),
+        };
+        const order: DOrder = {
+          id: this.deps.newId(),
+          publicRef: this.publicRef(),
+          checkoutId: checkout.id,
+          buyerId: r.buyerId,
+          sellerId: shop.id,
+          status: 'pending_payment',
+          items: r.lines.map((l) => ({
+            itemId: this.deps.newId(),
+            productId: internal.id,
+            title: l.substitute ? `${l.name} (équivalent)` : l.name,
+            categoryId: RX_CATEGORY,
+            unitPrice: l.unitPrice,
+            quantity: l.quantity,
+            commission: lineCommission(l.unitPrice * l.quantity, commissionRateBps(RX_CATEGORY)),
+            reviewed: false,
+          })),
+          deliveryFee: rate.price,
+          courierShare: rate.courierShare,
+          refundedAmount: 0,
+          deliveryMode: 'home',
+          zoneId: r.zoneId,
+          pickupPointId: null,
+          shippingAddress: {
+            recipientName: r.recipientName,
+            phone: r.phone,
+            landmark: r.landmark,
+          },
+          handoverCode: '',
+          sellerAcceptDeadline: null,
+          readyPromisedAt: null,
+          disputeWindowEndsAt: null,
+          createdAt: this.iso(),
+          paidAt: null,
+          deliveredAt: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          history: [{ status: 'pending_payment', event: 'prescription_accepted', at: this.iso() }],
+          delivery: null,
+          dispute: null,
+        };
+        checkout.orderIds = [order.id];
+        this.state.orders.unshift(order);
+        this.state.checkouts.unshift(checkout);
+        r.status = 'accepted';
+        r.orderId = order.id;
+        return {
+          checkoutId: checkout.id,
+          orderId: order.id,
+          total: this.subtotal(order) + rate.price,
+        };
+      },
+      201,
+    );
+    const pharmacyRx = (ctx: Ctx) => {
+      const shop = this.shopOf(ctx.user());
+      if (shop.shopType !== 'pharmacy')
+        throw new DemoError(403, 'not_a_pharmacy', 'Réservé aux pharmacies');
+      return shop;
+    };
+    const sellerRx = (ctx: Ctx) => {
+      const shop = pharmacyRx(ctx);
+      const r = (this.state.prescriptions ?? []).find(
+        (x) => x.id === ctx.params.id && x.sellerId === shop.id,
+      );
+      if (!r) throw notFound('Ordonnance');
+      return r;
+    };
+    this.on('GET', '/v1/seller/prescriptions', (ctx): Ok<'/v1/seller/prescriptions', 'get'> => {
+      const shop = pharmacyRx(ctx);
+      return {
+        items: (this.state.prescriptions ?? []).filter((r) => r.sellerId === shop.id).map(rxView),
+      };
+    });
+    this.quoteRx = (r, lines, note) => {
+      let quote: ReturnType<typeof quoteTotal>;
+      try {
+        quote = quoteTotal(lines);
+      } catch (error) {
+        if (error instanceof DomainError) throw new DemoError(422, error.code, error.message);
+        throw error;
+      }
+      const shop = this.shop(r.sellerId);
+      r.status = 'quoted';
+      r.lines = quote.lines;
+      r.deliveryFee = deliveryRate(shop.pickupZoneId, r.zoneId, 'home')?.price ?? 0;
+      r.quoteNote = note;
+      r.quotedAt = this.iso();
+      this.notify(
+        r.buyerId,
+        'prescription_quoted',
+        'Devis de la pharmacie',
+        `${shop.shopName} a répondu : ${formatXaf(quote.total + r.deliveryFee)} livraison comprise, devis valable 24 h.`,
+        '/ordonnances',
+      );
+    };
+    this.on(
+      'POST',
+      '/v1/seller/prescriptions/{id}/quote',
+      (ctx): Ok<'/v1/seller/prescriptions/{id}/quote', 'post'> => {
+        const r = sellerRx(ctx);
+        if (r.status !== 'requested' && r.status !== 'quoted')
+          throw conflict('not_quotable', 'Demande déjà traitée');
+        this.quoteRx(
+          r,
+          (ctx.body.lines as S['PrescriptionLine'][] | undefined) ?? [],
+          (ctx.body.note as string | undefined)?.trim() || null,
+        );
+        return rxView(r);
+      },
+    );
+    this.on(
+      'POST',
+      '/v1/seller/prescriptions/{id}/decline',
+      (ctx): Ok<'/v1/seller/prescriptions/{id}/decline', 'post'> => {
+        const r = sellerRx(ctx);
+        if (r.status !== 'requested' && r.status !== 'quoted')
+          throw conflict('not_declinable', 'Demande déjà traitée');
+        const reason = String(ctx.body.reason ?? '').trim();
+        if (reason.length < 3) throw new DemoError(400, 'validation_error', 'Donnez le motif');
+        r.status = 'declined';
+        r.declineReason = reason;
+        this.notify(
+          r.buyerId,
+          'prescription_declined',
+          'Ordonnance non servie',
+          `${this.shop(r.sellerId).shopName} ne peut pas servir votre ordonnance. Motif : ${reason}`,
+          '/ordonnances',
+        );
+        return rxView(r);
       },
     );
 
@@ -7769,6 +8105,7 @@ export class DemoApi {
           .filter(
             (p) =>
               p.sellerId === shop.id &&
+              !p.internal &&
               (archived ? p.status === 'archived' : p.status !== 'archived'),
           )
           .map((p) => ({

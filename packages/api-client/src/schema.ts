@@ -646,6 +646,109 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/prescriptions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mes ordonnances */
+    get: operations['myPrescriptions'];
+    put?: never;
+    /** Envoyer une ordonnance à une pharmacie */
+    post: operations['submitPrescription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/prescriptions/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Annuler une ordonnance en attente */
+    post: operations['cancelPrescription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/prescriptions/{id}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accepter le devis et payer */
+    post: operations['acceptPrescription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/prescriptions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ordonnances reçues (pharmacie) */
+    get: operations['sellerPrescriptions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/prescriptions/{id}/quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Envoyer le devis d'une ordonnance */
+    post: operations['quotePrescription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seller/prescriptions/{id}/decline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Refuser une ordonnance */
+    post: operations['declinePrescription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/insurance/plans': {
     parameters: {
       query?: never;
@@ -6605,6 +6708,52 @@ export interface components {
       waitingDays: number;
       detailLabel: string | null;
     };
+    PrescriptionLine: {
+      name: string;
+      quantity: number;
+      unitPrice: number;
+      /** @description Générique ou équivalent du produit prescrit */
+      substitute?: boolean;
+    };
+    Prescription: {
+      /** Format: uuid */
+      id: string;
+      pharmacy: {
+        /** Format: uuid */
+        id: string;
+        shopName: string;
+        zone: string;
+      };
+      /** @description Liens temporaires (15 minutes) vers les photos de l'ordonnance */
+      photos: string[];
+      note: string | null;
+      delivery: {
+        /** Format: uuid */
+        zoneId: string;
+        zone: string;
+        recipientName: string;
+        phone: string;
+        landmark: string;
+      };
+      /** @enum {string} */
+      status: 'requested' | 'quoted' | 'declined' | 'accepted' | 'cancelled' | 'expired';
+      quote: null | {
+        lines: components['schemas']['PrescriptionLine'][];
+        itemsTotal: components['schemas']['Amount'];
+        deliveryFee: components['schemas']['Amount'];
+        total: components['schemas']['Amount'];
+        note: string | null;
+        /** Format: date-time */
+        quotedAt: string;
+        /** Format: date-time */
+        validUntil: string;
+      };
+      declineReason: string | null;
+      /** Format: uuid */
+      orderId: string | null;
+      /** Format: date-time */
+      createdAt: string;
+    };
     InsuranceClaim: {
       /** Format: uuid */
       id: string;
@@ -8227,6 +8376,204 @@ export interface operations {
             status: string;
             refundedOrders: number;
           };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  myPrescriptions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Prescription'][];
+          };
+        };
+      };
+      401: components['responses']['Error'];
+    };
+  };
+  submitPrescription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          pharmacyId: string;
+          /** @description Envois de type prescription_photo */
+          photoUploadIds: string[];
+          note?: string;
+          delivery: {
+            /** Format: uuid */
+            zoneId: string;
+            recipientName: string;
+            phone: string;
+            landmark: string;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description Envoyée */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Prescription'];
+        };
+      };
+      404: components['responses']['Error'];
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  cancelPrescription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Annulée */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Prescription'];
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  acceptPrescription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Commande créée, à payer */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            checkoutId: string;
+            /** Format: uuid */
+            orderId: string;
+            total: components['schemas']['Amount'];
+          };
+        };
+      };
+      409: components['responses']['Error'];
+    };
+  };
+  sellerPrescriptions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Prescription'][];
+          };
+        };
+      };
+      403: components['responses']['Error'];
+    };
+  };
+  quotePrescription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          lines: components['schemas']['PrescriptionLine'][];
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Devis envoyé */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Prescription'];
+        };
+      };
+      409: components['responses']['Error'];
+      422: components['responses']['Error'];
+    };
+  };
+  declinePrescription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Refusée */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Prescription'];
         };
       };
       409: components['responses']['Error'];
@@ -14651,7 +14998,8 @@ export interface operations {
             | 'message_photo'
             | 'errand_receipt'
             | 'listing_photo'
-            | 'claim_photo';
+            | 'claim_photo'
+            | 'prescription_photo';
           /** @example image/jpeg */
           contentType: string;
           sizeBytes: number;

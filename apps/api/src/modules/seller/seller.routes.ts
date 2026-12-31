@@ -459,7 +459,7 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
                 p.rejection_reason AS "rejectionReason", p.updated_at AS "updatedAt",
                 ${COVER_KEY_SQL} AS "coverImage",
                 (SELECT count(*)::int FROM product_media m WHERE m.product_id = p.id AND ${DISPLAYABLE}) AS "photoCount"
-         FROM products p WHERE p.seller_id = $1 AND (p.status = 'archived') = $2
+         FROM products p WHERE p.seller_id = $1 AND NOT p.internal AND (p.status = 'archived') = $2
          ORDER BY p.updated_at DESC LIMIT 200`,
         [shop.id, status === 'archived'],
       );

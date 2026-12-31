@@ -57,6 +57,8 @@ tags:
     description: Petites assurances payées au mois par Mobile Money, attestation, sinistres
   - name: Espace assureur
     description: L'assureur partenaire instruit les sinistres et confirme les indemnités versées
+  - name: Ordonnances
+    description: Ordonnance photographiée envoyée à une pharmacie, devis, paiement bloqué et livraison
   - name: Démarches
     description: Guide des démarches administratives et suivi des dossiers (pièces, rendez-vous, rappel)
   - name: Santé
@@ -1195,6 +1197,163 @@ paths:
                   status: { type: string }
                   refundedOrders: { type: integer }
         '409': { $ref: '#/components/responses/Error' }
+  /v1/prescriptions:
+    post:
+      tags: [Ordonnances]
+      summary: Envoyer une ordonnance à une pharmacie
+      operationId: submitPrescription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pharmacyId, photoUploadIds, delivery]
+              properties:
+                pharmacyId: { type: string, format: uuid }
+                photoUploadIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  description: Envois de type prescription_photo
+                  items: { type: string, format: uuid }
+                note: { type: string, maxLength: 500 }
+                delivery:
+                  type: object
+                  required: [zoneId, recipientName, phone, landmark]
+                  properties:
+                    zoneId: { type: string, format: uuid }
+                    recipientName: { type: string, minLength: 2, maxLength: 80 }
+                    phone: { type: string }
+                    landmark: { type: string, minLength: 5, maxLength: 300 }
+      responses:
+        '201':
+          description: Envoyée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prescription' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [Ordonnances]
+      summary: Mes ordonnances
+      operationId: myPrescriptions
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Prescription' } }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /v1/prescriptions/{id}/cancel:
+    post:
+      tags: [Ordonnances]
+      summary: Annuler une ordonnance en attente
+      operationId: cancelPrescription
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Annulée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prescription' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/prescriptions/{id}/accept:
+    post:
+      tags: [Ordonnances]
+      summary: Accepter le devis et payer
+      operationId: acceptPrescription
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '201':
+          description: Commande créée, à payer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutId, orderId, total]
+                properties:
+                  checkoutId: { type: string, format: uuid }
+                  orderId: { type: string, format: uuid }
+                  total: { $ref: '#/components/schemas/Amount' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/seller/prescriptions:
+    get:
+      tags: [Vendeur]
+      summary: Ordonnances reçues (pharmacie)
+      operationId: sellerPrescriptions
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Prescription' } }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /v1/seller/prescriptions/{id}/quote:
+    post:
+      tags: [Vendeur]
+      summary: Envoyer le devis d'une ordonnance
+      operationId: quotePrescription
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lines]
+              properties:
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: '#/components/schemas/PrescriptionLine' }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Devis envoyé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prescription' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /v1/seller/prescriptions/{id}/decline:
+    post:
+      tags: [Vendeur]
+      summary: Refuser une ordonnance
+      operationId: declinePrescription
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200':
+          description: Refusée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prescription' }
+        '409': { $ref: '#/components/responses/Error' }
+
   /v1/insurance/plans:
     get:
       tags: [Assurances]
@@ -6601,6 +6760,7 @@ paths:
                         errand_receipt,
                         listing_photo,
                         claim_photo,
+                        prescription_photo,
                       ],
                   }
                 contentType: { type: string, examples: [image/jpeg] }
@@ -10741,6 +10901,60 @@ components:
         ceiling: { $ref: '#/components/schemas/Amount' }
         waitingDays: { type: integer }
         detailLabel: { type: [string, 'null'] }
+    PrescriptionLine:
+      type: object
+      required: [name, quantity, unitPrice]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        quantity: { type: integer, minimum: 1, maximum: 20 }
+        unitPrice: { type: integer, minimum: 1, maximum: 500000 }
+        substitute: { type: boolean, description: Générique ou équivalent du produit prescrit }
+    Prescription:
+      type: object
+      required:
+        [id, pharmacy, photos, note, delivery, status, quote, declineReason, orderId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        pharmacy:
+          type: object
+          required: [id, shopName, zone]
+          properties:
+            id: { type: string, format: uuid }
+            shopName: { type: string }
+            zone: { type: string }
+        photos:
+          type: array
+          description: Liens temporaires (15 minutes) vers les photos de l'ordonnance
+          items: { type: string, format: uri }
+        note: { type: [string, 'null'] }
+        delivery:
+          type: object
+          required: [zoneId, zone, recipientName, phone, landmark]
+          properties:
+            zoneId: { type: string, format: uuid }
+            zone: { type: string }
+            recipientName: { type: string }
+            phone: { type: string }
+            landmark: { type: string }
+        status:
+          type: string
+          enum: [requested, quoted, declined, accepted, cancelled, expired]
+        quote:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [lines, itemsTotal, deliveryFee, total, note, quotedAt, validUntil]
+              properties:
+                lines: { type: array, items: { $ref: '#/components/schemas/PrescriptionLine' } }
+                itemsTotal: { $ref: '#/components/schemas/Amount' }
+                deliveryFee: { $ref: '#/components/schemas/Amount' }
+                total: { $ref: '#/components/schemas/Amount' }
+                note: { type: [string, 'null'] }
+                quotedAt: { type: string, format: date-time }
+                validUntil: { type: string, format: date-time }
+        declineReason: { type: [string, 'null'] }
+        orderId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
     InsuranceClaim:
       type: object
       required:

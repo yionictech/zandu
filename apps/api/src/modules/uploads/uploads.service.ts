@@ -12,7 +12,8 @@ export type UploadPurpose =
   | 'message_photo'
   | 'errand_receipt'
   | 'listing_photo'
-  | 'claim_photo';
+  | 'claim_photo'
+  | 'prescription_photo';
 
 interface PurposeRule {
   bucket: Bucket;
@@ -66,6 +67,13 @@ export const UPLOAD_RULES: Record<UploadPurpose, PurposeRule> = {
     prefix: 'listings',
     contentTypes: IMAGES,
     maxBytes: 2 * 1024 * 1024,
+  },
+  // Ordonnance photographiée par le client : vue seulement par la pharmacie choisie.
+  prescription_photo: {
+    bucket: 'private',
+    prefix: 'prescriptions',
+    contentTypes: IMAGES,
+    maxBytes: 3 * 1024 * 1024,
   },
   // Photo jointe à une déclaration de sinistre (dégâts, facture, constat) : vue par l'assureur.
   claim_photo: {

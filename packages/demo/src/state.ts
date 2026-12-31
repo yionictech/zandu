@@ -65,6 +65,8 @@ export interface DProduct {
   /** Produits de la ferme : unité de vente du marché et date de récolte (« AAAA-MM-JJ »). */
   unit?: S['FarmUnit'] | null;
   harvestedAt?: string | null;
+  /** Produit interne d'une pharmacie : porte les lignes des ordonnances, jamais affiché. */
+  internal?: boolean;
 }
 
 export interface DReview {
@@ -450,6 +452,26 @@ export interface DemoState {
   /** Location de voitures : fiche du loueur et véhicules (jours loués : commandes « rental »). */
   /** Vente directe agricole : fiche de chaque producteur (ses produits sont ordinaires). */
   farms?: Array<{ sellerId: string } & S['FarmProfile']>;
+  /** Ordonnances envoyées aux pharmacies (photos : adresses locales des envois). */
+  prescriptions?: Array<{
+    id: string;
+    buyerId: string;
+    sellerId: string;
+    photos: string[];
+    note: string | null;
+    zoneId: string;
+    recipientName: string;
+    phone: string;
+    landmark: string;
+    status: 'requested' | 'quoted' | 'declined' | 'accepted' | 'cancelled';
+    lines: S['PrescriptionLine'][] | null;
+    deliveryFee: number;
+    quoteNote: string | null;
+    quotedAt: string | null;
+    declineReason: string | null;
+    orderId: string | null;
+    createdAt: string;
+  }>;
   /** Petites assurances : contrats (le premier paiement les active). */
   insurancePolicies?: Array<{
     id: string;

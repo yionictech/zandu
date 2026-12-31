@@ -109,8 +109,11 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
   attestation dès le premier paiement, rappel avant l'échéance, déclaration de sinistre avec
   photos ; **espace assureur** dans le back-office (décision, indemnité versée). Guide :
   [assurances](docs/exploitation/assurances.md).
-- **398 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), trente-deux parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Ordonnances** : photo de l'ordonnance envoyée à une pharmacie, devis du pharmacien ligne à
+  ligne (générique proposé), paiement bloqué et livraison contre le code. Guide :
+  [ordonnances](docs/exploitation/ordonnances.md).
+- **403 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), trente-trois parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -153,7 +156,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 398 tests
+pnpm test            # 403 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

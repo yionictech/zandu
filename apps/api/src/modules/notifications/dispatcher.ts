@@ -765,6 +765,55 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
   }
 
   switch (event.topic) {
+    case 'prescription.submitted':
+    case 'prescription.quoted':
+    case 'prescription.declined': {
+      const { rows } = await db.query<{
+        buyer_id: string;
+        buyer_phone: string;
+        seller_user_id: string;
+        seller_phone: string;
+        shop_name: string;
+        total: number | null;
+        reason: string | null;
+      }>(
+        `SELECT r.buyer_id, bu.phone AS buyer_phone, s.user_id AS seller_user_id,
+                su.phone AS seller_phone, s.shop_name,
+                (r.quote_total + coalesce(r.delivery_fee, 0))::int AS total, r.decline_reason AS reason
+         FROM prescription_requests r JOIN users bu ON bu.id = r.buyer_id
+         JOIN seller_profiles s ON s.id = r.seller_id JOIN users su ON su.id = s.user_id
+         WHERE r.id = $1`,
+        [event.aggregate_id],
+      );
+      const r = rows[0];
+      if (!r) return [];
+      if (event.topic === 'prescription.submitted')
+        return [
+          {
+            userId: r.seller_user_id,
+            recipient: r.seller_phone,
+            channel: 'sms',
+            template: 'prescription_submitted',
+            variables: {},
+            url: '/vendeur/ordonnances',
+          },
+        ];
+      return [
+        {
+          userId: r.buyer_id,
+          recipient: r.buyer_phone,
+          channel: 'sms',
+          template:
+            event.topic === 'prescription.quoted' ? 'prescription_quoted' : 'prescription_declined',
+          variables: {
+            shop: r.shop_name,
+            amount: r.total ? formatXaf(r.total) : '',
+            reason: r.reason ?? '',
+          },
+          url: '/ordonnances',
+        },
+      ];
+    }
     case 'booking.requested':
     case 'booking.quoted':
     case 'booking.declined': {
