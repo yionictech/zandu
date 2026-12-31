@@ -53,16 +53,50 @@ export const CARPOOL = {
   maxFare: 50_000,
 } as const;
 
-export type TripMode = 'bus' | 'carpool';
+export type TripMode = 'bus' | 'carpool' | 'train';
 
-/** Limites de places et de prix d'un départ, selon qu'il s'agit d'un car ou d'une voiture. */
+/**
+ * Billets de train : la compagnie ferroviaire publie un départ par classe (1re, 2e) ; même
+ * réservation que le bus (places payées d'avance, un code par passager, contrôle à quai).
+ * La place est donnée en voiture et numéro : « Voiture B2 · place 17 ».
+ */
+export const TRAIN = {
+  classes: ['first', 'second'] as const,
+  /** Gares de la ligne Pointe-Noire – Brazzaville. */
+  stations: ['Pointe-Noire', 'Dolisie', 'Nkayi', 'Madingou', 'Brazzaville'] as const,
+  minSeats: 20,
+  maxSeats: 600,
+  minFare: 2_000,
+  maxFare: 100_000,
+  /** Places par voiture et lettre des voitures, selon la classe. */
+  coach: { first: { seats: 40, letter: 'A' }, second: { seats: 80, letter: 'B' } },
+} as const;
+export type TravelClass = (typeof TRAIN.classes)[number];
+
+/** Place n d'un départ de train : voiture (A1, B2…) et numéro dans la voiture. */
+export function trainSeat(
+  seat: number,
+  travelClass: TravelClass,
+): { coach: string; place: number } {
+  const { seats, letter } = TRAIN.coach[travelClass];
+  return { coach: `${letter}${Math.ceil(seat / seats)}`, place: ((seat - 1) % seats) + 1 };
+}
+
+/** Place en toutes lettres : « place 5 », ou « voiture B2, place 17 » dans un train. */
+export function seatLabel(seat: number, travelClass?: TravelClass | null): string {
+  if (!travelClass) return `place ${seat}`;
+  const s = trainSeat(seat, travelClass);
+  return `voiture ${s.coach}, place ${s.place}`;
+}
+
+/** Limites de places et de prix d'un départ : car, voiture ou train. */
 export function tripLimits(mode: TripMode) {
-  return mode === 'carpool'
-    ? CARPOOL
-    : {
-        minSeats: BUS.minSeats,
-        maxSeats: BUS.maxSeats,
-        minFare: BUS.minFare,
-        maxFare: BUS.maxFare,
-      };
+  if (mode === 'carpool') return CARPOOL;
+  if (mode === 'train') return TRAIN;
+  return {
+    minSeats: BUS.minSeats,
+    maxSeats: BUS.maxSeats,
+    minFare: BUS.minFare,
+    maxFare: BUS.maxFare,
+  };
 }

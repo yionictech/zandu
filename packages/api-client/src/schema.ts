@@ -6118,6 +6118,7 @@ export interface components {
         durationMinutes: number;
         departurePoint: string;
         busLabel?: string | null;
+        travelClass?: null | components['schemas']['TravelClass'];
       };
       /** @description Artisan à domicile — créneau et description du travail */
       booking: null | {
@@ -6172,12 +6173,18 @@ export interface components {
       /** @enum {string} */
       status: 'scheduled' | 'departed' | 'cancelled';
       mode: components['schemas']['TripMode'];
+      travelClass?: null | components['schemas']['TravelClass'];
     };
     /**
-     * @description bus = car d'une compagnie ; carpool = covoiturage (voiture d'un particulier vérifié, 7 places au plus)
+     * @description bus = car d'une compagnie ; carpool = covoiturage (voiture d'un particulier vérifié, 7 places au plus) ; train = ligne Pointe-Noire – Brazzaville
      * @enum {string}
      */
-    TripMode: 'bus' | 'carpool';
+    TripMode: 'bus' | 'carpool' | 'train';
+    /**
+     * @description Train — 1re classe (voitures A, 40 places) ou 2e classe (voitures B, 80 places)
+     * @enum {string}
+     */
+    TravelClass: 'first' | 'second';
     CompanyTrip: components['schemas']['BusTrip'] & {
       sold: number;
       boarded: number;
@@ -6908,7 +6915,7 @@ export interface components {
       coverImage: string | null;
     };
     /**
-     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage ; wholesale = grossiste (prix au carton, minimum de cartons)
+     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage ; wholesale = grossiste (prix au carton, minimum de cartons) ; train = compagnie ferroviaire (billets de train par classe)
      * @enum {string}
      */
     ShopType:
@@ -6925,7 +6932,8 @@ export interface components {
       | 'clinic'
       | 'farm'
       | 'carpool'
-      | 'wholesale';
+      | 'wholesale'
+      | 'train';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -8119,7 +8127,7 @@ export interface operations {
         to: string;
         /** @description Jour à Brazzaville (AAAA-MM-JJ) */
         date: string;
-        /** @description bus, cars des compagnies (par défaut), ou carpool, covoiturage */
+        /** @description bus, cars des compagnies (par défaut), carpool, covoiturage, ou train */
         mode?: components['schemas']['TripMode'];
       };
       header?: never;
@@ -8224,6 +8232,10 @@ export interface operations {
           'application/json': {
             items: {
               seat: number;
+              /** @description Train — voiture (A1, B2…) ; null pour un car */
+              coach?: string | null;
+              /** @description Train — numéro de la place dans la voiture */
+              place?: number | null;
               name: string;
               code: string;
               /** Format: date-time */
@@ -8300,12 +8312,14 @@ export interface operations {
           /** Format: date-time */
           departsAt: string;
           durationMinutes: number;
-          /** @description Car 1 000 à 100 000 ; covoiturage 500 à 50 000 */
+          /** @description Car 1 000 à 100 000 ; covoiturage 500 à 50 000 ; train 2 000 à 100 000 */
           fare: number;
-          /** @description Car 8 à 90 places ; covoiturage 1 à 7 */
+          /** @description Car 8 à 90 places ; covoiturage 1 à 7 ; train 20 à 600 */
           seats: number;
           busLabel?: string;
           departurePoint: string;
+          /** @description Train — obligatoire (un départ par classe) */
+          travelClass?: components['schemas']['TravelClass'];
         };
       };
     };

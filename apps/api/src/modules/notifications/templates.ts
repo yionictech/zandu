@@ -86,10 +86,10 @@ export const TEMPLATES: Record<string, (v: Vars) => string> = {
   booking_done: (v) =>
     `Zandu : travail ${v.ref} terminé. Un problème ? Signalez-le dans l'application avant ${v.deadline}.`,
   ticket_paid: (v) =>
-    `Zandu : ${v.count} billet(s) de bus ${v.ref} payé(s) (${v.amount}). Chaque passager reçoit son code par SMS.`,
+    `Zandu : ${v.count} billet(s) ${v.ref} payé(s) (${v.amount}). Chaque passager reçoit son code par SMS.`,
   ticket_sold: (v) => `Zandu : billets ${v.ref} vendus (${v.amount}). Voir la liste des passagers.`,
   ticket_code: (v) =>
-    `Zandu : ${v.name}, billet ${v.trip}, place ${v.seat}. Code à montrer au contrôleur : ${v.code}`,
+    `Zandu : ${v.name}, billet ${v.trip}, ${v.seat}. Code à montrer au contrôleur : ${v.code}`,
   event_paid: (v) =>
     `Zandu : ${v.count} billet(s) pour ${v.event} payé(s) (${v.amount}). Vos QR codes sont dans l'application (Mes commandes) ; codes de secours : ${v.codes}`,
   stay_paid: (v) =>

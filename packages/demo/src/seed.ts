@@ -90,6 +90,12 @@ export const DEMO_ACCOUNTS = {
     label: 'pressing',
     detail: 'Albertine Bouanga · Pressing Le Bon Pli (collecte et retour du linge)',
   },
+  train: {
+    phone: '+242061000020',
+    name: 'Hervé Ibara',
+    label: 'train',
+    detail: 'Hervé Ibara · Rail Océan Express (billets de train Pointe-Noire – Brazzaville)',
+  },
   wholesale: {
     phone: '+242061000019',
     name: 'Bertrand Ngoma',
@@ -240,6 +246,14 @@ const SHOPS = [
     name: 'Cabinet médical Les Palmiers',
     operator: 'mtn',
     categories: ['sante-rendez-vous'],
+  },
+  {
+    key: 'train',
+    phone: '+242061000020',
+    owner: 'Hervé Ibara',
+    name: 'Rail Océan Express',
+    operator: 'mtn',
+    categories: [],
   },
   {
     key: 'wholesale',
@@ -771,6 +785,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'farm' ? { shopType: 'farm' as const } : {}),
       ...(s.key === 'driver' ? { shopType: 'carpool' as const } : {}),
       ...(s.key === 'wholesale' ? { shopType: 'wholesale' as const } : {}),
+      ...(s.key === 'train' ? { shopType: 'train' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
@@ -1132,6 +1147,37 @@ export function createDemoState(deps: EngineDeps): DemoState {
       4,
       'Rond-point Lumumba, devant la pharmacie',
     ),
+  );
+  // Train : un départ par classe (1re : 2 voitures A de 40 places ; 2e : 5 voitures B de 80).
+  const train = (
+    fromCity: string,
+    toCity: string,
+    time: string,
+    durationMinutes: number,
+    fares: [first: number, second: number],
+    departurePoint: string,
+  ) =>
+    (['first', 'second'] as const).map((travelClass) => ({
+      sellerId: shopIds.train!,
+      mode: 'train' as const,
+      travelClass,
+      fromCity,
+      toCity,
+      time,
+      durationMinutes,
+      fare: travelClass === 'first' ? fares[0] : fares[1],
+      seats: travelClass === 'first' ? 80 : 400,
+      busLabel: travelClass === 'first' ? 'Océan Express · voitures climatisées' : 'Océan Express',
+      departurePoint,
+    }));
+  const gareCfPn = 'Gare centrale de Pointe-Noire';
+  const gareCfBzv = 'Gare de Brazzaville (centre-ville)';
+  state.busSchedules.push(
+    ...train('Pointe-Noire', 'Brazzaville', '07:00', 780, [25_000, 15_000], gareCfPn),
+    ...train('Brazzaville', 'Pointe-Noire', '07:30', 780, [25_000, 15_000], gareCfBzv),
+    ...train('Pointe-Noire', 'Dolisie', '15:00', 240, [9_000, 5_000], gareCfPn),
+    ...train('Dolisie', 'Pointe-Noire', '06:00', 240, [9_000, 5_000], 'Gare de Dolisie'),
+    ...train('Pointe-Noire', 'Nkayi', '07:00', 390, [13_000, 8_000], gareCfPn),
   );
 
   // Billetterie : un concert ce soir (contrôle à l'entrée ouvert), puis un match, un festival,

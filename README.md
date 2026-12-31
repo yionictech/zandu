@@ -115,8 +115,10 @@ Lancement prévu à Pointe-Noire, puis Brazzaville et la zone CEMAC.
 - **Grossistes** : réassort des boutiques au carton (unités par carton, minimum de cartons),
   livraison groupée, un seul frais par grossiste. Guide :
   [grossistes](docs/exploitation/grossistes.md).
-- **407 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
-  contrat OpenAPI), trente-quatre parcours de bout en bout pilotés dans un navigateur, et un essai complet de
+- **Train** : billets Pointe-Noire – Dolisie – Nkayi – Madingou – Brazzaville en 1re et 2e
+  classe, voiture et place par SMS, code contrôlé à quai. Guide : [train](docs/exploitation/train.md).
+- **410 tests automatiques** (dont tous les cas d'erreur de paiement du cahier des charges et un test de
+  contrat OpenAPI), trente-cinq parcours de bout en bout pilotés dans un navigateur, et un essai complet de
   la recette en conteneurs à chaque pull request.
 
 ![Nouvelle direction visuelle](docs/ux/captures/fondations-sombres.jpg)
@@ -159,7 +161,7 @@ pnpm install
 docker compose up -d
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 pnpm db:migrate && pnpm db:seed
-pnpm test            # 407 tests
+pnpm test            # 410 tests
 pnpm dev:api         # http://localhost:3000/health
 ```
 

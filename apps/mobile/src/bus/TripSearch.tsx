@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ArrowLeftRight, BadgeCheck, Bus, Car } from 'lucide-react-native';
+import { ArrowLeftRight, BadgeCheck, Bus, Car, TrainFront } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { api, errorMessage, unwrap } from '../api';
@@ -17,6 +17,8 @@ const dayLabel = new Intl.DateTimeFormat('fr-FR', {
   day: 'numeric',
   timeZone: 'Africa/Brazzaville',
 });
+/** Gares de la ligne Pointe-Noire – Brazzaville (ordre de la ligne). */
+const STATIONS = ['Pointe-Noire', 'Dolisie', 'Nkayi', 'Madingou', 'Brazzaville'];
 /** Jour de Brazzaville (UTC+1), « AAAA-MM-JJ ». */
 const congoDay = (d: Date) => new Date(d.getTime() + 3_600_000).toISOString().slice(0, 10);
 
@@ -24,8 +26,12 @@ const congoDay = (d: Date) => new Date(d.getTime() + 3_600_000).toISOString().sl
  * Recherche d'un départ : car d'une compagnie (« bus ») ou voiture d'un conducteur vérifié
  * (« carpool »). Même réservation ensuite : places payées d'avance, un code par passager.
  */
-export function TripSearch({ mode }: { mode: 'bus' | 'carpool' }) {
+export function TripSearch({ mode }: { mode: 'bus' | 'carpool' | 'train' }) {
   const carpool = mode === 'carpool';
+  const train = mode === 'train';
+  const intro = train ? t.train.intro : carpool ? t.carpool.intro : t.bus.intro;
+  const noTrips = train ? t.train.noTrips : carpool ? t.carpool.noTrips : t.bus.noTrips;
+  const Icon = train ? TrainFront : carpool ? Car : Bus;
   const router = useRouter();
   const [from, setFrom] = useState('Pointe-Noire');
   const [to, setTo] = useState('Brazzaville');
@@ -58,7 +64,7 @@ export function TripSearch({ mode }: { mode: 'bus' | 'carpool' }) {
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.row}
     >
-      {cities.data.map((c) => (
+      {(train ? STATIONS : cities.data).map((c) => (
         <Chip
           key={c}
           label={c}
@@ -72,7 +78,7 @@ export function TripSearch({ mode }: { mode: 'bus' | 'carpool' }) {
 
   return (
     <Screen refreshing={trips.isRefetching} onRefresh={() => void trips.refetch()}>
-      <Text style={styles.muted}>{carpool ? t.carpool.intro : t.bus.intro}</Text>
+      <Text style={styles.muted}>{intro}</Text>
       <Card>
         <View style={styles.between}>
           <Eyebrow>{t.bus.from}</Eyebrow>
@@ -111,9 +117,7 @@ export function TripSearch({ mode }: { mode: 'bus' | 'carpool' }) {
       {trips.isError ? (
         <Failure message={errorMessage(trips.error)} onRetry={() => void trips.refetch()} />
       ) : null}
-      {trips.data?.length === 0 ? (
-        <Empty message={carpool ? t.carpool.noTrips : t.bus.noTrips} />
-      ) : null}
+      {trips.data?.length === 0 ? <Empty message={noTrips} /> : null}
       {trips.data?.map((trip) => (
         <Pressable
           key={trip.id}
@@ -132,11 +136,7 @@ export function TripSearch({ mode }: { mode: 'bus' | 'carpool' }) {
             </View>
             <View style={styles.between}>
               <View style={styles.company}>
-                {carpool ? (
-                  <Car color={colors.muted} size={16} />
-                ) : (
-                  <Bus color={colors.muted} size={16} />
-                )}
+                <Icon color={colors.muted} size={16} />
                 <Text style={styles.body} numberOfLines={1}>
                   {trip.company.name} · {t.bus.duration(trip.durationMinutes)}
                 </Text>
@@ -159,6 +159,17 @@ export function TripSearch({ mode }: { mode: 'bus' | 'carpool' }) {
                 }
               />
             </View>
+            {trip.travelClass ? (
+              <View style={styles.company}>
+                <Badge
+                  label={t.train.classes[trip.travelClass]!}
+                  tone={trip.travelClass === 'first' ? 'brand' : 'neutral'}
+                />
+                <Text style={styles.muted} numberOfLines={1}>
+                  {t.train.classHint[trip.travelClass]}
+                </Text>
+              </View>
+            ) : null}
             <Text style={styles.muted} numberOfLines={1}>
               {trip.departurePoint}
               {trip.busLabel ? ` · ${trip.busLabel}` : ''}

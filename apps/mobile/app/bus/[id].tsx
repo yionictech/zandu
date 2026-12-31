@@ -82,6 +82,7 @@ export default function BusTripScreen() {
       }
     >
       {tr.mode === 'carpool' ? <Stack.Screen options={{ title: t.carpool.title }} /> : null}
+      {tr.mode === 'train' ? <Stack.Screen options={{ title: t.train.title }} /> : null}
       <Card highlight>
         <Eyebrow>{dayLong.format(new Date(tr.departsAt))}</Eyebrow>
         <Text style={styles.route} testID="bus-route">
@@ -94,6 +95,12 @@ export default function BusTripScreen() {
           {tr.company.name}
           {tr.busLabel ? ` · ${tr.busLabel}` : ''}
         </Text>
+        {tr.travelClass ? (
+          <Badge
+            label={`${t.train.classes[tr.travelClass]} · ${t.train.classHint[tr.travelClass]}`}
+            tone="brand"
+          />
+        ) : null}
         {tr.mode === 'carpool' && tr.company.verified ? (
           <Badge label={t.carpool.verifiedDriver} tone="brand" />
         ) : null}
@@ -145,8 +152,20 @@ export default function BusTripScreen() {
           testID="bus-add-passenger"
         />
       ) : null}
-      <Note icon={Lock}>{tr.mode === 'carpool' ? t.carpool.smsNote : t.bus.smsNote}</Note>
-      <Text style={styles.muted}>{tr.mode === 'carpool' ? t.carpool.rules : t.bus.rules}</Text>
+      <Note icon={Lock}>
+        {tr.mode === 'train'
+          ? t.train.smsNote
+          : tr.mode === 'carpool'
+            ? t.carpool.smsNote
+            : t.bus.smsNote}
+      </Note>
+      <Text style={styles.muted}>
+        {tr.mode === 'train'
+          ? t.train.rules
+          : tr.mode === 'carpool'
+            ? t.carpool.rules
+            : t.bus.rules}
+      </Text>
     </Screen>
   );
 }

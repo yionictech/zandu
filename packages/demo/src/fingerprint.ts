@@ -1,7 +1,7 @@
 import type { DemoState } from './state.js';
 
 /** À augmenter quand les données de départ changent sans changer de forme (photos, textes). */
-export const SEED_REVISION = 11;
+export const SEED_REVISION = 12;
 
 /**
  * Empreinte des données de départ (calculée sur une démonstration neuve) : listes présentes,

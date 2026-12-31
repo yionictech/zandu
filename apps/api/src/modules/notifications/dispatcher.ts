@@ -4,6 +4,7 @@ import {
   INSURANCE_PLANS,
   PROCEDURES,
   roundDueDate,
+  seatLabel,
   type TontineFrequency,
 } from '@zandu/domain';
 import type { AppContext } from '../../context.js';
@@ -474,7 +475,7 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
       }
     }
     if (o.kind === 'ticket') {
-      // Billet de bus : un SMS par passager avec sa place et son code d'embarquement.
+      // Billet de bus ou de train : un SMS par passager avec sa place et son code d'embarquement.
       switch (event.topic) {
         case 'order.paid': {
           const { rows } = await db.query<{
@@ -483,8 +484,10 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
             seat: number;
             code: string;
             trip: string;
+            travel_class: 'first' | 'second' | null;
           }>(
             `SELECT bt.passenger_name AS name, bt.passenger_phone AS phone, bt.seat, bt.code,
+                    o.ticket->>'travelClass' AS travel_class,
                     format('%s → %s, %s', o.ticket->>'fromCity', o.ticket->>'toCity',
                       to_char((o.ticket->>'departsAt')::timestamptz AT TIME ZONE 'Africa/Brazzaville',
                               'DD/MM à HH24"h"MI')) AS trip
@@ -504,7 +507,12 @@ async function messagesFor(ctx: AppContext, db: Db, event: OutboxRow): Promise<M
               recipient: t.phone,
               channel: 'sms',
               template: 'ticket_code',
-              variables: { name: t.name, trip: t.trip, seat: String(t.seat), code: t.code },
+              variables: {
+                name: t.name,
+                trip: t.trip,
+                seat: seatLabel(t.seat, t.travel_class),
+                code: t.code,
+              },
             })),
           ];
         }

@@ -34,7 +34,9 @@ export default function CompanyTripsScreen() {
 function Trips() {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
-  const carpool = useShop().data?.shopType === 'carpool';
+  const shopType = useShop().data?.shopType;
+  const carpool = shopType === 'carpool';
+  const train = shopType === 'train';
   const trips = useQuery({
     queryKey: ['bus', 'company-trips'],
     queryFn: async () => unwrap(await api.GET('/v1/seller/bus/trips')).items,
@@ -57,6 +59,7 @@ function Trips() {
           <View style={styles.flex}>
             <Text style={styles.cardTitle}>
               {x.fromCity} → {x.toCity}
+              {x.travelClass ? ` · ${t.train.classes[x.travelClass]}` : ''}
             </Text>
             <Text style={styles.muted}>
               {formatDateTime(x.departsAt)} · {formatXaf(x.fare)}
@@ -79,10 +82,10 @@ function Trips() {
   return (
     <Screen refreshing={trips.isRefetching} onRefresh={() => void trips.refetch()}>
       {creating ? (
-        <NewTrip carpool={carpool} onDone={() => setCreating(false)} />
+        <NewTrip carpool={carpool} train={train} onDone={() => setCreating(false)} />
       ) : (
         <Button
-          label={carpool ? t.carpool.newTrip : t.bus.newTrip}
+          label={train ? t.train.newTrip : carpool ? t.carpool.newTrip : t.bus.newTrip}
           onPress={() => setCreating(true)}
           testID="company-new-trip"
         />
@@ -96,7 +99,17 @@ function Trips() {
   );
 }
 
-function NewTrip({ carpool, onDone }: { carpool: boolean; onDone: () => void }) {
+const STATIONS = ['Pointe-Noire', 'Dolisie', 'Nkayi', 'Madingou', 'Brazzaville'];
+
+function NewTrip({
+  carpool,
+  train,
+  onDone,
+}: {
+  carpool: boolean;
+  train: boolean;
+  onDone: () => void;
+}) {
   const queryClient = useQueryClient();
   const cities = useQuery({
     queryKey: ['bus', 'cities'],
@@ -115,9 +128,11 @@ function NewTrip({ carpool, onDone }: { carpool: boolean; onDone: () => void }) 
   const [date, setDate] = useState(days[1]!.date);
   const [time, setTime] = useState('06:00');
   // Voiture : 3 places, 5 000 FCFA, 3 h par défaut ; car : 70 places, 12 000, 10 h.
-  const [hours, setHours] = useState(carpool ? '3' : '10');
-  const [fare, setFare] = useState(carpool ? '5000' : '12000');
-  const [seats, setSeats] = useState(carpool ? '3' : '70');
+  // Train : 2e classe, 400 places (5 voitures de 80), 15 000 FCFA, 13 h.
+  const [hours, setHours] = useState(carpool ? '3' : train ? '13' : '10');
+  const [fare, setFare] = useState(carpool ? '5000' : train ? '15000' : '12000');
+  const [seats, setSeats] = useState(carpool ? '3' : train ? '400' : '70');
+  const [travelClass, setTravelClass] = useState<'first' | 'second'>('second');
   const [busLabel, setBusLabel] = useState('');
   const [point, setPoint] = useState('');
   const create = useMutation({
@@ -133,6 +148,7 @@ function NewTrip({ carpool, onDone }: { carpool: boolean; onDone: () => void }) 
             seats: Number(seats.replace(/\D/g, '')),
             ...(busLabel.trim() ? { busLabel: busLabel.trim() } : {}),
             departurePoint: point.trim(),
+            ...(train ? { travelClass } : {}),
           },
         }),
       ),
@@ -152,7 +168,7 @@ function NewTrip({ carpool, onDone }: { carpool: boolean; onDone: () => void }) 
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.row}
     >
-      {(cities.data ?? []).map((c) => (
+      {(train ? STATIONS : (cities.data ?? [])).map((c) => (
         <Chip
           key={c}
           label={c}
@@ -165,7 +181,29 @@ function NewTrip({ carpool, onDone }: { carpool: boolean; onDone: () => void }) 
   );
   return (
     <Card>
-      <Text style={styles.cardTitle}>{carpool ? t.carpool.newTrip : t.bus.newTrip}</Text>
+      <Text style={styles.cardTitle}>
+        {train ? t.train.newTrip : carpool ? t.carpool.newTrip : t.bus.newTrip}
+      </Text>
+      {train ? (
+        <>
+          <Eyebrow>{t.train.travelClass}</Eyebrow>
+          <View style={styles.row}>
+            {(['first', 'second'] as const).map((c) => (
+              <Chip
+                key={c}
+                label={t.train.classes[c]!}
+                selected={travelClass === c}
+                onPress={() => {
+                  setTravelClass(c);
+                  setSeats(c === 'first' ? '80' : '400');
+                  setFare(c === 'first' ? '25000' : '15000');
+                }}
+                testID={`trip-class-${c}`}
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
       <Eyebrow>{t.bus.from}</Eyebrow>
       {cityRow(from, setFrom, 'trip-from')}
       <Eyebrow>{t.bus.to}</Eyebrow>
@@ -224,19 +262,31 @@ function NewTrip({ carpool, onDone }: { carpool: boolean; onDone: () => void }) 
         label={t.bus.departurePoint}
         value={point}
         onChangeText={setPoint}
-        placeholder={carpool ? t.carpool.pointPlaceholder : t.bus.pointPlaceholder}
+        placeholder={
+          train
+            ? t.train.pointPlaceholder
+            : carpool
+              ? t.carpool.pointPlaceholder
+              : t.bus.pointPlaceholder
+        }
         testID="trip-point"
       />
       <Field
-        label={carpool ? t.carpool.carLabel : t.bus.busLabel}
+        label={train ? t.train.trainLabel : carpool ? t.carpool.carLabel : t.bus.busLabel}
         value={busLabel}
         onChangeText={setBusLabel}
-        placeholder={carpool ? t.carpool.carPlaceholder : t.bus.busPlaceholder}
+        placeholder={
+          train
+            ? t.train.trainPlaceholder
+            : carpool
+              ? t.carpool.carPlaceholder
+              : t.bus.busPlaceholder
+        }
         maxLength={60}
       />
       <ErrorText message={create.error ? errorMessage(create.error) : null} />
       <Button
-        label={carpool ? t.carpool.publish : t.bus.publish}
+        label={train ? t.train.publish : carpool ? t.carpool.publish : t.bus.publish}
         onPress={() => create.mutate()}
         disabled={!valid}
         loading={create.isPending}

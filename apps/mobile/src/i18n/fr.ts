@@ -241,6 +241,7 @@ export const fr = {
     insurance: 'Assurances',
     prescriptions: 'Ordonnances',
     wholesale: 'Grossistes',
+    train: 'Train',
   },
   insurance: {
     title: 'Assurances',
@@ -334,6 +335,33 @@ export const fr = {
     reopen: 'Rouvrir le dossier',
     remove: 'Supprimer le dossier',
     badDate: 'Date ou heure invalide',
+  },
+  train: {
+    title: 'Billets de train',
+    intro:
+      'La ligne Pointe-Noire – Dolisie – Nkayi – Madingou – Brazzaville. Choisissez la 1re ou la 2e classe, payez par Mobile Money : chaque passager reçoit sa voiture, sa place et son code par SMS.',
+    noTrips: 'Aucun train ce jour-là entre ces gares. Essayez un autre jour.',
+    classes: { first: '1re classe', second: '2e classe' } as Record<string, string>,
+    classHint: {
+      first: 'Voitures A climatisées, 40 places par voiture',
+      second: 'Voitures B, 80 places par voiture',
+    } as Record<string, string>,
+    coachSeat: (coach: string, place: number) => `Voiture ${coach} · place ${place}`,
+    smsNote:
+      'Chaque passager reçoit sa voiture, sa place et son code par SMS. Le contrôleur le saisit à l’entrée du quai.',
+    rules:
+      'Annulation remboursée jusqu’à 2 h avant le départ. Train annulé par la compagnie : remboursement complet. La compagnie est payée 48 h après le départ.',
+    shopToggle: 'Compagnie ferroviaire',
+    shopToggleHint:
+      'Vous vendez des billets de train par classe sur la ligne Pointe-Noire – Brazzaville ; contrôle des codes à quai.',
+    link: 'Mes trains et voyageurs',
+    linkHint: 'Publiez vos départs par classe, contrôlez le code de chaque voyageur à quai.',
+    newTrip: 'Publier un départ de train',
+    travelClass: 'Classe',
+    trainLabel: 'Nom du train (facultatif)',
+    trainPlaceholder: 'Ex. Océan Express',
+    pointPlaceholder: 'Ex. Gare centrale de Pointe-Noire',
+    publish: 'Publier le départ',
   },
   carpool: {
     title: 'Covoiturage',

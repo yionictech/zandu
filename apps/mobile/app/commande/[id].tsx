@@ -821,6 +821,7 @@ function TicketPanel({ order, onChange }: { order: Order; onChange: () => void }
       <Text style={styles.body}>
         {tk.company}
         {tk.busLabel ? ` · ${tk.busLabel}` : ''}
+        {tk.travelClass ? ` · ${t.train.classes[tk.travelClass]}` : ''}
       </Text>
       <Text style={styles.muted}>
         {t.bus.departurePoint} : {tk.departurePoint}
@@ -831,7 +832,9 @@ function TicketPanel({ order, onChange }: { order: Order; onChange: () => void }
           {tickets.data.map((x) => (
             <View key={x.seat} style={styles.row} testID="ticket-line">
               <View style={styles.flex}>
-                <Text style={styles.body}>{t.bus.seat(x.seat)}</Text>
+                <Text style={styles.body}>
+                  {x.coach && x.place ? t.train.coachSeat(x.coach, x.place) : t.bus.seat(x.seat)}
+                </Text>
                 <Text style={styles.muted}>
                   {x.name}
                   {x.boardedAt ? ` · ${t.bus.boarded}` : ''}
@@ -846,7 +849,7 @@ function TicketPanel({ order, onChange }: { order: Order; onChange: () => void }
       ) : null}
       {canCancel ? (
         <>
-          <Text style={styles.muted}>{t.bus.rules}</Text>
+          <Text style={styles.muted}>{tk.travelClass ? t.train.rules : t.bus.rules}</Text>
           <ErrorText message={cancel.error ? errorMessage(cancel.error) : null} />
           <Button
             label={t.bus.cancel}

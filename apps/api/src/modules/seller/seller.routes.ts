@@ -321,6 +321,7 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
               'farm',
               'carpool',
               'wholesale',
+              'train',
             ])
             .optional(),
         })

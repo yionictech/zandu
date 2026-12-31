@@ -29,6 +29,9 @@ import {
   resolveDishOptions,
   titleWithOptions,
   BUS,
+  seatLabel,
+  TRAIN,
+  trainSeat,
   tripLimits,
   certificateNumber,
   checkClaim,
@@ -1456,14 +1459,14 @@ export class DemoApi {
       this.sms(x.phone, 'ticket_code', {
         name: x.name,
         trip: `${t.fromCity} → ${t.toCity}, ${when}`,
-        seat: String(x.seat),
+        seat: seatLabel(x.seat, t.travelClass),
         code: x.code,
       });
     this.notify(
       o.buyerId,
       'ticket_paid',
       'Billets payés',
-      `${tickets.length} billet(s) ${t.fromCity} → ${t.toCity} payé(s). Codes : ${tickets.map((x) => `place ${x.seat} ${x.code}`).join(', ')}.`,
+      `${tickets.length} billet(s) ${t.fromCity} → ${t.toCity} payé(s). Codes : ${tickets.map((x) => `${seatLabel(x.seat, t.travelClass)} ${x.code}`).join(', ')}.`,
       `/commande/${o.id}`,
     );
     this.notify(
@@ -6772,6 +6775,7 @@ export class DemoApi {
         departurePoint: t.departurePoint,
         status: t.status,
         mode: t.mode ?? 'bus',
+        travelClass: t.travelClass ?? null,
       };
     };
     const companyView = (t: Trip): S['CompanyTrip'] => ({
@@ -6788,6 +6792,7 @@ export class DemoApi {
             t.sellerId === s.sellerId &&
             t.fromCity === s.fromCity &&
             t.toCity === s.toCity &&
+            t.travelClass === s.travelClass &&
             t.departsAt === departsAt,
         );
         if (exists) continue;
@@ -6803,6 +6808,7 @@ export class DemoApi {
           busLabel: s.busLabel,
           departurePoint: s.departurePoint,
           mode: s.mode ?? 'bus',
+          ...(s.travelClass ? { travelClass: s.travelClass } : {}),
           status: Date.parse(departsAt) < this.now().getTime() ? 'departed' : 'scheduled',
           cancelReason: null,
         });
@@ -6810,7 +6816,7 @@ export class DemoApi {
     };
     const company = (user: DUser) => {
       const shop = this.shopOf(user);
-      if (shop.shopType !== 'bus' && shop.shopType !== 'carpool')
+      if (shop.shopType !== 'bus' && shop.shopType !== 'carpool' && shop.shopType !== 'train')
         throw new DemoError(
           403,
           'not_a_bus_company',
@@ -6945,6 +6951,7 @@ export class DemoApi {
             durationMinutes: t.durationMinutes,
             departurePoint: t.departurePoint,
             busLabel: t.busLabel,
+            travelClass: t.travelClass ?? null,
           },
           ticketTotal: total,
           ticketCommission: lineCommission(total, commissionRateBps(TRANSPORT_CATEGORY)),
@@ -6983,7 +6990,16 @@ export class DemoApi {
           items: busTickets()
             .filter((x) => x.orderId === o.id)
             .sort((a, b) => a.seat - b.seat)
-            .map((x) => ({ seat: x.seat, name: x.name, code: x.code, boardedAt: x.boardedAt })),
+            .map((x) => {
+              const tc = busTrips().find((y) => y.id === x.tripId)?.travelClass;
+              return {
+                seat: x.seat,
+                ...(tc ? trainSeat(x.seat, tc) : { coach: null, place: null }),
+                name: x.name,
+                code: x.code,
+                boardedAt: x.boardedAt,
+              };
+            }),
         };
       },
     );
@@ -7033,7 +7049,19 @@ export class DemoApi {
         const b = body as S['BusTrip'] & { departsAt: string };
         if (b.fromCity === b.toCity)
           throw new DemoError(400, 'validation_failed', 'Villes identiques');
-        const mode = shop.shopType === 'carpool' ? 'carpool' : 'bus';
+        const mode =
+          shop.shopType === 'carpool' ? 'carpool' : shop.shopType === 'train' ? 'train' : 'bus';
+        const stations: readonly string[] = TRAIN.stations;
+        if (mode === 'train') {
+          if (b.travelClass !== 'first' && b.travelClass !== 'second')
+            throw new DemoError(422, 'travel_class_required', 'Choisissez la classe du départ');
+          if (!stations.includes(b.fromCity) || !stations.includes(b.toCity))
+            throw new DemoError(
+              422,
+              'not_on_line',
+              'Gare hors de la ligne Pointe-Noire – Brazzaville',
+            );
+        }
         const limits = tripLimits(mode);
         if (Number(b.seats) < limits.minSeats || Number(b.seats) > limits.maxSeats)
           throw new DemoError(
@@ -7057,6 +7085,7 @@ export class DemoApi {
           throw new DemoError(422, 'date_in_past', 'Choisissez une heure à venir');
         const t: Trip = {
           mode,
+          ...(mode === 'train' && b.travelClass ? { travelClass: b.travelClass } : {}),
           id: this.deps.newId(),
           sellerId: shop.id,
           fromCity: String(b.fromCity),

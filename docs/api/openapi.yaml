@@ -954,7 +954,7 @@ paths:
         - {
             name: mode,
             in: query,
-            description: 'bus, cars des compagnies (par défaut), ou carpool, covoiturage',
+            description: 'bus, cars des compagnies (par défaut), carpool, covoiturage, ou train',
             schema: { $ref: '#/components/schemas/TripMode' },
           }
       responses:
@@ -1042,6 +1042,12 @@ paths:
                       required: [seat, name, code]
                       properties:
                         seat: { type: integer }
+                        coach:
+                          type: [string, 'null']
+                          description: Train — voiture (A1, B2…) ; null pour un car
+                        place:
+                          type: [integer, 'null']
+                          description: Train — numéro de la place dans la voiture
                         name: { type: string }
                         code: { type: string }
                         boardedAt: { type: [string, 'null'], format: date-time }
@@ -1100,14 +1106,17 @@ paths:
                   type: integer
                   minimum: 500
                   maximum: 100000
-                  description: Car 1 000 à 100 000 ; covoiturage 500 à 50 000
+                  description: Car 1 000 à 100 000 ; covoiturage 500 à 50 000 ; train 2 000 à 100 000
                 seats:
                   type: integer
                   minimum: 1
-                  maximum: 90
-                  description: Car 8 à 90 places ; covoiturage 1 à 7
+                  maximum: 600
+                  description: Car 8 à 90 places ; covoiturage 1 à 7 ; train 20 à 600
                 busLabel: { type: string, maxLength: 60 }
                 departurePoint: { type: string, minLength: 3, maxLength: 200 }
+                travelClass:
+                  $ref: '#/components/schemas/TravelClass'
+                  description: Train — obligatoire (un départ par classe)
       responses:
         '201':
           description: Publié
@@ -10060,6 +10069,10 @@ components:
                 durationMinutes: { type: integer }
                 departurePoint: { type: string }
                 busLabel: { type: [string, 'null'] }
+                travelClass:
+                  oneOf:
+                    - type: 'null'
+                    - $ref: '#/components/schemas/TravelClass'
         booking:
           description: Artisan à domicile — créneau et description du travail
           oneOf:
@@ -10142,10 +10155,18 @@ components:
         departurePoint: { type: string }
         status: { type: string, enum: [scheduled, departed, cancelled] }
         mode: { $ref: '#/components/schemas/TripMode' }
+        travelClass:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/TravelClass'
     TripMode:
       type: string
-      enum: [bus, carpool]
-      description: bus = car d'une compagnie ; carpool = covoiturage (voiture d'un particulier vérifié, 7 places au plus)
+      enum: [bus, carpool, train]
+      description: bus = car d'une compagnie ; carpool = covoiturage (voiture d'un particulier vérifié, 7 places au plus) ; train = ligne Pointe-Noire – Brazzaville
+    TravelClass:
+      type: string
+      enum: [first, second]
+      description: Train — 1re classe (voitures A, 40 places) ou 2e classe (voitures B, 80 places)
     CompanyTrip:
       allOf:
         - $ref: '#/components/schemas/BusTrip'
@@ -11207,12 +11228,14 @@ components:
           farm,
           carpool,
           wholesale,
+          train,
         ]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =
         compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage ;
-        wholesale = grossiste (prix au carton, minimum de cartons)
+        wholesale = grossiste (prix au carton, minimum de cartons) ; train = compagnie
+        ferroviaire (billets de train par classe)
     DishOptions:
       description: Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions
       type: array

@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   Store,
   Ticket,
+  TrainFront,
   Warehouse,
   Wrench,
 } from 'lucide-react-native';
@@ -57,6 +58,7 @@ const ROLES: Array<{
   { role: 'farm', icon: Sprout, home: '/vendeur/ferme' },
   { role: 'driver', icon: Car, home: '/vendeur/bus' },
   { role: 'wholesale', icon: Warehouse, home: '/vendeur' },
+  { role: 'train', icon: TrainFront, home: '/vendeur/bus' },
 ];
 
 /**

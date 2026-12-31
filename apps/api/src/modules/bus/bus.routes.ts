@@ -8,7 +8,10 @@ import {
   parseCongoMobile,
   resolveCommissionRate,
   ticketCode,
+  TRAIN,
+  trainSeat,
   tripLimits,
+  type TravelClass,
   type TripMode,
 } from '@zandu/domain';
 import type { FastifyPluginAsync } from 'fastify';
@@ -37,7 +40,13 @@ export interface TicketData {
   durationMinutes: number;
   departurePoint: string;
   busLabel: string | null;
+  /** Train : classe du billet (1re, 2e). */
+  travelClass?: TravelClass | null;
 }
+
+/** Place d'un billet : numéro, et pour le train la voiture et la place dans la voiture. */
+export const seatView = (seat: number, travelClass: TravelClass | null | undefined) =>
+  travelClass ? { seat, ...trainSeat(seat, travelClass) } : { seat, coach: null, place: null };
 
 interface TripRow {
   id: string;
@@ -53,6 +62,7 @@ interface TripRow {
   departure_point: string;
   status: string;
   mode: TripMode;
+  travel_class: TravelClass | null;
   verified: boolean;
   cancel_reason: string | null;
   sold: number;
@@ -63,7 +73,7 @@ interface TripRow {
 
 const TRIPS = `SELECT t.id, t.seller_id, s.shop_name AS company, t.from_city, t.to_city, t.departs_at,
        t.duration_minutes, t.fare::int AS fare, t.seats, t.bus_label, t.departure_point, t.status,
-       t.mode, s.verification_status = 'verified' AS verified, t.cancel_reason, s.rating_avg::float AS rating_avg, s.rating_count,
+       t.mode, t.travel_class, s.verification_status = 'verified' AS verified, t.cancel_reason, s.rating_avg::float AS rating_avg, s.rating_count,
        (SELECT count(*)::int FROM bus_tickets bt JOIN orders o ON o.id = bt.order_id
          WHERE bt.trip_id = t.id AND o.status NOT IN ('cancelled', 'refunded')) AS sold,
        (SELECT count(*)::int FROM bus_tickets bt WHERE bt.trip_id = t.id AND bt.boarded_at IS NOT NULL) AS boarded
@@ -90,6 +100,7 @@ const tripView = (r: TripRow) => ({
   departurePoint: r.departure_point,
   status: r.status as 'scheduled' | 'departed' | 'cancelled',
   mode: r.mode,
+  travelClass: r.travel_class,
 });
 
 /** Places prises (commandes en attente de paiement comprises : la place est tenue 15 min). */
@@ -119,7 +130,7 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
           from: City,
           to: City,
           date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-          mode: z.enum(['bus', 'carpool']).default('bus'),
+          mode: z.enum(['bus', 'carpool', 'train']).default('bus'),
         })
         .parse(request.query);
       // Journée de Brazzaville (UTC+1) : de 00 h à 24 h locales.
@@ -213,6 +224,7 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
             durationMinutes: trip.duration_minutes,
             departurePoint: trip.departure_point,
             busLabel: trip.bus_label,
+            travelClass: trip.travel_class,
           };
           const { rows: orders } = await tx.query<{ id: string }>(
             `INSERT INTO orders (public_ref, checkout_id, buyer_id, seller_id, kind, items_subtotal, delivery_fee,
@@ -263,15 +275,28 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
       auth.get('/v1/bus/orders/:id/tickets', async (request) => {
         const { id } = IdParam.parse(request.params);
         const user = currentUser(request);
-        const { rows } = await ctx.pool.query(
-          `SELECT bt.seat, bt.passenger_name AS name, bt.code, bt.boarded_at AS "boardedAt"
+        const { rows } = await ctx.pool.query<{
+          seat: number;
+          name: string;
+          code: string;
+          boardedAt: Date | null;
+          travel_class: TravelClass | null;
+        }>(
+          `SELECT bt.seat, bt.passenger_name AS name, bt.code, bt.boarded_at AS "boardedAt",
+                  t.travel_class
            FROM bus_tickets bt JOIN orders o ON o.id = bt.order_id
+           JOIN bus_trips t ON t.id = bt.trip_id
            WHERE o.id = $1 AND o.buyer_id = $2 AND o.kind = 'ticket'
              AND o.status NOT IN ('pending_payment', 'cancelled', 'refunded')
            ORDER BY bt.seat`,
           [id, user.id],
         );
-        return { items: rows };
+        return {
+          items: rows.map(({ travel_class, ...r }) => ({
+            ...r,
+            ...seatView(r.seat, travel_class),
+          })),
+        };
       });
 
       /** Annuler ses billets jusqu'à 2 h avant le départ : remboursés en entier. */
@@ -307,7 +332,7 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
           [shop.id],
         );
         const type = rows[0]?.shop_type;
-        if (type !== 'bus' && type !== 'carpool')
+        if (type !== 'bus' && type !== 'carpool' && type !== 'train')
           throw new HttpError(
             403,
             'not_a_bus_company',
@@ -342,9 +367,10 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
             departsAt: z.iso.datetime(),
             durationMinutes: z.int().min(30).max(2880),
             fare: z.int().min(CARPOOL.minFare).max(BUS.maxFare),
-            seats: z.int().min(CARPOOL.minSeats).max(BUS.maxSeats),
+            seats: z.int().min(CARPOOL.minSeats).max(TRAIN.maxSeats),
             busLabel: z.string().trim().max(60).optional(),
             departurePoint: z.string().trim().min(3).max(200),
+            travelClass: z.enum(TRAIN.classes).optional(),
           })
           .refine((b) => b.fromCity !== b.toCity, { message: 'Villes identiques' })
           .parse(request.body);
@@ -363,6 +389,18 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
             'bad_fare',
             `Prix entre ${limits.minFare} et ${limits.maxFare} FCFA`,
           );
+        // Train : une classe par départ, entre deux gares de la ligne.
+        const stations: readonly string[] = TRAIN.stations;
+        if (shop.mode === 'train') {
+          if (!body.travelClass)
+            throw new HttpError(422, 'travel_class_required', 'Choisissez la classe du départ');
+          if (!stations.includes(body.fromCity) || !stations.includes(body.toCity))
+            throw new HttpError(
+              422,
+              'not_on_line',
+              'Gare hors de la ligne Pointe-Noire – Brazzaville',
+            );
+        }
         if (shop.mode === 'carpool' && !shop.verified)
           throw new HttpError(
             403,
@@ -374,8 +412,8 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
           throw new HttpError(422, 'date_in_past', 'Choisissez une heure à venir');
         const { rows } = await ctx.pool.query<{ id: string }>(
           `INSERT INTO bus_trips (seller_id, from_city, to_city, departs_at, duration_minutes, fare, seats,
-                                  bus_label, departure_point, created_at, mode)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+                                  bus_label, departure_point, created_at, mode, travel_class)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
           [
             shop.id,
             body.fromCity,
@@ -388,6 +426,7 @@ export function busRoutes(ctx: AppContext): FastifyPluginAsync {
             body.departurePoint,
             now(),
             shop.mode,
+            shop.mode === 'train' ? body.travelClass : null,
           ],
         );
         const trip = await ownTrip(ctx.pool, shop.id, rows[0]!.id);
