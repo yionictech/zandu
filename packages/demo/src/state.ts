@@ -65,6 +65,9 @@ export interface DProduct {
   /** Produits de la ferme : unité de vente du marché et date de récolte (« AAAA-MM-JJ »). */
   unit?: S['FarmUnit'] | null;
   harvestedAt?: string | null;
+  /** Grossistes : unités par carton et minimum de cartons par commande. */
+  packSize?: number | null;
+  minQuantity?: number;
   /** Produit interne d'une pharmacie : porte les lignes des ordonnances, jamais affiché. */
   internal?: boolean;
 }

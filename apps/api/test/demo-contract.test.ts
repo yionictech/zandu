@@ -119,7 +119,18 @@ describe('Démonstration locale ⇄ contrat OpenAPI', () => {
     const zones = call<any[]>(null, 'GET', '/v1/delivery/zones');
     expect(zones.find((z) => z.id === TIE_TIE).pickupPoints).toHaveLength(1);
     const all = call(null, 'GET', '/v1/products', { query: { limit: '50' } });
-    expect(all.items).toHaveLength(37);
+    expect(all.items).toHaveLength(42);
+    // Grossiste de démonstration : produits au carton, avec un minimum.
+    const wholesalers = call<any>(null, 'GET', '/v1/wholesalers');
+    expect(wholesalers.items).toHaveLength(1);
+    expect(wholesalers.items[0]).toMatchObject({
+      shopName: 'Dépôt du Grand Marché',
+      productCount: 5,
+    });
+    expect(all.items.find((p: any) => p.title.startsWith('Eau minérale'))).toMatchObject({
+      packSize: 12,
+      minQuantity: 5,
+    });
     expect(all.items[0].coverImage).toMatch(/^data:image\/jpeg;base64,/);
     const search = call(null, 'GET', '/v1/products', { query: { q: 'ecouteurs' } });
     expect(search.items.map((p: any) => p.title)).toEqual(['Écouteurs Bluetooth sans fil']);

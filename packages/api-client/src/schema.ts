@@ -990,6 +990,23 @@ export interface paths {
     patch: operations['updateMyProcedure'];
     trace?: never;
   };
+  '/v1/wholesalers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Grossistes d'une ville (réassort des boutiques) */
+    get: operations['listWholesalers'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/farms': {
     parameters: {
       query?: never;
@@ -5528,6 +5545,10 @@ export interface components {
        * @description Date de récolte (produits de la ferme)
        */
       harvestedAt: string | null;
+      /** @description Unités par carton (grossistes) ; null si vendu à l'unité */
+      packSize?: number | null;
+      /** @description Minimum de cartons (ou d'unités) par commande */
+      minQuantity?: number;
       title: string;
       price: components['schemas']['Amount'];
       compareAtPrice: number | null;
@@ -5699,6 +5720,8 @@ export interface components {
       unit: null | components['schemas']['FarmUnit'];
       /** Format: date */
       harvestedAt: string | null;
+      packSize?: number | null;
+      minQuantity?: number;
       options: null | components['schemas']['DishOptions'];
       /** Format: uuid */
       id: string;
@@ -6708,6 +6731,23 @@ export interface components {
       waitingDays: number;
       detailLabel: string | null;
     };
+    Wholesaler: {
+      /** Format: uuid */
+      id: string;
+      shopName: string;
+      slug: string;
+      city: string;
+      zone: string;
+      verified: boolean;
+      ratingAvg: number | null;
+      ratingCount: number;
+      openingHours: string | null;
+      productCount: number;
+      categories: string[];
+      minPrice: number | null;
+      /** Format: uri */
+      coverImage: string | null;
+    };
     PrescriptionLine: {
       name: string;
       quantity: number;
@@ -6868,7 +6908,7 @@ export interface components {
       coverImage: string | null;
     };
     /**
-     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage
+     * @description restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan = prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus = compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage ; wholesale = grossiste (prix au carton, minimum de cartons)
      * @enum {string}
      */
     ShopType:
@@ -6884,7 +6924,8 @@ export interface components {
       | 'tutoring'
       | 'clinic'
       | 'farm'
-      | 'carpool';
+      | 'carpool'
+      | 'wholesale';
     /** @description Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions */
     DishOptions: {
       /** @example Accompagnement */
@@ -9018,6 +9059,31 @@ export interface operations {
       400: components['responses']['Error'];
       404: components['responses']['Error'];
       422: components['responses']['Error'];
+    };
+  };
+  listWholesalers: {
+    parameters: {
+      query?: {
+        city?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['Wholesaler'][];
+          };
+        };
+      };
+      400: components['responses']['Error'];
     };
   };
   listFarms: {
@@ -13236,6 +13302,8 @@ export interface operations {
           unit?: null | components['schemas']['FarmUnit'];
           /** Format: date */
           harvestedAt?: string | null;
+          packSize?: number | null;
+          minQuantity?: number;
           options?: null | components['schemas']['DishOptions'];
           /** Format: uuid */
           categoryId: string;
@@ -15118,6 +15186,9 @@ export interface operations {
            * @description Date de récolte ; null la retire.
            */
           harvestedAt?: string | null;
+          /** @description Unités par carton (grossistes) ; null - vendu à l'unité. */
+          packSize?: number | null;
+          minQuantity?: number;
           /** @description Options du plat ; null ou [] les retire. */
           options?: null | components['schemas']['DishOptions'];
         };

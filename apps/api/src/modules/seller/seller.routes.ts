@@ -7,6 +7,7 @@ import {
   checkHarvestDate,
   DomainError,
   FARM,
+  WHOLESALE,
   MAX_CHOICES,
   normalizeDishOptions,
   weeklyHoursSummary,
@@ -72,6 +73,8 @@ function hoursText(week: WeeklyHours | undefined): string | null {
 
 /** Vente directe agricole : unité de vente et date de récolte d'un produit. */
 const FarmUnitSchema = z.enum(FARM.units);
+const PackSize = z.int().min(WHOLESALE.minPackSize).max(WHOLESALE.maxPackSize);
+const MinQuantity = z.int().min(1).max(WHOLESALE.maxMinQuantity);
 function harvestDate(date: string | null | undefined, now: Date) {
   if (date === undefined || date === null) return date;
   try {
@@ -317,6 +320,7 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
               'clinic',
               'farm',
               'carpool',
+              'wholesale',
             ])
             .optional(),
         })
@@ -480,7 +484,8 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
                 condition, low_stock_threshold AS "lowStockThreshold",
                 rejection_reason AS "rejectionReason", updated_at AS "updatedAt",
                 compare_at_price::int AS "compareAtPrice", sale_ends_at AS "saleEndsAt", options,
-                unit, to_char(harvested_at, 'YYYY-MM-DD') AS "harvestedAt"
+                unit, to_char(harvested_at, 'YYYY-MM-DD') AS "harvestedAt",
+                pack_size AS "packSize", min_quantity AS "minQuantity"
          FROM products WHERE id = $1 AND seller_id = $2`,
         [id, shop.id],
       );
@@ -507,6 +512,8 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
           options: DishOptionsSchema.nullable().optional(),
           unit: FarmUnitSchema.nullable().optional(),
           harvestedAt: z.string().nullable().optional(),
+          packSize: PackSize.nullable().optional(),
+          minQuantity: MinQuantity.optional(),
         })
         .parse(request.body);
       const options = dishOptions(body.options) ?? null;
@@ -538,10 +545,11 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
         }
         const { rows } = await tx.query<{ id: string; status: string }>(
           `INSERT INTO products (seller_id, category_id, title, description, price, stock, city, status, published_at,
-                                 condition, low_stock_threshold, options, unit, harvested_at)
+                                 condition, low_stock_threshold, options, unit, harvested_at,
+                                 pack_size, min_quantity)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8::product_status,
                    CASE WHEN $8::product_status = 'published' THEN $9::timestamptz END, $10, $11, $12,
-                   $13, $14::date)
+                   $13, $14::date, $15, $16)
            RETURNING id, status`,
           [
             shop.id,
@@ -558,6 +566,8 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
             options === null ? null : JSON.stringify(options),
             body.unit ?? null,
             harvestedAt,
+            body.packSize ?? null,
+            body.minQuantity ?? 1,
           ],
         );
         if (typeof key === 'string') await completeIdempotency(tx, userId, key, rows[0]!.id);
@@ -585,6 +595,10 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
           unit: FarmUnitSchema.nullable().optional(),
           /** Date de récolte « AAAA-MM-JJ » ; null la retire. */
           harvestedAt: z.string().nullable().optional(),
+          /** Unités par carton (grossistes) ; null : vendu à l'unité. */
+          packSize: PackSize.nullable().optional(),
+          /** Minimum de cartons par commande. */
+          minQuantity: MinQuantity.optional(),
         })
         .refine((b) => Object.keys(b).length > 0, 'Aucune modification')
         .parse(request.body);
@@ -634,7 +648,9 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
              sale_ends_at = CASE WHEN $5::bigint >= compare_at_price THEN NULL ELSE sale_ends_at END,
              options = CASE WHEN $11 THEN $12::jsonb ELSE options END,
              unit = CASE WHEN $13 THEN $14 ELSE unit END,
-             harvested_at = CASE WHEN $15 THEN $16::date ELSE harvested_at END
+             harvested_at = CASE WHEN $15 THEN $16::date ELSE harvested_at END,
+             pack_size = CASE WHEN $17 THEN $18::int ELSE pack_size END,
+             min_quantity = coalesce($19, min_quantity)
            WHERE id = $1
            RETURNING id, title, price, stock, status`,
           [
@@ -654,6 +670,9 @@ export function sellerRoutes(ctx: AppContext): FastifyPluginAsync {
             body.unit ?? null,
             harvestedAt !== undefined,
             harvestedAt ?? null,
+            body.packSize !== undefined,
+            body.packSize ?? null,
+            body.minQuantity ?? null,
           ],
         );
         return rows[0];

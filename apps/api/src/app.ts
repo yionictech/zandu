@@ -29,6 +29,7 @@ import { farmsRoutes } from './modules/farms/farms.routes.js';
 import { proceduresRoutes } from './modules/procedures/procedures.routes.js';
 import { insuranceRoutes, insurerRoutes } from './modules/insurance/insurance.routes.js';
 import { prescriptionRoutes } from './modules/prescriptions/prescriptions.routes.js';
+import { wholesaleRoutes } from './modules/wholesale/wholesale.routes.js';
 import { staysRoutes } from './modules/stays/stays.routes.js';
 import { bookingRoutes } from './modules/bookings/bookings.routes.js';
 import { listingRoutes } from './modules/listings/listings.routes.js';
@@ -148,6 +149,7 @@ export async function buildApp(
   await app.register(insuranceRoutes(ctx));
   await app.register(insurerRoutes(ctx));
   await app.register(prescriptionRoutes(ctx));
+  await app.register(wholesaleRoutes(ctx));
   await app.register(listingRoutes(ctx));
   await app.register(supportMessageRoutes(ctx));
 

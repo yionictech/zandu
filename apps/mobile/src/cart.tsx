@@ -21,6 +21,8 @@ export interface CartLine {
   shopName: string;
   quantity: number;
   stock: number;
+  /** Grossiste : minimum de cartons (en dessous, la ligne sort du panier). */
+  minQuantity?: number;
   /** Plat de restaurant : propositions choisies (une par choix) ; price comprend les suppléments. */
   options?: string[];
 }
@@ -60,6 +62,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const add = useCallback(
     (product: ProductCard, quantity = 1, choice?: { options: string[]; extra: number }) => {
       const options = choice?.options.length ? choice.options : undefined;
+      const min = product.minQuantity ?? 1;
       const key = lineKey({ productId: product.id, options });
       setLines((current) => {
         const existing = current.find((l) => lineKey(l) === key);
@@ -80,8 +83,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
             coverImage: product.coverImage,
             sellerId: product.seller.id,
             shopName: product.seller.shopName,
-            quantity: Math.min(quantity, product.stock),
+            quantity: Math.min(Math.max(quantity, min), product.stock),
             stock: product.stock,
+            ...(min > 1 ? { minQuantity: min } : {}),
           },
         ];
       });
@@ -92,7 +96,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const setQuantity = useCallback((key: string, quantity: number) => {
     setLines((current) =>
       current
-        .map((l) => (lineKey(l) === key ? { ...l, quantity: Math.min(quantity, l.stock) } : l))
+        .map((l) =>
+          lineKey(l) === key
+            ? { ...l, quantity: quantity < (l.minQuantity ?? 1) ? 0 : Math.min(quantity, l.stock) }
+            : l,
+        )
         .filter((l) => l.quantity > 0),
     );
   }, []);

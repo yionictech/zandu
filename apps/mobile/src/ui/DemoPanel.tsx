@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   Store,
   Ticket,
+  Warehouse,
   Wrench,
 } from 'lucide-react-native';
 import { useState } from 'react';
@@ -55,6 +56,7 @@ const ROLES: Array<{
   { role: 'clinic', icon: Stethoscope, home: '/vendeur/agenda' },
   { role: 'farm', icon: Sprout, home: '/vendeur/ferme' },
   { role: 'driver', icon: Car, home: '/vendeur/bus' },
+  { role: 'wholesale', icon: Warehouse, home: '/vendeur' },
 ];
 
 /**

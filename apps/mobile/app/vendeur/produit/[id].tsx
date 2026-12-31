@@ -17,6 +17,7 @@ import { font } from '../../../src/theme';
 import { CameraPermissionError, pickImage, uploadImage } from '../../../src/upload';
 import { Banner } from '../../../src/ui/Banner';
 import { FarmProductCard } from '../../../src/seller/FarmProductCard';
+import { WholesaleProductCard } from '../../../src/seller/WholesaleProductCard';
 import { Button } from '../../../src/ui/Button';
 import { ErrorText } from '../../../src/ui/Form';
 import { Failure, Loading, Screen, Section } from '../../../src/ui/Layout';
@@ -224,6 +225,17 @@ function EditProduct({ id }: { id: string }) {
           onSaved={() => {
             void queryClient.invalidateQueries({ queryKey: ['seller'] });
             setNotice(t.food.saved);
+          }}
+        />
+      ) : null}
+      {shop.data?.shopType === 'wholesale' ? (
+        <WholesaleProductCard
+          productId={id}
+          packSize={p.packSize ?? null}
+          minQuantity={p.minQuantity ?? 1}
+          onSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: ['seller'] });
+            setNotice(t.wholesale.productSaved);
           }}
         />
       ) : null}

@@ -99,6 +99,8 @@ export default function RootLayout() {
                   name="assurances/contrat/[id]"
                   options={{ title: t.insurance.certificate }}
                 />
+                <Stack.Screen name="grossistes/index" options={{ title: t.wholesale.title }} />
+                <Stack.Screen name="grossistes/[id]" options={{ title: t.wholesale.title }} />
                 <Stack.Screen name="ordonnances/index" options={{ title: t.prescription.mine }} />
                 <Stack.Screen name="ordonnances/nouvelle" options={{ title: t.prescription.new }} />
                 <Stack.Screen name="vendeur/ordonnances" options={{ title: t.prescription.link }} />

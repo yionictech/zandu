@@ -57,6 +57,7 @@ interface ProductRow {
   pickup_zone_id: string;
   options: DishOptionGroup[] | null;
   shop_type: string;
+  min_quantity: number;
 }
 
 /** Une ligne du panier : un produit avec ses choix (deux tailles = deux lignes). */
@@ -110,7 +111,7 @@ export async function createCheckout(
     const { rows: products } = await tx.query<ProductRow>(
       `SELECT p.id, p.title, p.price, p.stock, p.status, p.category_id, p.seller_id,
               s.user_id AS seller_user_id, s.verification_status AS seller_status, s.pickup_zone_id,
-              s.is_open AS seller_open, p.options, s.shop_type
+              s.is_open AS seller_open, p.options, s.shop_type, p.min_quantity
        FROM products p JOIN seller_profiles s ON s.id = p.seller_id
        WHERE p.id = ANY($1::uuid[]) ORDER BY p.id FOR UPDATE OF p`,
       [[...quantities.keys()]],
@@ -132,6 +133,14 @@ export async function createCheckout(
           'pharmacy_quantity_limit',
           `Pharmacie : ${PHARMACY.maxQuantityPerLine} boîtes au plus par produit`,
           { productId, max: PHARMACY.maxQuantityPerLine },
+        );
+      }
+      if (quantity < p.min_quantity) {
+        throw new HttpError(
+          422,
+          'below_minimum',
+          `Minimum ${p.min_quantity} cartons pour « ${p.title} »`,
+          { productId, minQuantity: p.min_quantity },
         );
       }
       if (p.shop_type === 'artisan') {

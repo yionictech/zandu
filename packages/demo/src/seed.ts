@@ -90,6 +90,12 @@ export const DEMO_ACCOUNTS = {
     label: 'pressing',
     detail: 'Albertine Bouanga · Pressing Le Bon Pli (collecte et retour du linge)',
   },
+  wholesale: {
+    phone: '+242061000019',
+    name: 'Bertrand Ngoma',
+    label: 'grossiste',
+    detail: 'Bertrand Ngoma · Dépôt du Grand Marché (réassort au carton)',
+  },
   pharmacy: {
     phone: '+242061000007',
     name: 'Dr Estelle Moukoko',
@@ -236,6 +242,14 @@ const SHOPS = [
     categories: ['sante-rendez-vous'],
   },
   {
+    key: 'wholesale',
+    phone: '+242061000019',
+    owner: 'Bertrand Ngoma',
+    name: 'Dépôt du Grand Marché',
+    operator: 'mtn',
+    categories: ['alimentation', 'maison'],
+  },
+  {
     key: 'pressing',
     phone: '+242061000010',
     owner: 'Albertine Bouanga',
@@ -288,6 +302,15 @@ const DISH_OPTIONS: Record<string, S['DishOptions']> = {
   ],
 };
 
+/** Grossiste : unités par carton, minimum de cartons et photo (reprise d'un produit voisin). */
+const PACKS: Record<string, { packSize: number; minQuantity: number; photo: string }> = {
+  'gros-eau': { packSize: 12, minQuantity: 5, photo: 'pack-eau' },
+  'gros-bissap': { packSize: 24, minQuantity: 2, photo: 'jus-bissap' },
+  'gros-cafe': { packSize: 24, minQuantity: 2, photo: 'cafe-congo' },
+  'gros-gel': { packSize: 48, minQuantity: 1, photo: 'gel-hydroalcoolique' },
+  'gros-arachides': { packSize: 25, minQuantity: 2, photo: 'ferme-arachides' },
+};
+
 /** Produits de la ferme : unité de vente et récolte il y a quelques jours. */
 const HARVESTS: Record<string, { unit: FarmUnit; daysAgo: number }> = {
   'ferme-banane-plantain': { unit: 'regime', daysAgo: 1 },
@@ -308,7 +331,52 @@ const PRODUCTS: Array<
     description: string,
   ]
 > = [
-  // Récoltes du producteur (prix à l'unité du marché), puis pressing, dépôt gaz et eau,
+  [
+    'gros-eau',
+    'wholesale',
+    'alimentation',
+    'Eau minérale 1,5 L, pack de 12',
+    3_900,
+    200,
+    'Pack de 12 bouteilles de 1,5 L. Minimum 5 packs, livrés ensemble.',
+  ],
+  [
+    'gros-bissap',
+    'wholesale',
+    'alimentation',
+    'Jus de bissap 50 cl, carton de 24',
+    9_600,
+    60,
+    'Carton de 24 bouteilles, à revendre 500 FCFA la bouteille. Minimum 2 cartons.',
+  ],
+  [
+    'gros-cafe',
+    'wholesale',
+    'alimentation',
+    'Café moulu du Congo 250 g, carton de 24',
+    38_400,
+    30,
+    'Carton de 24 paquets de 250 g. Minimum 2 cartons.',
+  ],
+  [
+    'gros-gel',
+    'wholesale',
+    'maison',
+    'Gel hydroalcoolique 100 ml, carton de 48',
+    28_800,
+    25,
+    'Carton de 48 flacons de 100 ml.',
+  ],
+  [
+    'gros-arachides',
+    'wholesale',
+    'alimentation',
+    'Arachides décortiquées, sac de 25 kg',
+    27_500,
+    40,
+    'Sac de 25 kg, triées. Minimum 2 sacs.',
+  ],
+  // Grossiste (prix du carton), puis récoltes du producteur (prix à l'unité du marché), pressing, dépôt gaz et eau,
   // puis pharmacies (les plus anciens).
   [
     'ferme-banane-plantain',
@@ -702,6 +770,7 @@ export function createDemoState(deps: EngineDeps): DemoState {
       ...(s.key === 'clinic' ? { shopType: 'clinic' as const } : {}),
       ...(s.key === 'farm' ? { shopType: 'farm' as const } : {}),
       ...(s.key === 'driver' ? { shopType: 'carpool' as const } : {}),
+      ...(s.key === 'wholesale' ? { shopType: 'wholesale' as const } : {}),
       ...(s.key === 'pharma' || s.key === 'pharma2' ? { shopType: 'pharmacy' as const } : {}),
       soldCategoryIds: s.categories.map((c) => CATEGORY_BY_SLUG[c]!),
       termsAccepted: true,
@@ -730,10 +799,13 @@ export function createDemoState(deps: EngineDeps): DemoState {
       status: 'published',
       city: 'Pointe-Noire',
       // Référence à la photo intégrée : l'état enregistré sur le téléphone reste léger.
-      photos: [{ id: deps.newId(), url: `demo-photo:${slug}` }],
+      photos: [{ id: deps.newId(), url: `demo-photo:${PACKS[slug]?.photo ?? slug}` }],
       createdAt: at,
       updatedAt: at,
       ...(DISH_OPTIONS[slug] ? { options: DISH_OPTIONS[slug] } : {}),
+      ...(PACKS[slug]
+        ? { packSize: PACKS[slug].packSize, minQuantity: PACKS[slug].minQuantity }
+        : {}),
       ...(HARVESTS[slug]
         ? {
             unit: HARVESTS[slug].unit,

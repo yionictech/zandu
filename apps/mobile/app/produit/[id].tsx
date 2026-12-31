@@ -19,7 +19,7 @@ import { Failure, Loading, Screen } from '../../src/ui/Layout';
 import { ProductImage } from '../../src/ui/ProductImage';
 import { Text } from '../../src/ui/Text';
 import { GuaranteeCard } from '../../src/ui/Trust';
-import { perUnit } from '../../src/ui/unitPrice';
+import { packLabel, perUnit } from '../../src/ui/unitPrice';
 
 /**
  * Fiche produit (maquette « Fiche produit ») : photos en grand, boutique et badge « Vérifié »,
@@ -196,6 +196,11 @@ export default function ProductScreen() {
             <Text style={styles.compareAt}>{groupThousands(String(p.compareAtPrice))} FCFA</Text>
           ) : null}
         </View>
+        {packLabel(p) ? (
+          <Text style={styles.meta} testID="product-pack">
+            {packLabel(p)}
+          </Text>
+        ) : null}
         {p.farm || p.harvestedAt ? (
           <Card testID="product-farm">
             {p.harvestedAt ? (

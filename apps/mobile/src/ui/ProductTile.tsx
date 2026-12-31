@@ -7,7 +7,7 @@ import { formatXaf } from '../format';
 import { t } from '../i18n/fr';
 import { colors, font, radius, space } from '../theme';
 import { ProductImage } from './ProductImage';
-import { perUnit } from './unitPrice';
+import { packLabel, perUnit } from './unitPrice';
 
 /** Carte produit de la grille (2 colonnes sur 360 dp). */
 export function ProductTile({ product }: { product: ProductCard }) {
@@ -32,6 +32,11 @@ export function ProductTile({ product }: { product: ProductCard }) {
           </View>
           {product.compareAtPrice && product.compareAtPrice > product.price ? (
             <Text style={styles.was}>{formatXaf(product.compareAtPrice)}</Text>
+          ) : null}
+          {packLabel(product, false) ? (
+            <Text style={styles.unit} numberOfLines={1}>
+              {packLabel(product, false)}
+            </Text>
           ) : null}
           <View style={styles.sellerRow}>
             {product.seller.verified ? (

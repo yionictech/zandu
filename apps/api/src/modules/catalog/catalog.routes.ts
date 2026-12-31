@@ -24,6 +24,7 @@ const ProductQuery = z.object({
 const PRODUCT_CARD = `
   p.id, p.title, p.price, p.compare_at_price AS "compareAtPrice", p.stock, p.city,
   p.category_id AS "categoryId", p.condition, p.unit,
+  p.pack_size AS "packSize", p.min_quantity AS "minQuantity",
   to_char(p.harvested_at, 'YYYY-MM-DD') AS "harvestedAt",
   ${COVER_KEY_SQL} AS "coverImage",
   json_build_object('id', s.id, 'shopName', s.shop_name, 'slug', s.slug,

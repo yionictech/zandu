@@ -29,3 +29,4 @@ export * from './farms.js';
 export * from './procedures.js';
 export * from './insurance.js';
 export * from './prescriptions.js';
+export * from './wholesale.js';

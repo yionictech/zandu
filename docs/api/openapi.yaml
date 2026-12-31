@@ -59,6 +59,8 @@ tags:
     description: L'assureur partenaire instruit les sinistres et confirme les indemnités versées
   - name: Ordonnances
     description: Ordonnance photographiée envoyée à une pharmacie, devis, paiement bloqué et livraison
+  - name: Grossistes
+    description: Réassort des boutiques chez les grossistes (prix au carton, minimum de cartons, livraison groupée)
   - name: Démarches
     description: Guide des démarches administratives et suivi des dossiers (pièces, rendez-vous, rappel)
   - name: Santé
@@ -1687,6 +1689,26 @@ paths:
       responses:
         '204': { description: Supprimé }
         '404': { $ref: '#/components/responses/Error' }
+  /v1/wholesalers:
+    get:
+      tags: [Grossistes]
+      summary: Grossistes d'une ville (réassort des boutiques)
+      operationId: listWholesalers
+      security: []
+      parameters:
+        - { name: city, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Wholesaler' } }
+        '400': { $ref: '#/components/responses/Error' }
+
   /v1/farms:
     get:
       tags: [Producteurs]
@@ -5211,6 +5233,8 @@ paths:
                     - type: 'null'
                     - $ref: '#/components/schemas/FarmUnit'
                 harvestedAt: { type: [string, 'null'], format: date }
+                packSize: { type: [integer, 'null'], minimum: 2, maximum: 1000 }
+                minQuantity: { type: integer, minimum: 1, maximum: 50 }
                 options:
                   oneOf:
                     - type: 'null'
@@ -6855,6 +6879,12 @@ paths:
                   description: Date de récolte ; null la retire.
                   type: [string, 'null']
                   format: date
+                packSize:
+                  description: Unités par carton (grossistes) ; null - vendu à l'unité.
+                  type: [integer, 'null']
+                  minimum: 2
+                  maximum: 1000
+                minQuantity: { type: integer, minimum: 1, maximum: 50 }
                 options:
                   description: Options du plat ; null ou [] les retire.
                   oneOf:
@@ -9163,6 +9193,13 @@ components:
           type: [string, 'null']
           format: date
           description: Date de récolte (produits de la ferme)
+        packSize:
+          type: [integer, 'null']
+          description: Unités par carton (grossistes) ; null si vendu à l'unité
+        minQuantity:
+          type: integer
+          minimum: 1
+          description: Minimum de cartons (ou d'unités) par commande
         title: { type: string }
         price: { $ref: '#/components/schemas/Amount' }
         compareAtPrice: { type: [integer, 'null'] }
@@ -9412,6 +9449,8 @@ components:
             - type: 'null'
             - $ref: '#/components/schemas/FarmUnit'
         harvestedAt: { type: [string, 'null'], format: date }
+        packSize: { type: [integer, 'null'] }
+        minQuantity: { type: integer, minimum: 1 }
         options:
           oneOf:
             - type: 'null'
@@ -10901,6 +10940,38 @@ components:
         ceiling: { $ref: '#/components/schemas/Amount' }
         waitingDays: { type: integer }
         detailLabel: { type: [string, 'null'] }
+    Wholesaler:
+      type: object
+      required:
+        [
+          id,
+          shopName,
+          slug,
+          city,
+          zone,
+          verified,
+          ratingAvg,
+          ratingCount,
+          openingHours,
+          productCount,
+          categories,
+          minPrice,
+          coverImage,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        shopName: { type: string }
+        slug: { type: string }
+        city: { type: string }
+        zone: { type: string }
+        verified: { type: boolean }
+        ratingAvg: { type: [number, 'null'] }
+        ratingCount: { type: integer }
+        openingHours: { type: [string, 'null'] }
+        productCount: { type: integer }
+        categories: { type: array, items: { type: string } }
+        minPrice: { type: [integer, 'null'] }
+        coverImage: { type: [string, 'null'], format: uri }
     PrescriptionLine:
       type: object
       required: [name, quantity, unitPrice]
@@ -11135,11 +11206,13 @@ components:
           clinic,
           farm,
           carpool,
+          wholesale,
         ]
       description: >-
         restaurant = plats préparés (rayon Repas, acceptation en 15 minutes) ; artisan =
         prestations à domicile sur devis ; pharmacy = pharmacie (pharmacies de garde) ; bus =
-        compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage
+        compagnie de transport (billets de bus) ; carpool = conducteur de covoiturage ;
+        wholesale = grossiste (prix au carton, minimum de cartons)
     DishOptions:
       description: Choix obligatoires d'un plat (3 au plus), chacun avec ses propositions
       type: array

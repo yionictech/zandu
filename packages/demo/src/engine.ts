@@ -100,6 +100,7 @@ import {
   POTS,
   potSettlement,
   PRESCRIPTIONS,
+  WHOLESALE,
   quoteStillValid,
   quoteTotal,
   roundDueDate,
@@ -689,6 +690,8 @@ export class DemoApi {
       categoryId: p.categoryId,
       unit: p.unit ?? null,
       harvestedAt: p.harvestedAt ?? null,
+      packSize: p.packSize ?? null,
+      minQuantity: p.minQuantity ?? 1,
       coverImage: p.photos[0] ? photoUrl(p.photos[0].url) : null,
       seller: {
         id: shop.id,
@@ -964,6 +967,8 @@ export class DemoApi {
       options: p.options ?? null,
       unit: p.unit ?? null,
       harvestedAt: p.harvestedAt ?? null,
+      packSize: p.packSize ?? null,
+      minQuantity: p.minQuantity ?? 1,
       compareAtPrice: p.compareAtPrice ?? null,
       saleEndsAt: null,
       id: p.id,
@@ -2358,6 +2363,18 @@ export class DemoApi {
           if (shop.userId === buyer.id)
             throw conflict('own_product', 'Vous ne pouvez pas acheter vos propres produits');
           if (product.stock < line.quantity) throw conflict('out_of_stock', 'Stock insuffisant');
+          const min = product.minQuantity ?? 1;
+          if (
+            lines
+              .filter((l) => l.productId === product.id)
+              .reduce((n, l) => n + Number(l.quantity), 0) < min
+          )
+            throw new DemoError(
+              422,
+              'below_minimum',
+              `Minimum ${min} cartons pour « ${product.title} »`,
+              { productId: product.id, minQuantity: min },
+            );
           bySeller.set(product.sellerId, [
             ...(bySeller.get(product.sellerId) ?? []),
             { product, quantity: line.quantity, options: line.options },
@@ -4479,6 +4496,46 @@ export class DemoApi {
         throw notFound('Producteur');
       return f;
     };
+    // Réassort chez les grossistes ------------------------------------------------
+    this.on('GET', '/v1/wholesalers', ({ query }): Ok<'/v1/wholesalers', 'get'> => {
+      const city = query.get('city');
+      return {
+        items: this.state.shops
+          .filter((s) => s.shopType === 'wholesale' && s.isOpen && (!city || s.city === city))
+          .map((s) => {
+            const products = this.state.products.filter(
+              (p) => p.sellerId === s.id && p.status === 'published' && p.stock > 0,
+            );
+            const rating = this.shopRating(s.id);
+            const cover = products.find((p) => p.photos[0]);
+            return {
+              id: s.id,
+              shopName: s.shopName,
+              slug: s.slug,
+              city: s.city,
+              zone: this.zone(s.pickupZoneId).name,
+              verified: s.verificationStatus === 'verified',
+              ratingAvg: rating.avg,
+              ratingCount: rating.count,
+              openingHours: s.openingHours,
+              productCount: products.length,
+              categories: [
+                ...new Set(
+                  products.flatMap((p) => {
+                    const name: string | undefined = CATEGORIES.find(
+                      (c) => c.id === p.categoryId,
+                    )?.name;
+                    return name ? [name] : [];
+                  }),
+                ),
+              ].sort(),
+              minPrice: products.length ? Math.min(...products.map((p) => p.price)) : null,
+              coverImage: cover ? photoUrl(cover.photos[0]!.url) : null,
+            };
+          })
+          .filter((w) => w.productCount > 0),
+      };
+    });
     this.on('GET', '/v1/farms', ({ query }): Ok<'/v1/farms', 'get'> => {
       const city = query.get('city');
       const crop = query.get('crop');
@@ -8158,6 +8215,8 @@ export class DemoApi {
           options: dishOptionsOf(body.options),
           unit: (body.unit as S['FarmUnit'] | null | undefined) ?? null,
           harvestedAt: this.farmHarvest(body.harvestedAt) ?? null,
+          packSize: (body.packSize as number | null | undefined) ?? null,
+          minQuantity: Number(body.minQuantity ?? 1),
         });
         return { id, status };
       },
@@ -8176,6 +8235,18 @@ export class DemoApi {
       if (b.options !== undefined) p.options = dishOptionsOf(b.options);
       if (b.unit !== undefined) p.unit = b.unit as S['FarmUnit'] | null;
       if (b.harvestedAt !== undefined) p.harvestedAt = this.farmHarvest(b.harvestedAt) ?? null;
+      if (b.packSize !== undefined) {
+        const size = b.packSize as number | null;
+        if (size !== null && (size < WHOLESALE.minPackSize || size > WHOLESALE.maxPackSize))
+          throw new DemoError(400, 'validation_error', 'Unités par carton : entre 2 et 1000');
+        p.packSize = size;
+      }
+      if (b.minQuantity !== undefined) {
+        const min = Number(b.minQuantity);
+        if (!Number.isInteger(min) || min < 1 || min > WHOLESALE.maxMinQuantity)
+          throw new DemoError(400, 'validation_error', 'Minimum : entre 1 et 50');
+        p.minQuantity = min;
+      }
       if (b.status === 'archived') p.status = 'archived';
       if (b.status === 'published')
         p.status =

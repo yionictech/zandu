@@ -240,6 +240,7 @@ export const fr = {
     procedures: 'Démarches',
     insurance: 'Assurances',
     prescriptions: 'Ordonnances',
+    wholesale: 'Grossistes',
   },
   insurance: {
     title: 'Assurances',
@@ -1080,6 +1081,29 @@ export const fr = {
     notePlaceholder: 'Ex. garde du dimanche',
     remove: 'Supprimer',
     now: 'En cours',
+  },
+  wholesale: {
+    title: 'Grossistes',
+    intro:
+      'Réassort de votre boutique : achetez au carton chez les grossistes de la ville. Un seul frais de livraison par grossiste, paiement bloqué jusqu’à la remise.',
+    empty: 'Aucun grossiste dans votre ville pour l’instant.',
+    products: (n: number) => `${n} produit${n > 1 ? 's' : ''}`,
+    from: (amount: string) => `à partir de ${amount}`,
+    pack: (n: number) => `Carton de ${n}`,
+    unitPrice: (amount: string) => `${amount} l’unité`,
+    min: (n: number) => `min. ${n}`,
+    shelf: 'Produits au carton',
+    rules:
+      'Prix au carton. Le minimum de cartons est demandé par le grossiste ; la livraison est groupée (un seul frais par grossiste).',
+    // Grossiste
+    shopToggle: 'Grossiste',
+    shopToggleHint:
+      'Vous vendez au carton aux boutiques : prix au carton, minimum de cartons, vous apparaissez dans « Grossistes ».',
+    productCard: 'Vente au carton',
+    packSize: 'Unités par carton (vide : vendu à l’unité)',
+    minQuantity: 'Minimum de cartons par commande',
+    productSave: 'Enregistrer',
+    productSaved: 'Carton et minimum enregistrés.',
   },
   prescription: {
     title: 'Ordonnances',
